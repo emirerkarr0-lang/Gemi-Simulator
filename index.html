@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=9">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -43,6 +43,8 @@
 <div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px"></canvas></div>
 
 <div id="toast"></div>
+<div id="battleHud"></div>
+<div id="achPop"></div>
 
 <div id="bigMap"><canvas id="bigMapCv" width="520" height="520"></canvas></div>
 
@@ -81,14 +83,15 @@
   <div class="menu-left">
     <div class="menu-screen" id="menuMain">
       <div class="menu-logo">⚓ Açık Deniz</div>
+      <div id="menuWorldTag" class="menu-worldtag">🌍 Dünya seçilmedi</div>
       <button id="menuStart" class="menu-btn">Oyuna Başla</button>
+      <button class="menu-btn" data-shop="Dünyalar">Dünyalar</button>
       <button id="btnShop" class="menu-btn">Mağaza</button>
       <button class="menu-btn" data-shop="Satışlar">Satışlar</button>
-      <button class="menu-btn" data-shop="Görevler">📋 Görevler</button>
+      <button class="menu-btn" data-shop="Görevler">Görevler</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
-      <button id="btnSave" class="menu-btn">Oyunu Kaydet</button>
-      <button class="menu-btn" data-menu="ach">Başarımlar</button>
-      <button class="menu-btn" data-menu="set">Ayarlar</button>
+      <button class="menu-btn" data-shop="Başarımlar">Başarımlar</button>
+      <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
       <div class="menu-ship">
         <button id="prevShip" class="menu-arrow">◀</button>
         <div class="menu-ship-name">
@@ -118,6 +121,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=6"></script>
+<script type="module" src="script.js?v=9"></script>
 </body>
 </html>

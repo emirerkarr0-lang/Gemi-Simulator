@@ -198,3 +198,132 @@ body.in-menu .hud{display:none!important}
 .sale-sell{margin-top:6px;width:100%;padding:7px 8px;border-radius:9px;font-size:11.5px;font-weight:800;color:#04263a;
   background:linear-gradient(135deg,#3ce6b0,#0f9e6e);border:none;cursor:pointer;font-family:inherit}
 .sale-sell:hover{filter:brightness(1.1)}
+
+/* ================= PARŞÖMEN GUI (ana menü ve bölümleri HARİÇ) ================= */
+:root{--pg1:#f7ecd2;--pg2:#eeddb8;--pg3:#dcc79a;--pg-ink:#432e12;--pg-line:#a9834e}
+.panel{
+  background:
+    radial-gradient(130% 110% at 18% -10%, rgba(255,255,255,.7), rgba(255,255,255,0) 55%),
+    radial-gradient(90% 80% at 100% 110%, rgba(150,110,60,.22), rgba(0,0,0,0) 60%),
+    linear-gradient(158deg, var(--pg1), var(--pg2) 55%, var(--pg3));
+  border:1px solid var(--pg-line); color:var(--pg-ink);
+  box-shadow:0 10px 26px rgba(0,0,0,.38), inset 0 0 0 1px rgba(255,255,255,.5), inset 0 0 34px rgba(150,110,60,.18);
+  border-radius:14px}
+.panel .lbl{color:#8a6a34;opacity:1;font-weight:700}
+.panel b{color:#5a3c14}
+#moneyHud{color:#7a4a08 !important}
+#todText{color:#5a3c14 !important}
+#speedTxt,#hdgTxt{color:#432e12}
+#windTxt,#waveTxt{color:#5a3c14}
+.thr{background:rgba(120,86,40,.28);height:9px}
+.thr>div{background:linear-gradient(90deg,#8a5a10,#c08a2a)}
+#toast{background:linear-gradient(160deg,#f7ecd2,#e6d2a8);color:#4a3418;border:1px solid var(--pg-line);
+  box-shadow:0 10px 26px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.5);font-weight:700}
+#fishPanel{background:linear-gradient(160deg,#f7ecd2,#e6d2a8) !important;color:#4a3418 !important;border-color:var(--pg-line) !important}
+#battleHud{position:fixed;top:130px;left:50%;transform:translateX(-50%);z-index:30;display:none;padding:8px 18px;border-radius:999px;
+  font-size:15px;font-weight:800;background:linear-gradient(160deg,#f7ecd2,#e0caa0);color:#5a3410;border:1px solid #a9834e;
+  box-shadow:0 8px 22px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.5)}
+#achPop{position:fixed;top:16px;right:16px;z-index:80;display:flex;align-items:center;gap:12px;padding:12px 18px;border-radius:14px;
+  opacity:0;transform:translateX(30px);pointer-events:none;transition:opacity .35s, transform .35s;
+  background:linear-gradient(155deg,#f9efd8,#e4cfa4);border:1px solid #a9834e;color:#432e12;
+  box-shadow:0 14px 34px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.6)}
+#achPop.show{opacity:1;transform:translateX(0)}
+.ach-ico{font-size:30px;filter:drop-shadow(0 0 8px rgba(255,190,70,.85))}
+.ach-cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+.ach-name2{font-size:16px;font-weight:800}
+.mod-row{background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:11px 13px;cursor:pointer;transition:all .16s}
+.mod-row:hover{background:rgba(31,162,255,.18);transform:translateX(3px)}
+.mod-row.sel{border-color:#1fa2ff;background:rgba(31,162,255,.22)}
+.mod-t{font-size:14px;font-weight:800;color:#eaf6ff}
+.mod-tag{font-size:10px;font-weight:800;color:#04263a;background:#3ce6b0;padding:2px 8px;border-radius:999px;margin-left:6px}
+.mod-d{font-size:12px;opacity:.75;margin-top:3px; color:#ffffffbe}
+.ach-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(6,20,36,.5);border:1px solid rgba(255,255,255,.12);opacity:.72}
+.ach-row.done{opacity:1;border-color:rgba(255,210,74,.55);background:rgba(60,42,10,.5)}
+.ach-badge{font-size:22px}
+.ach-name{font-size:14px;font-weight:800;color:#eaf6ff}
+.ach-desc{font-size:12px;opacity:.75}
+.set-row{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border-radius:12px;background:rgba(6,20,36,.5);border:1px solid rgba(255,255,255,.12)}
+.set-t{font-size:13px;font-weight:800;color:#eaf6ff}
+.set-opts{display:flex;gap:6px}
+.set-opt{flex:1;padding:7px 10px;border-radius:9px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#dcecff}
+.set-opt.sel{background:linear-gradient(135deg,#1fa2ff,#12d8fa);color:#04263a;border-color:transparent}
+.ctrl-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;background:rgba(6,20,36,.42);border:1px solid rgba(255,255,255,.1)}
+.ctrl-key{min-width:150px;font-size:12px;font-weight:800;color:#ffd24a}
+.ctrl-desc{font-size:12.5px;color:#dcecff;opacity:.9}
+#csCard{background:linear-gradient(160deg,#f7ecd2,#e4cfa4) !important;border-color:#a9834e !important;color:#432e12 !important;
+  animation:csCardIn .5s ease both}
+#csTitle,#csSub{color:#432e12 !important}
+#csTitle{text-shadow:none !important}
+#csCard::after{content:'';position:absolute;inset:0;border-radius:18px;pointer-events:none;
+  background:linear-gradient(115deg,rgba(255,255,255,0) 35%,rgba(255,255,255,.55) 50%,rgba(255,255,255,0) 65%);
+  background-size:250% 100%;animation:csShine 1.6s ease-in-out infinite}
+@keyframes csShine{0%{background-position:180% 0}100%{background-position:-80% 0}}
+@keyframes csCardIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.cs-ore{background:rgba(120,86,40,.16) !important;border-color:rgba(120,86,40,.4) !important;color:#432e12 !important}
+.cs-ore b{color:#8a5a10 !important}
+
+/* Olta atma + balık mini oyunu (parşömen) */
+#cgCard{background:linear-gradient(160deg,#f7ecd2,#e4cfa4);border-color:#a9834e;color:#432e12}
+#cgCard #cgTitle{color:#3b2a12}
+#cgCard #cgHint{color:#5a3c14;opacity:.9}
+#cgBar{background:rgba(120,86,40,.22);border-color:#a9834e}
+#cgZone{background:rgba(40,150,90,.35);border-left:2px solid #2f8a52;border-right:2px solid #2f8a52}
+#cgKnob{background:#5a3c14;box-shadow:0 0 10px rgba(90,60,20,.7)}
+#fishGame{background:radial-gradient(120% 90% at 50% 18%, rgba(24,14,4,.55), rgba(5,3,1,.86))}
+#fgName{color:#fdf3dd;text-shadow:0 2px 12px rgba(0,0,0,.75)}
+#fgHint{background:rgba(247,236,210,.94);color:#4a3418;border-color:#a9834e}
+#fgBar{background:rgba(247,236,210,.32);box-shadow:inset 0 0 18px rgba(0,0,0,.3),0 0 0 1px rgba(169,131,78,.85)}
+#fgGreen{background:linear-gradient(180deg,rgba(60,190,120,.55),rgba(40,150,90,.4));border-color:#2f8a52;box-shadow:inset 0 0 16px rgba(60,190,120,.5)}
+#fgRed{background:linear-gradient(180deg,rgba(200,60,50,.5),rgba(150,30,25,.4));border:2px solid rgba(220,90,80,.9);box-shadow:0 0 14px rgba(220,70,60,.5)}
+#fgProgressWrap{background:rgba(247,236,210,.5);border-color:#a9834e}
+#fgProgress{background:linear-gradient(90deg,#8ac48a,#4a9fd8)}
+#fgPct{color:#3b2a12;text-shadow:0 1px 0 rgba(255,255,255,.4)}
+
+/* ================= DÜNYA YÖNETİMİ (menü içi — koyu tema) ================= */
+.menu-worldtag{font-size:12px;font-weight:700;letter-spacing:.05em;color:#8fd8ff;background:rgba(6,20,36,.62);
+  border:1px solid rgba(255,255,255,.14);border-left:3px solid #1fa2ff;border-radius:10px;padding:9px 12px;margin-bottom:8px}
+.menu-worldtag.none{color:#e8bd7c;border-left-color:#e8bd7c}
+.world-card{background:linear-gradient(180deg,rgba(14,34,54,.72),rgba(6,18,30,.72));border:1px solid rgba(255,255,255,.13);
+  border-radius:14px;padding:11px 13px;display:flex;flex-direction:column;gap:8px;transition:transform .16s,border-color .16s}
+.world-card:hover{transform:translateY(-2px);border-color:rgba(31,162,255,.55)}
+.world-card.active{border-color:#3ce6b0;box-shadow:0 0 0 1px rgba(60,230,176,.4),0 10px 24px rgba(0,0,0,.35)}
+.world-top{display:flex;align-items:center;gap:10px}
+.world-name{font-size:15px;font-weight:800;color:#eaf6ff;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.world-mode{font-size:10px;font-weight:800;color:#04263a;background:linear-gradient(135deg,#83e6ff,#1fa2ff);padding:3px 10px;border-radius:999px;white-space:nowrap}
+.world-info{font-size:12px;color:#c7d9ec;opacity:.92}
+.world-now{font-size:11.5px;font-weight:700;color:#3ce6b0}
+.world-actions{display:flex;gap:8px}
+.world-go{flex:1;padding:9px 12px;border:none;border-radius:10px;font-family:inherit;font-size:13px;font-weight:800;color:#04263a;
+  background:linear-gradient(135deg,#3ce6b0,#0f9e6e);cursor:pointer;transition:filter .15s}
+.world-go:hover{filter:brightness(1.12)}
+.world-del{padding:9px 14px;border-radius:10px;font-family:inherit;font-size:13px;font-weight:700;color:#ffd7d7;
+  background:rgba(120,20,20,.5);border:1px solid rgba(255,90,90,.45);cursor:pointer;transition:all .15s}
+.world-del:hover{background:rgba(160,30,30,.6)}
+.world-del.armed{background:linear-gradient(135deg,#ff6b6b,#c0392b);color:#fff;border-color:transparent}
+.world-add{text-align:center !important;border-left:3px solid #3ce6b0 !important}
+.world-add:disabled{opacity:.5;cursor:default;transform:none !important}
+.world-field{display:flex;flex-direction:column;gap:7px}
+.world-input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;font-family:inherit;font-size:14px;
+  color:#eaf6ff;background:rgba(6,20,36,.72);border:1px solid rgba(255,255,255,.2);outline:none}
+.world-input:focus{border-color:#1fa2ff;box-shadow:0 0 0 3px rgba(31,162,255,.22)}
+.world-input::placeholder{color:rgba(220,236,255,.4)}
+.mode-pick{text-align:left;font-family:inherit}
+.world-create{width:100%;padding:14px 18px;border:none;border-radius:12px;font-family:inherit;font-size:15px;font-weight:800;
+  letter-spacing:.05em;color:#04263a;background:linear-gradient(135deg,#83e6ff,#1fa2ff);cursor:pointer;
+  transition:transform .15s,filter .15s;box-shadow:0 10px 24px rgba(31,162,255,.3)}
+.world-create:hover{transform:translateY(-2px);filter:brightness(1.08)}
+
+/* ================= OYUN İÇİ GUI: KOYU MAVİ + PARŞÖMEN VURGULAR ================= */
+/* (Ana menü ve menü ekranları hariç — onlar koyu temada kalır.) */
+#minimap{border-radius:50%;box-shadow:0 4px 14px rgba(0,0,0,.4),inset 0 0 0 3px rgba(169,131,78,.85)}
+#bigMapCv{border:3px solid #a9834e;box-shadow:0 0 0 6px rgba(11,43,71,.6),0 18px 44px rgba(0,0,0,.55);background:#0b2b47}
+#fishGame .fg-spacer{flex:1}
+
+/* ================= AYARLAR İÇİ AKSİYONLAR =================
+   "Kontroller" ve "Oyunu Kaydet" ana menüden Ayarlar ekranına taşındı. */
+.set-link{padding:12px 16px;font-size:13.5px;border-left:3px solid #1fa2ff}
+.set-link:hover{transform:translateX(2px)}
+#subBody .ctrl-row{align-items:flex-start}
+#subBody .ctrl-key{min-width:132px;padding-top:1px}
+#subBody .ctrl-desc{flex:1}
