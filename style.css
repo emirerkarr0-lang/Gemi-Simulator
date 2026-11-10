@@ -19,6 +19,7 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 #menuMain{transform:translateY(-50%)}
 #menuShop{transform:translateY(-50%) translateX(-150%);opacity:0;pointer-events:none}
 #menu.shop #menuMain{transform:translateY(-50%) translateX(-150%);opacity:0;pointer-events:none}
+#menu.sub #menuMain{transform:translateY(-50%) translateX(-150%);opacity:0;pointer-events:none}
 #menu.shop #menuShop{transform:translateY(-50%);opacity:1;pointer-events:auto}
 #menuSub{transform:translateY(-50%) translateX(-150%);opacity:0;pointer-events:none}
 #menu.sub #menuShop{transform:translateY(-50%) translateX(-150%);opacity:0;pointer-events:none}
@@ -150,3 +151,50 @@ body.in-menu .hud{display:none!important}
   background:linear-gradient(135deg,#1fa2ff,#12d8fa);border:none;border-radius:12px;cursor:pointer;font-family:inherit}
 #csDone:hover{transform:translateY(-2px)}
 .sale-card .chest-open{background:linear-gradient(135deg,#ffd24a,#ff8c1a)}
+
+/* ---- OLTA ATMA (güç/yön) MİNİ OYUNU ---- */
+#castGame{position:fixed;inset:0;z-index:74;display:none;align-items:center;justify-content:center;
+  background:rgba(2,6,12,.55);backdrop-filter:blur(2px)}
+#castGame.open{display:flex}
+#cgCard{width:min(560px,86vw);padding:22px 24px;border-radius:18px;background:rgba(8,22,38,.8);
+  border:1px solid rgba(255,255,255,.18);box-shadow:0 20px 60px rgba(0,0,0,.5);color:#eaf6ff;text-align:center}
+#cgTitle{font-size:24px;font-weight:800;margin-bottom:16px;letter-spacing:.06em}
+#cgBar{position:relative;height:34px;border-radius:10px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.2);overflow:hidden}
+#cgZone{position:absolute;top:0;bottom:0;background:rgba(20,224,160,.35);
+  border-left:2px solid #14e0a0;border-right:2px solid #14e0a0}
+#cgKnob{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 12px #fff}
+#cgHint{margin-top:14px;font-size:13px;opacity:.82}
+#fishGame.mash #fgBar{display:none}
+
+/* ---- GÖREVLER ---- */
+.quest-row{background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 12px}
+.quest-row.claimed{opacity:.5}
+.q-head{display:flex;align-items:center;gap:8px}
+.q-diff{font-size:10px;font-weight:800;color:#04263a;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
+.q-title{font-size:14px;font-weight:800;color:#eaf6ff}
+.q-reward{margin-left:auto;font-size:13px;font-weight:800;color:#ffd24a}
+.q-desc{font-size:12px;opacity:.75;margin-top:4px}
+.q-barwrap{height:6px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden}
+.q-bar{height:100%;background:linear-gradient(90deg,#1fa2ff,#12d8fa);border-radius:4px}
+.q-foot{display:flex;align-items:center;margin-top:8px;font-size:12px}
+.q-prog{opacity:.7}
+.q-claim{margin-left:auto;padding:6px 12px;border-radius:8px;border:none;font-family:inherit;font-size:12px;font-weight:800;
+  color:#04263a;background:linear-gradient(135deg,#3ce6b0,#0f9e6e);cursor:pointer}
+.q-claim:disabled{background:rgba(255,255,255,.15);color:#cfe2f5;cursor:default}
+
+/* ---- DAHA GÜZEL ENVANTER / SATIŞ SLOTLARI ---- */
+.sale-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px;max-height:46vh;overflow-y:auto;padding-right:4px}
+.sale-card{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:8px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(180deg,rgba(14,34,54,.72),rgba(6,18,30,.72));border:1px solid rgba(255,255,255,.12);
+  border-radius:14px;transition:transform .16s,border-color .16s,box-shadow .16s}
+.sale-card:hover{transform:translateY(-3px);border-color:rgba(31,162,255,.65);
+  box-shadow:0 10px 24px rgba(0,0,0,.35),0 0 0 1px rgba(31,162,255,.35)}
+.sale-card img{width:100%;height:64px;object-fit:contain;border-radius:10px;
+  background:radial-gradient(120% 120% at 50% 10%,rgba(31,162,255,.16),rgba(6,20,36,.6))}
+.sale-card .n{font-size:12.5px;font-weight:800;color:#eaf6ff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sale-card .c{font-size:11px;color:#ffd24a;text-align:center}
+.sale-card .c .q{color:#cfe2f5;opacity:.75}
+.sale-sell{margin-top:6px;width:100%;padding:7px 8px;border-radius:9px;font-size:11.5px;font-weight:800;color:#04263a;
+  background:linear-gradient(135deg,#3ce6b0,#0f9e6e);border:none;cursor:pointer;font-family:inherit}
+.sale-sell:hover{filter:brightness(1.1)}

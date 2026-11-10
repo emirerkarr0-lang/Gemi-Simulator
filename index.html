@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -69,6 +69,14 @@
   </div>
 </div>
 
+<div id="castGame">
+  <div id="cgCard">
+    <div id="cgTitle">Güç</div>
+    <div id="cgBar"><div id="cgZone"></div><div id="cgKnob"></div></div>
+    <div id="cgHint">Tıkla: kilitle</div>
+  </div>
+</div>
+
 <div id="menu">
   <div class="menu-left">
     <div class="menu-screen" id="menuMain">
@@ -76,6 +84,7 @@
       <button id="menuStart" class="menu-btn">Oyuna Başla</button>
       <button id="btnShop" class="menu-btn">Mağaza</button>
       <button class="menu-btn" data-shop="Satışlar">Satışlar</button>
+      <button class="menu-btn" data-shop="Görevler">📋 Görevler</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button id="btnSave" class="menu-btn">Oyunu Kaydet</button>
       <button class="menu-btn" data-menu="ach">Başarımlar</button>
@@ -105,12 +114,10 @@
   </div>
   <div id="actionBar">
     <button id="buyBtn">🛒 Satın Al</button>
-    <button id="sellOneBtn">1x Sat</button>
-    <button id="sellAllBtn">Hepsini Sat</button>
   </div>
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=5"></script>
+<script type="module" src="script.js?v=6"></script>
 </body>
 </html>
