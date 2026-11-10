@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Açık Deniz — 3D Gemi Oyunu</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<link rel="stylesheet" href="style.css?v=4">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body class="in-menu">
+
+<!-- HUD -->
+<div class="hud fixed top-3 left-3 panel p-3 z-10" style="width:210px">
+  <div class="lbl mb-1">Hazineler</div>
+  <div class="text-xl font-bold">🏴‍☠️ <span id="scoreTxt">0 / 16</span></div>
+  <div class="lbl mt-3 mb-1">Balıklar</div>
+  <div class="text-xl font-bold"><span id="fishCountTxt">0</span></div>
+</div>
+
+<div class="hud fixed top-3 right-3 panel p-3 z-10" style="width:250px">
+  <div class="flex justify-between items-center"><span class="lbl">Kasa</span><span id="moneyHud" class="font-bold" style="color:#ffd24a">500 ₺</span></div>
+  <div class="flex justify-between items-center mt-1"><span class="lbl">Saat</span><span id="todText" class="font-semibold text-sm">10:00</span></div>
+</div>
+
+<div class="hud panel z-10" id="fishPanel"><span id="fishTxt">🎣 [F] Olta at</span></div>
+
+<div class="hud fixed bottom-3 left-3 panel p-3 z-10 flex gap-4 items-center">
+  <canvas id="compass" width="110" height="110"></canvas>
+  <div style="width:150px">
+    <div class="lbl">Hız</div>
+    <div class="text-3xl font-bold leading-none"><span id="speedTxt">0.0</span> <span class="text-sm opacity-70">knot</span></div>
+    <div class="lbl mt-2 mb-1">Yelken / Motor</div>
+    <div class="thr"><div id="thrFill" style="width:0%"></div></div>
+    <div class="text-xs mt-2 opacity-80">Rota: <b id="hdgTxt">000°</b></div>
+    <div class="text-xs opacity-80">Rüzgâr: <b id="windTxt">-</b></div>
+    <div class="text-xs opacity-80">Dalga: <b id="waveTxt">-</b></div>
+  </div>
+</div>
+
+<div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px"></canvas></div>
+
+<div id="toast"></div>
+
+<div id="bigMap"><canvas id="bigMapCv" width="520" height="520"></canvas></div>
+
+<div id="fishGame">
+  <div id="fgHead">
+    <div id="fgName"></div>
+    <div id="fgRarity"></div>
+  </div>
+  <div class="fg-spacer"></div>
+  <div id="fgBars">
+    <div id="fgBar"><div id="fgGreen"></div><div id="fgRed"></div></div>
+    <div id="fgProgressWrap"><div id="fgProgress"></div></div>
+    <div id="fgHint">🖱️ <b>Basılı tut</b>: sağa kayar &nbsp;·&nbsp; <b>Bırak</b>: sola döner &nbsp;·&nbsp; ESC: vazgeç</div>
+  </div>
+</div>
+
+<div id="menu">
+  <div class="menu-left">
+    <div class="menu-screen" id="menuMain">
+      <div class="menu-logo">⚓ Açık Deniz</div>
+      <button id="menuStart" class="menu-btn">Oyuna Başla</button>
+      <button id="btnShop" class="menu-btn">Mağaza</button>
+      <button class="menu-btn" data-shop="Satışlar">Satışlar</button>
+      <button class="menu-btn" data-menu="ach">Başarımlar</button>
+      <button class="menu-btn" data-menu="set">Ayarlar</button>
+      <div class="menu-ship">
+        <button id="prevShip" class="menu-arrow">◀</button>
+        <div class="menu-ship-name">
+          <div class="lbl">Seçili gemi</div>
+          <span id="menuShipName">—</span>
+        </div>
+        <button id="nextShip" class="menu-arrow">▶</button>
+      </div>
+    </div>
+    <div class="menu-screen" id="menuShop">
+      <div class="menu-logo">🛒 Mağaza</div>
+      <button id="shopBack" class="menu-btn">◀ Geri</button>
+      <button class="menu-btn" data-shop="Gemi Mağazası">Gemi Mağazası</button>
+      <button class="menu-btn" data-shop="Olta Mağazası">Olta Mağazası</button>
+      <button class="menu-btn" data-shop="Gemi Yükseltmeleri">Gemi Yükseltmeleri</button>
+      <button class="menu-btn" data-shop="Eşyalar">Eşyalar</button>
+    </div>
+    <div class="menu-screen" id="menuSub">
+      <div class="menu-logo" id="subTitle">Gemi Mağazası</div>
+      <button id="subBack" class="menu-btn">◀ Geri</button>
+      <div id="subBody"></div>
+    </div>
+  </div>
+  <div id="actionBar">
+    <button id="buyBtn">🛒 Satın Al</button>
+    <button id="sellOneBtn">1x Sat</button>
+    <button id="sellAllBtn">Hepsini Sat</button>
+  </div>
+  <div id="moneyMenu">💰 <span id="moneyTxt">500</span> ₺</div>
+</div>
+
+<script type="module" src="script.js?v=4"></script>
+</body>
+</html>
