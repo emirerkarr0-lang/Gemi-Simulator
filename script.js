@@ -185,8 +185,9 @@ const waterMat = new THREE.ShaderMaterial({
     return noise(p*0.9+vec2(t*0.25,t*0.15))+0.5*noise(p*2.3-vec2(t*0.3,-t*0.2))+0.25*noise(p*5.1+vec2(t*0.45,t*0.3));
   }
   void main(){
-    vec3 V=normalize(cameraPosition-vWorld);
     float dist=length(cameraPosition-vWorld);
+    if(dist>1900.0) discard;   // uzak deniz renderlanmaz — sis zaten örtüyor
+    vec3 V=normalize(cameraPosition-vWorld);
     vec2 p=vWorld.xz; float t=uTime;
     float e=0.18;
     float n0=ripple(p,t), nx=ripple(p+vec2(e,0.0),t), nz=ripple(p+vec2(0.0,e),t);
@@ -228,7 +229,7 @@ const waterMat = new THREE.ShaderMaterial({
     #include <colorspace_fragment>
   }`
 });
-const water = new THREE.Mesh(polarGeo(160, 200, 2, 5500), waterMat);
+const water = new THREE.Mesh(polarGeo(110, 160, 2, 5500), waterMat);
 water.frustumCulled = false; water.renderOrder = 1;
 scene.add(water);
 
@@ -843,6 +844,13 @@ function initAudio() {
     audio.brown = brown;
   } catch (e) { AC = null; }
 }
+// Ana sesi yumuşakça kıs/aç — ESC ile duraklatınca ses aniden kesilmesin
+function fadeMaster(to, dur = 0.6) {
+  if (!AC || !audio.master) return;
+  const t = AC.currentTime;
+  try { audio.master.gain.cancelScheduledValues(t); audio.master.gain.setValueAtTime(audio.master.gain.value, t); } catch (_) {}
+  audio.master.gain.linearRampToValueAtTime(to, t + dur);
+}
 function thunder() {
   if (!AC || muted) return;
   const s = AC.createBufferSource(); s.buffer = audio.brown; const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260;
@@ -993,6 +1001,7 @@ addEventListener('keydown', e => {
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.code === 'Digit1') selectShip(0); if (e.code === 'Digit2') selectShip(1); if (e.code === 'Digit3') selectShip(2);
   if (e.code === 'Escape') {
+    if (cutscene) { if (cutscene.done) closeChestCutscene(); return; }
     if (miniG) { endMini(false); return; }
     if (mapOpen) { toggleMap(); return; }
     if (menuOpen) {
@@ -1182,8 +1191,8 @@ function updateTreasures(dt, t) {
     if (dd < 8 + ship.model.L*0.2) {
       tr.got = true; tr.g.visible = false; score++; beep();
       for (let i = 0; i < 40; i++) { const a = rnd(0,6.28), sp = rnd(2,7); goldPS.spawn(tr.x,h+1,tr.z,Math.cos(a)*sp,rnd(3,9),Math.sin(a)*sp,rnd(0.8,1.6),0.5,1.4,1); }
-      inv.push({ t:'treasure', name:'Hazine Sandığı', value: Math.round(250 + rnd(0,350)) });
-      toast('✨ Hazine bulundu! Satışlar ekranından satabilirsin');
+      inv.push({ t:'treasure', name:'Hazine Sandığı', value: 0 });
+      toast('✨ Hazine bulundu! Envanterden sandığı açıp madenleri sat');
       $('scoreTxt').textContent = score + ' / ' + TOTAL_TREASURE;
       saveGame();
     }
@@ -1199,10 +1208,22 @@ function updateTreasures(dt, t) {
 ============================================================ */
 let camOff = 0, camPitch = 0.3, camDist = 36, lastDrag = -10, camHead = ship.th, dragging = false;
 const cv = renderer.domElement;
-cv.addEventListener('pointerdown', e => { dragging = true; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointerup', e => { dragging = false; });
+// Tarayıcının sağ tık menüsünü kapat (sağ tık da kamera döndürmek için kullanılıyor)
+cv.addEventListener('contextmenu', e => e.preventDefault());
+function endDrag() { dragging = false; }
+cv.addEventListener('pointerdown', e => {
+  if (e.button !== 0 && e.button !== 2) return;   // sadece sol/sağ tuş
+  dragging = true; lastDrag = T; e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+});
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('lostpointercapture', endDrag);
+addEventListener('blur', endDrag);
 cv.addEventListener('pointermove', e => {
-  if (!dragging) return; lastDrag = T;
+  if (!dragging) return;
+  if ((e.buttons & 3) === 0) { dragging = false; return; }   // tuş bırakıldıysa takılı kalmasın
+  lastDrag = T;
   camOff -= e.movementX*0.006; camPitch = clamp(camPitch + e.movementY*0.004, 0.04, 1.4);
 });
 cv.addEventListener('wheel', e => { camDist = clamp(camDist*(1+e.deltaY*0.001), 14, items.spyglass ? 190 : 110); e.preventDefault(); }, { passive:false });
@@ -1242,8 +1263,12 @@ function updateMenuCamera(dt) {
   if (previewObj && previewFit) {
     previewObj.rotation.y = T * 0.9;
     const dd = previewFit.d;
-    previewCam.position.set(dd*0.55, dd*0.30, dd*0.75);
-    previewCam.lookAt(0, -dd*0.05, 0);   // modeli önizleme alanında hafif yukarı al
+    previewCam.position.set(dd*0.5, dd*0.3, dd*0.8);
+    _tgt.set(0, 0, 0);
+    _fwd.copy(_tgt).sub(previewCam.position).normalize();
+    _rgt.crossVectors(_fwd, previewCam.up).normalize();
+    _tgt.addScaledVector(_rgt, -dd*0.3);   // modeli ekranın sağına al (sol menüyü kapatmasın)
+    previewCam.lookAt(_tgt);
   }
 }
 function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(camera.fov*Math.PI/360)); }
@@ -1272,6 +1297,13 @@ function drawMini() {
   c.save(); c.beginPath(); c.arc(W/2,W/2,W/2,0,7); c.clip(); c.fillStyle = 'rgba(10,50,90,.85)'; c.fillRect(0,0,W,W);
   for (const I of ISLANDS) { const x = W/2+(I.x-ship.x)*k, y = W/2+(I.z-ship.z)*k; c.beginPath(); c.arc(x,y,I.R*k*1.1,0,7); c.fillStyle = '#d9c58a'; c.fill(); c.beginPath(); c.arc(x,y,I.R*k*0.8,0,7); c.fillStyle = '#3f8a3a'; c.fill(); }
   for (const t of treasures) { if (t.got) continue; const x = W/2+(t.x-ship.x)*k, y = W/2+(t.z-ship.z)*k; c.beginPath(); c.arc(x,y,2.6,0,7); c.fillStyle = '#ffd24a'; c.fill(); }
+  // balık sürüleri
+  for (const sc of schools) {
+    const x = W/2+(sc.ax-ship.x)*k, y = W/2+(sc.az-ship.z)*k, r = Math.max(3.5, sc.rad*k);
+    c.beginPath(); c.arc(x,y,r,0,7); c.fillStyle = 'rgba(60,230,255,.16)'; c.fill();
+    c.beginPath(); c.arc(x,y,r,0,7); c.strokeStyle = 'rgba(60,230,255,.8)'; c.lineWidth = 1.2; c.stroke();
+    c.beginPath(); c.arc(x,y,2.2,0,7); c.fillStyle = '#3ce6ff'; c.fill();
+  }
   c.restore();
   c.strokeStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.arc(W/2,W/2,W/2-1,0,7); c.stroke();
   c.save(); c.translate(W/2,W/2); c.rotate(Math.atan2(Math.sin(ship.th),-Math.cos(ship.th))); c.beginPath(); c.moveTo(0,-8); c.lineTo(5,6); c.lineTo(0,3); c.lineTo(-5,6); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.restore();
@@ -1295,6 +1327,11 @@ function updateHUD(dt) {
   $('fishTxt').textContent = fishing
     ? '🎣 Olta suda — ' + Math.max(0, Math.ceil(fishing.need - fishing.t)) + ' sn' + (bait > 0 ? ' 🪱' : '')
     : '🎣 [F] Olta at';
+  if (!fishing) {
+    if (knotsOf(ship.v) > MAX_FISH_KNOT) $('fishTxt').textContent = '⚠️ Yavaşla (' + MAX_FISH_KNOT + ' knot altı) — balık tutabilirsin';
+    else if (nearestSchool().d <= 45) $('fishTxt').textContent = '🎣 [F] Olta at — sürü burada!';
+    else $('fishTxt').textContent = '🐟 Balık sürüsü ara (harita / minimap)';
+  }
 }
 let toastTimer = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200); }
@@ -1438,7 +1475,8 @@ function applyUpgrades() {
 function pauseGame() {
   started = false; menuOpen = true;
   document.body.classList.add('in-menu');
-  if (AC && AC.state === 'running') AC.suspend();   // oyunun sesi dursun
+  // Ses aniden kesilmesin: yumuşakça kısıp sonra askıya al
+  if (AC && AC.state === 'running') { fadeMaster(0, 0.5); setTimeout(() => { if (!started && AC && AC.state === 'running') AC.suspend(); }, 580); }
   saveGame();
   const mn = $('menu');
   mn.classList.remove('hide','shop','sub');
@@ -1451,7 +1489,12 @@ function startGame() {
   if (mapOpen) toggleMap();
   document.body.classList.remove('in-menu');
   $('menu').classList.add('hide');
-  initAudio(); if (AC && AC.state === 'suspended') AC.resume();  // ses geri gelsin
+  // Ses geri gelsin — aniden değil, yumuşakça aç
+  initAudio();
+  if (AC) {
+    const up = () => fadeMaster(muted ? 0 : 0.8, 0.5);
+    if (AC.state === 'suspended') AC.resume().then(up).catch(() => {}); else up();
+  }
   saveGame();
 }
 
@@ -1465,11 +1508,25 @@ function ensureFishingGfx() {
   fline = new THREE.Line(g, new THREE.LineBasicMaterial({ color:0xffffff, transparent:true, opacity:0.55 }));
   fline.visible = false; fline.frustumCulled = false; scene.add(fline);
 }
+// en yakın balık sürüsü (sürünün kenarına olan mesafe)
+function nearestSchool() {
+  let best = null, bd = 1e9;
+  for (const sc of schools) {
+    const d = Math.hypot(sc.ax - ship.x, sc.az - ship.z) - sc.rad;
+    if (d < bd) { bd = d; best = sc; }
+  }
+  return { sc: best, d: bd };
+}
+const MAX_FISH_KNOT = 4;
+const knotsOf = v => Math.abs(v) * 1.944;
 function toggleFishing() {
   if (miniG) return;
   if (fishing) { fishing.bobber.visible = false; fishing.line.visible = false; fishing = null; toast('🎣 Olta toplandı'); return; }
   const r = curRodIdx();
   if (r < 0) { toast('💔 Kullanılabilir oltan yok! Mağazadan al/tamir et'); return; }
+  if (knotsOf(ship.v) > MAX_FISH_KNOT) { toast('⚠️ Balık tutmak için yavaşla! (en fazla ' + MAX_FISH_KNOT + ' knot)'); return; }
+  const ns = nearestSchool();
+  if (!ns.sc || ns.d > 45) { toast('🐟 Yakınlarda balık sürüsü yok! Haritadan sürüleri bul'); return; }
   ensureFishingGfx();
   fishing = { t:0, need:RODS[r].time * (bait > 0 ? 0.6 : 1), bobber, line:fline };
   bobber.visible = fline.visible = true;
@@ -1502,6 +1559,8 @@ function startMini(f) {
   $('fgRarity').style.color = RARITY_COL[f.r];
   $('fgGreen').style.width = (p.gw*100) + '%';
   $('fgRed').style.width = (p.fw*100) + '%';
+  $('fgPct').textContent = Math.round(miniG.prog*100) + '%';
+  const fgEl = $('fishGame'); if (fgEl) fgEl.style.setProperty('--rar', RARITY_COL[f.r]);
   showPreview(buildFishModel(f));
   mgHold = false;
   $('fishGame').classList.add('open');
@@ -1543,12 +1602,14 @@ function updateMini(dt) {
   // kesişim → ilerleme
   const overlap = Math.min(miniG.gp+miniG.gw, miniG.fp+miniG.fw) - Math.max(miniG.gp, miniG.fp);
   const inside = Math.max(0, overlap) / miniG.fw;
+  { const bar = $('fgBar'); if (bar) bar.classList.toggle('hit', inside > 0.25); }
   miniG.prog += inside > 0.25 ? dt*0.26 : -dt*(0.14 + miniG.spd*0.05);
   miniG.prog = clamp(miniG.prog, 0, 1);
   // UI
   $('fgRed').style.left = (miniG.fp*100) + '%';
   $('fgGreen').style.left = (miniG.gp*100) + '%';
   $('fgProgress').style.width = (miniG.prog*100) + '%';
+  $('fgPct').textContent = Math.round(miniG.prog*100) + '%';
   $('fgProgress').style.background = miniG.prog > 0.55 ? 'linear-gradient(90deg,#14e0a0,#18c6f5)'
     : miniG.prog > 0.25 ? 'linear-gradient(90deg,#ffd24a,#ff9a3c)' : 'linear-gradient(90deg,#ff5a5a,#ff2d2d)';
   if (miniG.prog >= 1) endMini(true);
@@ -1556,6 +1617,12 @@ function updateMini(dt) {
 }
 function updateFishing(dt, t) {
   if (!fishing || !started || miniG) return;
+  // 4 knot üstüne çıkarsa olta toplanır
+  if (knotsOf(ship.v) > MAX_FISH_KNOT) {
+    fishing.bobber.visible = fishing.line.visible = false; fishing = null;
+    toast('⚠️ Çok hızlandın — olta toplandı (en fazla ' + MAX_FISH_KNOT + ' knot)');
+    return;
+  }
   const c = Math.cos(ship.th), s = Math.sin(ship.th), L = ship.model.L;
   const bx = ship.x + s*(L/2 + 6), bz = ship.z + c*(L/2 + 6), wh = waveH(bx, bz, t) + 0.08;
   fishing.bobber.position.set(bx, wh, bz);
@@ -1602,6 +1669,14 @@ function drawBigMap() {
     c.beginPath(); c.arc(X(I.x), Y(I.z), I.R*k, 0, 7); c.fillStyle = '#3f8a3a'; c.fill();
   }
   for (const tr of treasures) if (!tr.got) { c.beginPath(); c.arc(X(tr.x), Y(tr.z), 4, 0, 7); c.fillStyle = '#ffd24a'; c.fill(); }
+  // balık sürüleri (haritada)
+  for (const sc of schools) {
+    const x = X(sc.ax), y = Y(sc.az), r = Math.max(6, sc.rad*k);
+    c.beginPath(); c.arc(x,y,r,0,7); c.fillStyle = 'rgba(60,230,255,.14)'; c.fill();
+    c.beginPath(); c.arc(x,y,r,0,7); c.strokeStyle = 'rgba(60,230,255,.8)'; c.lineWidth = 1.5; c.stroke();
+    c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#3ce6ff'; c.fillText('~', x, y);
+  }
   c.save(); c.translate(X(ship.x), Y(ship.z)); c.rotate(Math.PI - ship.th);
   c.beginPath(); c.moveTo(0,-9); c.lineTo(6,7); c.lineTo(0,4); c.lineTo(-6,7); c.closePath(); c.fillStyle = '#18c6f5'; c.fill(); c.restore();
   c.fillStyle = 'rgba(255,255,255,.75)'; c.font = '12px sans-serif'; c.fillText('K / ESC — kapat', 14, W-14);
@@ -1707,7 +1782,7 @@ function renderSales(body) {
       if (menuSel && menuSel.kind === 'sale' && menuSel.type === type && menuSel.name === nm) card.classList.add('sel');
       const photo = type === 'fish'
         ? getPhoto('fish:' + nm, () => buildFishModel(FISH.find(f => f.name === nm)))
-        : getPhoto('treasure', buildTreasureModel);
+        : getPhoto('ore:' + nm, () => buildOreModel(ORES.find(o => o.name === nm)));
       card.innerHTML = `<img src="${photo}" alt="">
         <div class="n">${nm}</div>
         <div class="c">×${g.n} — ${fmt(g.n * g.v)} ₺</div>
@@ -1732,13 +1807,57 @@ function renderSales(body) {
     if (!arr.length) { const e = document.createElement('div'); e.className = 'shop-coming'; e.textContent = 'Boş — denize çık, balık tut 🎣'; body.appendChild(e); }
   };
   render('fish', '🎣', 'Balıklar');
-  render('treasure', '📦', 'Hazineler');
+  render('ore', '📦', 'Madenler');
   // seçim hâlâ geçerli mi?
   if (menuSel && menuSel.kind === 'sale') {
     const still = inv.some(x => x.t === menuSel.type && x.name === menuSel.name);
     if (still) updateSaleBar();
     else { menuSel = null; clearPreview(); updateActionBar(); }
   } else updateActionBar();
+}
+function invPhoto(type, name) {
+  if (type === 'fish') return getPhoto('fish:' + name, () => buildFishModel(FISH.find(f => f.name === name)));
+  if (type === 'ore')  return getPhoto('ore:' + name,  () => buildOreModel(ORES.find(o => o.name === name)));
+  return getPhoto('chest', buildTreasureModel);
+}
+function renderInventory(body) {
+  menuSel = null; clearPreview();
+  const section = (title, icon, list, kind) => {
+    const head = document.createElement('div'); head.className = 'shop-head';
+    const tot = list.reduce((s, o) => s + (o.value || 0), 0);
+    head.innerHTML = `<span>${icon} ${title} (${list.length})${tot ? ' — ' + fmt(tot) + ' ₺' : ''}</span>`;
+    body.appendChild(head);
+    if (!list.length) { const e = document.createElement('div'); e.className = 'shop-coming'; e.textContent = 'Boş'; body.appendChild(e); return; }
+    const grid = document.createElement('div'); grid.className = 'sale-grid';
+    if (kind === 'treasure') {
+      list.forEach(obj => {                       // her sandık ayrı açılır
+        const card = document.createElement('div'); card.className = 'sale-card';
+        card.innerHTML = `<img src="${invPhoto('treasure')}" alt="">
+          <div class="n">Kapalı Sandık</div>
+          <div class="c">İçinde değerli maden var</div>
+          <button class="sale-sell chest-open" type="button">🔓 Sandığı Aç</button>`;
+        card.addEventListener('click', () => showPreview(buildOpenableChest().g));
+        card.querySelector('.chest-open').addEventListener('click', e => { e.stopPropagation(); startChestCutscene(obj); });
+        grid.appendChild(card);
+      });
+    } else {
+      const groups = {};
+      list.forEach(o => { (groups[o.name] = groups[o.name] || { n:0, v:o.value }).n++; });
+      Object.entries(groups).forEach(([nm, g]) => {
+        const card = document.createElement('div'); card.className = 'sale-card';
+        card.innerHTML = `<img src="${invPhoto(kind, nm)}" alt="">
+          <div class="n">${nm}</div>
+          <div class="c">×${g.n} — ${fmt(g.n * g.v)} ₺</div>`;
+        card.addEventListener('click', () => showPreview(kind === 'fish' ? buildFishModel(FISH.find(f => f.name === nm)) : buildOreModel(ORES.find(o => o.name === nm))));
+        grid.appendChild(card);
+      });
+    }
+    body.appendChild(grid);
+  };
+  section('Balıklar', '🎣', inv.filter(x => x.t === 'fish'), 'fish');
+  section('Madenler', '⛏️', inv.filter(x => x.t === 'ore'), 'ore');
+  section('Hazineler', '📦', inv.filter(x => x.t === 'treasure'), 'treasure');
+  updateActionBar();
 }
 function updateSaleBar() {
   const arr = inv.filter(x => x.t === menuSel.type && x.name === menuSel.name);
@@ -1761,6 +1880,10 @@ $('shopBack').addEventListener('click', () => $('menu').classList.remove('shop')
 document.querySelectorAll('#menu .menu-btn[data-shop]').forEach(b =>
   b.addEventListener('click', () => { $('menu').classList.add('shop'); openSub(b.dataset.shop); }));
 $('subBack').addEventListener('click', closeSub);
+const _btnSave = $('btnSave');
+if (_btnSave) _btnSave.addEventListener('click', () => { saveGame(); toast('💾 Oyun kaydedildi!'); });
+const _csDone = $('csDone');
+if (_csDone) _csDone.addEventListener('click', closeChestCutscene);
 $('prevShip').addEventListener('click', () => cycleOwnedShip(-1));
 $('nextShip').addEventListener('click', () => cycleOwnedShip(1));
 
@@ -1828,8 +1951,9 @@ const previewBg = (() => {
   cc.fillStyle = gr; cc.fillRect(0, 0, 256, 256);
   const fade = cc.createLinearGradient(0, 0, 256, 0);
   fade.addColorStop(0.00, 'rgba(0,0,0,0)');
-  fade.addColorStop(0.14, 'rgba(0,0,0,0.5)');
-  fade.addColorStop(0.36, 'rgba(0,0,0,1)');
+  fade.addColorStop(0.10, 'rgba(0,0,0,0.16)');
+  fade.addColorStop(0.28, 'rgba(0,0,0,0.6)');
+  fade.addColorStop(0.52, 'rgba(0,0,0,1)');
   fade.addColorStop(1.00, 'rgba(0,0,0,1)');
   cc.globalCompositeOperation = 'destination-in';
   cc.fillStyle = fade; cc.fillRect(0, 0, 256, 256);
@@ -1928,6 +2052,91 @@ function buildTreasureModel() {
   ring.rotation.x = Math.PI/2; ring.position.y = -0.45; g.add(ring);
   return g;
 }
+
+/* ---- MADENLER & AÇILABİLİR SANDIK (cutscene) ---- */
+const ORES = [
+  { name:'Bakır Külçe', value:60,  col:0xb87333, r:0 },
+  { name:'Gümüş Külçe', value:140, col:0xc0c8d0, r:1 },
+  { name:'Altın Külçe', value:300, col:0xffc244, r:2 },
+  { name:'Yakut',       value:520, col:0xe0455a, r:2 },
+  { name:'Zümrüt',      value:640, col:0x2ecc71, r:3 },
+  { name:'Elmas',       value:900, col:0x9fe8ff, r:3 }
+];
+function buildOreModel(o) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color:o.col, roughness:0.25, metalness:0.65, emissive:new THREE.Color(o.col).multiplyScalar(0.14) });
+  if (o.r <= 1) {         // külçe
+    g.add(mbox(0.95,0.32,0.52, mat, 0,0,0));
+    g.add(mbox(0.76,0.30,0.44, mat, 0.03,0.3,0.02));
+    g.add(mbox(0.52,0.24,0.34, mat, -0.03,0.56,0));
+  } else {                // kristal
+    g.add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.28,0), mat));
+    for (let i = 0; i < 4; i++) {
+      const a = i/4*6.283;
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.17,0.72,5), mat);
+      c.position.set(Math.cos(a)*0.2, 0.34, Math.sin(a)*0.2);
+      c.rotation.z = -Math.cos(a)*0.28; c.rotation.x = Math.sin(a)*0.28; g.add(c);
+    }
+  }
+  return g;
+}
+function buildOpenableChest() {
+  const g = new THREE.Group();
+  const wood = M(0x6b3f1c,0.85), wood2 = M(0x5a3416,0.9), gold = M(0xe3b520,0.28,0.9);
+  g.add(mbox(1.4,0.8,1.05, wood, 0,0,0));
+  [-0.62,0,0.62].forEach(x => g.add(mbox(1.44,0.82,1.07, wood2, x,0,0)));
+  g.add(mbox(1.46,0.1,1.11, gold, 0,-0.34,0));
+  g.add(mbox(1.46,0.1,1.11, gold, 0, 0.34,0));
+  g.add(mbox(0.26,0.3,0.12, gold, 0,0.06,0.56));                        // kilit
+  for (let i = 0; i < 18; i++) {                                        // içindeki hazine yığını
+    const c = mcyl(0.1,0.1,0.03, M(0xffca3a,0.3,0.85), rnd(-0.42,0.42), 0.42+rnd(0,0.08), rnd(-0.3,0.3), 12);
+    c.rotation.x = Math.PI/2 + rnd(-0.3,0.3); c.rotation.z = rnd(0,3); g.add(c);
+  }
+  const lid = new THREE.Group(); lid.position.set(0, 0.4, -0.52);       // menteşeli kapak
+  lid.add(mbox(1.44,0.22,1.09, M(0x7a4a22,0.8), 0,0.11,0.52));
+  lid.add(mbox(1.5,0.07,1.15, gold, 0,0.24,0.52));
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12,0), new THREE.MeshStandardMaterial({ color:0x66e0ff, emissive:0x2aa8ff, emissiveIntensity:1.8, roughness:0.1, metalness:0.3 }));
+  gem.position.set(0,0.34,0.52); lid.add(gem);
+  g.add(lid);
+  return { g, lid };
+}
+
+/* ---- HAZİNE AÇMA CUTSCENE ---- */
+let cutscene = null, cutsceneLid = null;
+function pickOre() { const r = Math.random(); return ORES[r<0.45?0:r<0.72?1:r<0.88?2:r<0.95?3:r<0.985?4:5]; }
+function startChestCutscene(chestObj) {
+  if (cutscene || !chestObj) return;
+  const chest = buildOpenableChest();
+  const n = 2 + ((Math.random()*3)|0);
+  cutscene = { obj:chestObj, t:0, ores:Array.from({ length:n }, pickOre), done:false };
+  cutsceneLid = chest.lid;
+  showPreview(chest.g);
+  $('csTitle').textContent = '📦 Hazine Açılıyor...';
+  $('csSub').textContent = 'Sandığın kilidi kırılıyor...';
+  $('csRewards').innerHTML = '';
+  $('csDone').style.display = 'none';
+  $('cutscene').classList.add('open');
+  beep();
+}
+function finishChestCutscene() {
+  if (!cutscene || cutscene.done) return;
+  const cs = cutscene; cs.done = true;
+  const i = inv.indexOf(cs.obj);
+  if (i >= 0) { inv.splice(i,1); cs.ores.forEach(o => inv.push({ t:'ore', name:o.name, value:o.value })); }
+  updateMoney(); saveGame();
+  $('csTitle').textContent = '✨ Hazine Açıldı!';
+  $('csSub').textContent = 'İçinden çıkanlar envanterine eklendi';
+  $('csRewards').innerHTML = cs.ores.map(o =>
+    `<div class="cs-ore"><span class="cs-dot" style="background:#${o.col.toString(16).padStart(6,'0')}"></span>${o.name}<b>${fmt(o.value)} ₺</b></div>`).join('');
+  $('csDone').style.display = 'inline-block';
+}
+function closeChestCutscene() {
+  if (!cutscene) return;
+  cutscene = null; cutsceneLid = null;
+  $('cutscene').classList.remove('open');
+  clearPreview();
+  if (curSub === 'Envanter') openSub('Envanter', true);
+}
 function buildRodModel(i) {
   const g = new THREE.Group(), rod = new THREE.Group();
   rod.rotation.z = 0.5; g.add(rod);
@@ -1977,96 +2186,113 @@ function buildRodModel(i) {
 }
 function buildUpgModel(k) {
   const g = new THREE.Group();
-  if (k === 'engine') { // dış motor — daha gerçekçi gövde + egzoz + pervane
-    g.add(mbox(0.55,0.62,0.95, M(0x2c3e50,0.45,0.5), 0,0.62,0));
-    g.add(mbox(0.62,0.1,1.0, M(0x1f2830,0.5,0.4), 0,0.28,0));
-    g.add(mbox(0.36,0.3,0.42, M(0x3a4653,0.4,0.6), 0,0.98,-0.18));
-    const ex = mcyl(0.075,0.075,0.7, M(0x8a8f96,0.3,0.85), 0,0.42,0.46,12); ex.rotation.x = Math.PI/2; g.add(ex);
-    for (let i = 0; i < 3; i++) {
-      const a = i/3*6.283;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.36,0.12), M(0x9aa0a6,0.35,0.85));
-      b.position.set(Math.cos(a)*0.18,0.18+Math.sin(a)*0.18,-0.55); b.rotation.z = a+0.6; g.add(b);
-    }
-    const hub = new THREE.Mesh(new THREE.TorusGeometry(0.2,0.03,8,18), M(0xc9a24a,0.3,0.8));
-    hub.position.set(0,0.18,-0.55); hub.rotation.x = Math.PI/2; g.add(hub);
-  } else if (k === 'prop') { // pervane — 5 kanat + göbek
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.13,0.34,14).rotateX(Math.PI/2), M(0x8a8f96,0.32,0.9)));
-    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.12,12,10), M(0xc9a24a,0.3,0.85)));
+  const steel = M(0x8a9099,0.28,0.92), dark = M(0x222a31,0.4,0.5), hull = M(0x2c3e50,0.4,0.55),
+        brass = M(0xc9a24a,0.3,0.9), wood = M(0xb9803a,0.4,0.6);
+  if (k === 'engine') { // dıştan takma motor
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42,20,14,0,Math.PI*2,0,Math.PI*0.6), hull);
+    cap.position.y = 0.5; cap.scale.set(1,1.1,1.28); g.add(cap);
+    g.add(mbox(0.64,0.4,0.9, hull, 0,0.3,0));
+    g.add(mbox(0.68,0.07,0.94, brass, 0,-0.05,0));                     // altın bant
+    g.add(mbox(0.4,0.3,0.5, dark, 0,0.72,0.06));                       // hava girişi
+    const ex = mcyl(0.06,0.06,0.36, steel, 0,0.2,-0.5,10); ex.rotation.x = Math.PI/2; g.add(ex);
+    g.add(mbox(0.24,0.92,0.32, dark, 0,-0.5,0.05));                    // şaft gövdesi
+    const low = mcyl(0.12,0.12,0.52, steel, 0,-0.98,0.05,14); low.rotation.x = Math.PI/2; g.add(low);
+    const skeg = new THREE.Mesh(new THREE.ConeGeometry(0.1,0.36,4), steel); skeg.rotation.x = Math.PI; skeg.position.set(0,-1.18,-0.06); g.add(skeg);
+    for (let i = 0; i < 3; i++) { const a = i/3*6.283; const b = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.32,0.1), wood); b.position.set(Math.cos(a)*0.15, -0.98+Math.sin(a)*0.15, -0.28); b.rotation.z = a; g.add(b); }
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8), brass); nose.position.set(0,-0.98,-0.36); g.add(nose);
+  } else if (k === 'prop') { // 5 kanatlı pervane
+    const hub = mcyl(0.15,0.15,0.38, steel, 0,0,0,16); hub.rotation.x = Math.PI/2; g.add(hub);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13,14,10), brass); cap.position.z = 0.22; g.add(cap);
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.16,0.03,8,20), brass));
     for (let i = 0; i < 5; i++) {
       const a = i/5*6.283;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.8,0.2), M(0xb9803a,0.4,0.65));
-      blade.position.set(Math.cos(a)*0.42,Math.sin(a)*0.42,0); blade.rotation.z = a+0.5; g.add(blade);
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.88,0.22), wood);
+      bl.position.set(Math.cos(a)*0.46, Math.sin(a)*0.46, 0); bl.rotation.z = a + 0.5; g.add(bl);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.2,0.2), steel);
+      tip.position.set(Math.cos(a)*0.94, Math.sin(a)*0.94, 0); tip.rotation.z = a + 0.5; g.add(tip);
     }
-    const sh = mcyl(0.07,0.07,1.6, M(0x555c62,0.4,0.7), 0,0,-0.8,12); sh.rotation.x = Math.PI/2; g.add(sh);
+    const sh = mcyl(0.075,0.075,1.9, dark, 0,0,-1.0,12); sh.rotation.x = Math.PI/2; g.add(sh);
   } else { // turbo — güç ünitesi
-    g.add(mbox(0.72,0.5,0.52,M(0x2c3e50,0.45,0.55),0,0,0));
-    g.add(mbox(0.76,0.08,0.56,M(0xc9a24a,0.3,0.8),0,0.28,0));
-    g.add(mcyl(0.14,0.14,0.5,M(0x8a8f96,0.3,0.85),0,0.52,0,16));
-    for (let i = 0; i < 3; i++) {
-      const a = i/3*6.283;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.22,0.22),M(0x9aa0a6,0.4,0.8));
-      b.position.set(Math.cos(a)*0.34,0,Math.sin(a)*0.28); b.rotation.y = a; g.add(b);
-    }
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.06,10,8), new THREE.MeshStandardMaterial({color:0x66ffa0, emissive:0x20ff70, emissiveIntensity:2}));
-    led.position.set(0.22,0.12,0.28); g.add(led);
+    g.add(mbox(0.8,0.56,0.6, hull, 0,0,0));
+    g.add(mbox(0.86,0.08,0.66, brass, 0,0.32,0));
+    g.add(mbox(0.86,0.08,0.66, brass, 0,-0.32,0));
+    g.add(mcyl(0.15,0.21,0.5, steel, 0,0.55,0,16));                    // türbin
+    for (let i = 0; i < 4; i++) { const a = i/4*6.283; const b = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.22,0.06), steel); b.position.set(Math.cos(a)*0.16, 0.56, Math.sin(a)*0.16); b.rotation.y = a; g.add(b); }
+    for (let s = -1; s <= 1; s += 2) g.add(mbox(0.12,0.6,0.14, steel, s*0.46, 0, -0.08));
+    g.add(mbox(0.5,0.34,0.04, dark, 0, 0, 0.31));                      // ön ızgara
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8), new THREE.MeshStandardMaterial({ color:0x66ffa0, emissive:0x20ff70, emissiveIntensity:2.4, roughness:0.2 }));
+    led.position.set(0.3,0.2,0.31); g.add(led);
   }
   return g;
 }
 function buildItemModel(id) {
   const g = new THREE.Group();
+  const brass = M(0xc9a24a,0.28,0.92), dark = M(0x2f3640,0.4,0.35), metal = M(0x39424b,0.45,0.7);
+  const glassClear = new THREE.MeshStandardMaterial({ color:0xbfe6ff, transparent:true, opacity:0.24, roughness:0.05, metalness:0.25 });
+  const glassWarm = new THREE.MeshStandardMaterial({ color:0xfff2cc, transparent:true, opacity:0.45, emissive:0xffcc66, emissiveIntensity:0.85, roughness:0.15 });
+  const paperM = M(0xe6d7ac,0.85), ink = M(0x6a4a2a,0.9), landM = M(0x6f8a4a,0.9), woodM = M(0x8a5a2b,0.7,0.1);
   if (id === 'compass') {
-    const brass = M(0xc9a24a,0.3,0.85), dark = M(0x2f3640,0.4,0.3);
-    g.add(mcyl(0.5,0.53,0.16,brass,0,0,0,28));                 // gövde
-    g.add(mcyl(0.44,0.44,0.06,M(0xf3ecd6,0.5,0.1),0,0.09,0,28)); // kadran
-    // kırmızı/siyah ibre
-    const n = new THREE.Mesh(new THREE.ConeGeometry(0.07,0.5,4), M(0xd83020,0.4,0.2));
-    n.position.set(0,0.13,0.11); n.rotation.x = -Math.PI/2; g.add(n);
-    const s = new THREE.Mesh(new THREE.ConeGeometry(0.07,0.38,4), dark);
-    s.position.set(0,0.13,-0.13); s.rotation.x = Math.PI/2; g.add(s);
-    g.add(msph(0.05, M(0x8a7233,0.3,0.9), 0,0.14,0));          // ibre pimi
-    // yön çentikleri
-    for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2; g.add(mbox(0.03,0.03,0.08, dark, Math.sin(a)*0.4, 0.12, Math.cos(a)*0.4)); }
-    // cam kubbe + çerçeve
-    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.5,20,12,0,Math.PI*2,0,Math.PI/2),
-      new THREE.MeshStandardMaterial({ color:0xbfe6ff, transparent:true, opacity:0.22, roughness:0.05, metalness:0.2 })));
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.5,0.05,8,28), brass));
+    g.add(mcyl(0.52,0.55,0.2, brass, 0,0,0,32));                                   // gövde
+    g.add(mcyl(0.45,0.45,0.06, M(0xf3ecd6,0.45,0.05), 0,0.11,0,32));               // kadran
+    // pusula gülü çentikleri
+    for (let i = 0; i < 16; i++) { const a = i/16*6.283, len = (i%4===0)?0.1:0.055; g.add(mbox(0.022,0.03,len, dark, Math.sin(a)*0.36, 0.14, Math.cos(a)*0.36)); }
+    // ibre
+    const nN = new THREE.Mesh(new THREE.ConeGeometry(0.075,0.52,4), M(0xd83020,0.4,0.2));
+    nN.position.set(0,0.16,0.1); nN.rotation.x = -Math.PI/2; g.add(nN);
+    const nS = new THREE.Mesh(new THREE.ConeGeometry(0.075,0.38,4), dark);
+    nS.position.set(0,0.16,-0.12); nS.rotation.x = Math.PI/2; g.add(nS);
+    g.add(msph(0.055, brass, 0,0.18,0));
+    // cam kubbe + pirinç çerçeve
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.5,24,14,0,Math.PI*2,0,Math.PI/2), glassClear);
+    dome.position.y = 0.1; dome.scale.set(1,0.8,1); g.add(dome);
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.52,0.055,10,32), brass));
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.1,0.022,8,18), brass).translateX(0.42).translateZ(0.42)); // asma halkası
   } else if (id === 'lantern') {
-    const metal = M(0x3d4750,0.5,0.6);
-    const glassM = new THREE.MeshStandardMaterial({ color:0xfff2cc, transparent:true, opacity:0.42, emissive:0xffcc66, emissiveIntensity:0.7, roughness:0.15 });
-    g.add(mcyl(0.34,0.38,0.1,metal,0,-0.5,0,18));              // taban
-    g.add(mcyl(0.20,0.26,0.14,metal,0,0.62,0,18));             // üst kapak
-    g.add(mcyl(0.30,0.30,0.62,glassM,0,0.02,0,18));            // cam gövde
-    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.15,12,10),
-      new THREE.MeshStandardMaterial({ color:0xfff0b0, emissive:0xffb347, emissiveIntensity:2.6, roughness:0.2 }))); // alev
-    for (let i = 0; i < 4; i++) { const a = i/4*Math.PI*2+0.4; g.add(mbox(0.02,0.66,0.02, metal, Math.sin(a)*0.3, 0.02, Math.cos(a)*0.3)); }
-    const rTop = new THREE.Mesh(new THREE.TorusGeometry(0.30,0.03,8,22), metal); rTop.rotation.x = Math.PI/2; rTop.position.y = 0.34; g.add(rTop);
-    const rBot = new THREE.Mesh(new THREE.TorusGeometry(0.30,0.03,8,22), metal); rBot.rotation.x = Math.PI/2; rBot.position.y = -0.32; g.add(rBot);
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.11,0.02,8,16), metal); hook.position.y = 0.86; g.add(hook);
+    g.add(mcyl(0.36,0.42,0.12, metal, 0,-0.52,0,20));                              // taban
+    g.add(mcyl(0.30,0.36,0.1,  metal, 0,-0.42,0,20));
+    g.add(mcyl(0.30,0.30,0.66, glassWarm, 0,0.02,0,20));                           // cam gövde
+    g.add(mcyl(0.16,0.30,0.14, metal, 0,0.5,0,20));                                // üst kapak
+    g.add(mcyl(0.10,0.10,0.2,  metal, 0,0.64,0,14));                               // baca
+    for (let i = 0; i < 4; i++) { const a = i/4*6.283+0.4; g.add(mbox(0.022,0.68,0.022, metal, Math.sin(a)*0.3, 0.02, Math.cos(a)*0.3)); }
+    const rT = new THREE.Mesh(new THREE.TorusGeometry(0.30,0.03,8,24), metal); rT.rotation.x = Math.PI/2; rT.position.y = 0.35; g.add(rT);
+    const rB = new THREE.Mesh(new THREE.TorusGeometry(0.30,0.03,8,24), metal); rB.rotation.x = Math.PI/2; rB.position.y = -0.31; g.add(rB);
+    // alev
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.14,14,10), new THREE.MeshStandardMaterial({ color:0xfff0b0, emissive:0xffb347, emissiveIntensity:2.8, roughness:0.2 }));
+    fl.scale.set(1,1.5,1); g.add(fl);
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8), new THREE.MeshBasicMaterial({ color:0xfff6d0 })));
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.11,0.02,8,18), metal); hook.position.y = 0.82; g.add(hook);
   } else if (id === 'map') {
-    g.add(mbox(3,0.05,2.1,M(0xd9c58a,0.85),0,0,0));
-    const ink = M(0x6a4a2a,0.9);
-    [[-0.8,0.5,0.5,0.3],[0.2,0.2,0.7,0.45],[-0.3,-0.4,0.9,0.25]].forEach(([x,z,w,d]) => g.add(mbox(w,0.02,d,ink,x,0.035,z)));
-    g.add(mbox(0.12,0.02,0.12,M(0xd83020,0.6),0.9,0.04,-0.6));   // konum işareti
-    [-1.45, 1.45].forEach(x => { const r = mcyl(0.06,0.06,2.1,M(0xb99a5e,0.7),x,0.04,0,10); r.rotation.x = Math.PI/2; g.add(r); }); // rulolar
+    g.add(mbox(3,0.04,2.1, paperM, 0,0,0));
+    [-1.5,1.5].forEach(x => { const r = mcyl(0.07,0.07,2.12, woodM, x,0.03,0,12); r.rotation.x = Math.PI/2; g.add(r); });  // rulolar
+    [[-0.8,0.5,0.6,0.36],[0.25,0.15,0.8,0.5],[-0.3,-0.5,1.0,0.28]].forEach(([x,z,w,d]) => g.add(mbox(w,0.02,d, landM, x,0.035,z)));
+    g.add(mbox(3,0.02,0.05, ink, 0,0.05,0));
+    g.add(line([[-0.9,0.06,0.6],[0.0,0.06,0.1],[0.9,0.06,-0.6]], 0x9c2b1e));       // rota kesikli çizgi
+    const xm = M(0xd83020,0.6);                                                    // X işareti
+    const xa = mbox(0.18,0.02,0.05, xm, 1.0,0.05,-0.62); xa.rotation.y = 0.7;  g.add(xa);
+    const xb = mbox(0.18,0.02,0.05, xm, 1.0,0.05,-0.62); xb.rotation.y = -0.7; g.add(xb);
+    g.add(msph(0.06, brass, 0.9, 0.06, 0.6));
   } else if (id === 'bait') {
-    const wood = M(0xb8892f,0.6,0.2), hoop = M(0x8a6a3a,0.4,0.6);
-    g.add(mcyl(0.42,0.38,0.74,wood,0,0,0,22));
-    [-0.26,0,0.26].forEach(y => g.add(mcyl(0.43,0.43,0.06,hoop,0,y,0,22)));
-    g.add(mcyl(0.40,0.40,0.08,M(0xf0ead8,0.6),0,0.38,0,22));    // yem üstü
-    for (let i = 0; i < 5; i++) {                               // yem solucanları
-      const a = rnd(0,6.28), r = rnd(0.05,0.2);
-      const w = msph(0.05, M(0xd86a6a,0.7), Math.cos(a)*r, 0.44+rnd(0,0.06), Math.sin(a)*r);
-      w.scale.set(1,0.7,1.6); g.add(w);
+    const barrel = M(0xa8742c,0.6,0.15), hoop = M(0x8a6a3a,0.4,0.65);
+    g.add(mcyl(0.36,0.30,0.28, barrel, 0,-0.28,0,24));                             // fıçı (bombeli)
+    g.add(mcyl(0.42,0.42,0.34, barrel, 0,0.03,0,24));
+    g.add(mcyl(0.30,0.36,0.28, barrel, 0,0.34,0,24));
+    [-0.4,-0.14,0.14,0.4].forEach(y => g.add(mcyl(0.43,0.43,0.05, hoop, 0,y,0,24)));
+    g.add(mcyl(0.30,0.34,0.06, M(0xd9c58a,0.8), 0,0.5,0,20));                      // kapak
+    for (let i = 0; i < 8; i++) {                                                  // solucanlar
+      const a = rnd(0,6.28), r = rnd(0.03,0.24);
+      const w = msph(0.045, M(0xd98a8a,0.7), Math.cos(a)*r, 0.54+rnd(0,0.08), Math.sin(a)*r);
+      w.scale.set(1,0.7,1.7); w.rotation.y = rnd(0,6.28); g.add(w);
     }
-  } else { // dürbün
-    const body = M(0x2c3e50,0.35,0.7), body2 = M(0x222831,0.35,0.7);
-    const t1 = mcyl(0.17,0.2,0.95,body,0,0,0,18); t1.rotation.x = Math.PI/2; g.add(t1);
-    const t2 = mcyl(0.11,0.17,0.5,body2,0,0,0.7,18); t2.rotation.x = Math.PI/2; g.add(t2);
-    const ring = mcyl(0.21,0.21,0.06, M(0xc9a24a,0.35,0.8),0,0,-0.4,18); ring.rotation.x = Math.PI/2; g.add(ring);        // objektif halkası
-    const lens = mcyl(0.15,0.15,0.05,new THREE.MeshStandardMaterial({ color:0x8fd8ff, emissive:0x2a6fa8, emissiveIntensity:1.1, roughness:0.1, metalness:0.6 }),0,0,-0.44,18); lens.rotation.x = Math.PI/2; g.add(lens);
-    const focus = mcyl(0.12,0.12,0.08, M(0x555c62,0.4,0.7),0,0,0.9,18); focus.rotation.x = Math.PI/2; g.add(focus);      // odak halkası
-    g.add(msph(0.07, M(0x101418,0.3), 0,0,0.96));                                                                       // göz merceği
-    [-0.3,0.25].forEach(z => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.2,0.03,8,20), M(0xc9a24a,0.35,0.8)); r.position.z = z; g.add(r); });
+  } else { // dürbün (uzun teleskop)
+    const body = M(0x2c3e50,0.35,0.72), body2 = M(0x1e262e,0.35,0.72);
+    const t1 = mcyl(0.2,0.22,0.7, body, 0,0,0,20);   t1.rotation.x = Math.PI/2; g.add(t1);
+    const t2 = mcyl(0.17,0.19,0.5, body2, 0,0,0.55,20); t2.rotation.x = Math.PI/2; g.add(t2);
+    const t3 = mcyl(0.14,0.16,0.4, body, 0,0,1.0,20);  t3.rotation.x = Math.PI/2; g.add(t3);
+    const oring = mcyl(0.24,0.24,0.07, brass, 0,0,-0.36,20); oring.rotation.x = Math.PI/2; g.add(oring);
+    const lens = mcyl(0.18,0.18,0.05, new THREE.MeshStandardMaterial({ color:0x8fd8ff, emissive:0x2a6fa8, emissiveIntensity:1.2, roughness:0.08, metalness:0.5 }), 0,0,-0.4,20); lens.rotation.x = Math.PI/2; g.add(lens);
+    [-0.2,0.3,0.75].forEach(z => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.21,0.028,8,22), brass); r.position.z = z; g.add(r); });
+    const eyec = mcyl(0.1,0.12,0.16, body2, 0,0,1.26,16); eyec.rotation.x = Math.PI/2; g.add(eyec);
+    g.add(msph(0.055, M(0x0e1116,0.3), 0,0,1.34));
   }
   return g;
 }
@@ -2114,13 +2340,14 @@ function openSub(name, keepSel) {
   curSub = name;
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
-  const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Satışlar':'💰' };
+  const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Envanter':'🎒', 'Satışlar':'💰' };
   $('subTitle').textContent = (icons[name] || '') + ' ' + name;
   body.innerHTML = '';
   if (name === 'Gemi Mağazası') renderShips(body);
   else if (name === 'Olta Mağazası') renderRods(body);
   else if (name === 'Gemi Yükseltmeleri') renderUpg(body);
   else if (name === 'Eşyalar') renderItems(body);
+  else if (name === 'Envanter') renderInventory(body);
   else if (name === 'Satışlar') renderSales(body);
   else body.innerHTML = '<div class="shop-coming">🚧 Bu bölüm yakında!</div>';
   $('menu').classList.add('sub');
@@ -2229,22 +2456,21 @@ function animate() {
   updateRain(dt);
   updateFishing(dt, T);
   if (miniG) updateMini(dt);
+  // hazine açma cutscene'i (kapak animasyonu)
+  if (cutscene) {
+    cutscene.t += dt;
+    if (cutsceneLid) cutsceneLid.rotation.x = -Math.min(1.95, Math.max(0, (cutscene.t - 0.6) * 1.5));
+    if (!cutscene.done && cutscene.t > 2.2) finishChestCutscene();
+  }
   if (mapOpen) { mapT += dt; if (mapT > 0.4) { mapT = 0; drawBigMap(); } }
   updateHUD(dt);
   renderer.render(scene, camera);
-  // 3D önizleme — AYRI sahnede çizilir. Menüdeyken sağ tarafta kendi "stüdyo"
-  // alanına, oyun içi minik oyunda tam ekrana bindirilir. Ana sahne korunur.
-  if (previewGroup.visible && previewObj && (menuOpen || miniG)) {
-    let vw = innerWidth;
-    if (menuOpen) {
-      vw = Math.round(innerWidth * (innerWidth < 760 ? 0.66 : 0.46));
-      renderer.setScissorTest(true);
-      renderer.setViewport(innerWidth - vw, 0, vw, innerHeight);
-      renderer.setScissor(innerWidth - vw, 0, vw, innerHeight);
-    }
-    const asp = vw / innerHeight;
+  // 3D önizleme — AYRI sahne, tam ekran çizilir. Arka plan düzleminin sol kenarı
+  // şeffaflaşarak menüye yumuşak geçiş yapar (keskin kesişme olmaz) ve model/platform
+  // ekran kenarına kadar serbest kalır.
+  if (previewGroup.visible && previewObj && (menuOpen || miniG || cutscene)) {
+    const asp = innerWidth / innerHeight;
     if (Math.abs(previewCam.aspect - asp) > 0.001) { previewCam.aspect = asp; previewCam.updateProjectionMatrix(); }
-    // arka plan düzlemini kameranın önüne yerleştir ve görüş alanını kaplayacak şekilde ölçekle
     const bd = 200, bh = 2 * Math.tan(previewCam.fov * Math.PI / 360) * bd;
     previewBg.position.set(0, 0, -bd);
     previewBg.scale.set(bh * asp, bh, 1);
@@ -2252,8 +2478,6 @@ function animate() {
     renderer.clearDepth();
     renderer.render(previewScene, previewCam);
     renderer.autoClear = true;
-    renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, innerWidth, innerHeight);
   }
 }
 animate();

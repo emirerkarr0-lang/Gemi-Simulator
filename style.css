@@ -5,8 +5,8 @@ canvas.main:active{cursor:grabbing}
 .btn{padding:6px 11px;border-radius:10px;font-size:13px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#dcecff;cursor:pointer;transition:all .18s}
 .btn:hover{background:rgba(255,255,255,.18)}
 .btn.active{background:linear-gradient(135deg,#1fa2ff,#12d8fa);color:#04263a;font-weight:700;border-color:transparent}
-.lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.65}
-#toast{position:fixed;top:78px;left:50%;transform:translate(-50%,-10px);opacity:0;transition:all .35s;pointer-events:none;padding:9px 18px;border-radius:999px;background:rgba(10,30,50,.75);color:#fff;border:1px solid rgba(255,255,255,.2);font-size:15px;z-index:60;backdrop-filter:blur(8px)}
+.lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.65;color: #ffffff5b;}
+#toast{position:fixed;left:50%;transform:translate(-50%,-10px);opacity:0;transition:all .35s;pointer-events:none;padding:9px 18px;border-radius:0px 0px 10px 10px;background:rgba(10,30,50,.75);color:#fff;border:1px solid rgba(255,255,255,.2);font-size:15px;z-index:60;backdrop-filter:blur(8px)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 input[type=range]{accent-color:#18c6f5;width:100%}
 /* ---- ANA MENÜ (ETS2 tarzı) ---- */
@@ -106,3 +106,47 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 body.in-menu .hud{display:none!important}
 .thr{height:8px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden;position:relative}
 .thr>div{height:100%;background:linear-gradient(90deg,#14e0a0,#18c6f5);transition:width .1s}
+
+/* ---- BALIK MİNİ OYUNU (yenilenmiş görünüm) ---- */
+#fishGame{background:radial-gradient(120% 90% at 50% 18%, rgba(6,26,46,.78), rgba(2,6,12,.93))}
+#fgHead{display:flex;flex-direction:column;align-items:center;gap:6px;filter:drop-shadow(0 6px 22px rgba(0,0,0,.6))}
+#fgFishBadge{font-size:58px;line-height:1;animation:fgFloat 2.2s ease-in-out infinite;filter:drop-shadow(0 0 18px var(--rar,#3fa2ff))}
+@keyframes fgFloat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-12px) rotate(4deg)}}
+#fgName{font-size:40px}
+#fgRarity{display:inline-block;padding:3px 14px;border-radius:999px;background:rgba(0,0,0,.35);
+  border:1px solid var(--rar,#3fa2ff);box-shadow:0 0 18px var(--rar,#3fa2ff)}
+#fgBars{gap:16px}
+#fgBar{height:48px;border-radius:12px;background:rgba(255,255,255,.06);
+  box-shadow:inset 0 0 20px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.22);transition:box-shadow .15s}
+#fgBar.hit{box-shadow:inset 0 0 26px rgba(20,224,160,.55),0 0 0 2px rgba(20,224,160,.8),0 0 22px rgba(20,224,160,.45)}
+#fgRed{background:linear-gradient(180deg,rgba(255,90,90,.45),rgba(255,30,30,.35));border:2px solid rgba(255,90,90,.9);
+  border-radius:8px;box-shadow:0 0 18px rgba(255,60,60,.55)}
+#fgGreen{background:linear-gradient(180deg,rgba(30,240,180,.40),rgba(20,224,160,.28));
+  border-left:2px solid rgba(30,240,180,.9);border-right:2px solid rgba(30,240,180,.9);
+  box-shadow:inset 0 0 18px rgba(20,224,160,.5),0 0 14px rgba(20,224,160,.35)}
+#fgProgressWrap{position:relative;height:20px;border-radius:10px}
+#fgProgress{background:linear-gradient(90deg,#14e0a0,#18c6f5);box-shadow:0 0 14px rgba(24,198,245,.5)}
+#fgPct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:800;color:#062535;text-shadow:0 1px 0 rgba(255,255,255,.35)}
+#fgHint{background:rgba(0,0,0,.3);padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.16)}
+
+/* ---- HAZİNE AÇMA CUTSCENE ---- */
+#cutscene{position:fixed;inset:0;z-index:75;display:none;align-items:center;justify-content:center;
+  background:radial-gradient(60% 55% at 64% 58%, rgba(2,8,16,.04), rgba(2,8,16,.72))}
+#cutscene.open{display:flex}
+#csCard{position:absolute;left:6vw;bottom:8vh;max-width:420px;padding:20px 24px;border-radius:18px;
+  background:rgba(8,22,38,.6);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 20px 60px rgba(0,0,0,.5);color:#eaf6ff}
+#csTitle{font-size:26px;font-weight:800;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+#csSub{font-size:13px;opacity:.8;margin-top:6px}
+#csRewards{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.cs-ore{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:9px 12px;
+  animation:csIn .35s ease both}
+.cs-ore b{margin-left:auto;color:#ffd24a}
+.cs-dot{width:14px;height:14px;border-radius:4px}
+@keyframes csIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#csDone{margin-top:16px;padding:12px 34px;font-size:16px;font-weight:800;color:#04263a;
+  background:linear-gradient(135deg,#1fa2ff,#12d8fa);border:none;border-radius:12px;cursor:pointer;font-family:inherit}
+#csDone:hover{transform:translateY(-2px)}
+.sale-card .chest-open{background:linear-gradient(135deg,#ffd24a,#ff8c1a)}

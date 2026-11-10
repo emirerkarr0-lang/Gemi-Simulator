@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -15,7 +15,7 @@
 <!-- HUD -->
 <div class="hud fixed top-3 left-3 panel p-3 z-10" style="width:210px">
   <div class="lbl mb-1">Hazineler</div>
-  <div class="text-xl font-bold">🏴‍☠️ <span id="scoreTxt">0 / 16</span></div>
+  <div class="text-xl font-bold"><span id="scoreTxt">0 / 16</span></div>
   <div class="lbl mt-3 mb-1">Balıklar</div>
   <div class="text-xl font-bold"><span id="fishCountTxt">0</span></div>
 </div>
@@ -25,7 +25,7 @@
   <div class="flex justify-between items-center mt-1"><span class="lbl">Saat</span><span id="todText" class="font-semibold text-sm">10:00</span></div>
 </div>
 
-<div class="hud panel z-10" id="fishPanel"><span id="fishTxt">🎣 [F] Olta at</span></div>
+<div class="hud panel z-10" id="fishPanel"><span id="fishTxt">[F] Olta at</span></div>
 
 <div class="hud fixed bottom-3 left-3 panel p-3 z-10 flex gap-4 items-center">
   <canvas id="compass" width="110" height="110"></canvas>
@@ -48,14 +48,24 @@
 
 <div id="fishGame">
   <div id="fgHead">
+    <div id="fgFishBadge">🐟</div>
     <div id="fgName"></div>
     <div id="fgRarity"></div>
   </div>
   <div class="fg-spacer"></div>
   <div id="fgBars">
     <div id="fgBar"><div id="fgGreen"></div><div id="fgRed"></div></div>
-    <div id="fgProgressWrap"><div id="fgProgress"></div></div>
+    <div id="fgProgressWrap"><div id="fgProgress"></div><span id="fgPct">35%</span></div>
     <div id="fgHint">🖱️ <b>Basılı tut</b>: sağa kayar &nbsp;·&nbsp; <b>Bırak</b>: sola döner &nbsp;·&nbsp; ESC: vazgeç</div>
+  </div>
+</div>
+
+<div id="cutscene">
+  <div id="csCard">
+    <div id="csTitle">Hazine Açılıyor...</div>
+    <div id="csSub">Sandığın kilidi kırılıyor...</div>
+    <div id="csRewards"></div>
+    <button id="csDone" style="display:none">Tamam</button>
   </div>
 </div>
 
@@ -66,6 +76,8 @@
       <button id="menuStart" class="menu-btn">Oyuna Başla</button>
       <button id="btnShop" class="menu-btn">Mağaza</button>
       <button class="menu-btn" data-shop="Satışlar">Satışlar</button>
+      <button class="menu-btn" data-shop="Envanter">Envanter</button>
+      <button id="btnSave" class="menu-btn">Oyunu Kaydet</button>
       <button class="menu-btn" data-menu="ach">Başarımlar</button>
       <button class="menu-btn" data-menu="set">Ayarlar</button>
       <div class="menu-ship">
@@ -96,9 +108,9 @@
     <button id="sellOneBtn">1x Sat</button>
     <button id="sellAllBtn">Hepsini Sat</button>
   </div>
-  <div id="moneyMenu">💰 <span id="moneyTxt">500</span> ₺</div>
+  <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=4"></script>
+<script type="module" src="script.js?v=5"></script>
 </body>
 </html>
