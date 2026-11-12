@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=11">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -40,7 +40,7 @@
   </div>
 </div>
 
-<div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px"></canvas></div>
+<div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px" title="Haritayı aç"></canvas></div>
 
 <div id="toast"></div>
 <div id="battleHud"></div>
@@ -62,12 +62,33 @@
   </div>
 </div>
 
+<div id="digGame">
+  <div id="dgHead">
+    <div id="dgBadge">📦</div>
+    <div id="dgName"></div>
+    <div id="dgRarity"></div>
+  </div>
+  <div class="dg-spacer"></div>
+  <div id="dgBars">
+    <div id="dgProgressWrap"><div id="dgProgress"></div><span id="dgPct">0%</span></div>
+    <div id="dgHint">🖱️ <b>Hızlıca tıkla</b>: bar dolar &nbsp;·&nbsp; <b>Tıklamayı bırak</b>: bar azalır &nbsp;·&nbsp; ESC: vazgeç</div>
+  </div>
+</div>
+
 <div id="cutscene">
   <div id="csCard">
     <div id="csTitle">Hazine Açılıyor...</div>
     <div id="csSub">Sandığın kilidi kırılıyor...</div>
     <div id="csRewards"></div>
     <button id="csDone" style="display:none">Tamam</button>
+  </div>
+  <div id="csReelPanel">
+    <div id="csReelHead">🎰 Ödül Kaydırma Bandı</div>
+    <div id="csReel">
+      <div id="csReelStrip"></div>
+      <div id="csReelMark"></div>
+    </div>
+    <div id="csReelFoot">Kazanan ödül tam ortadaki çizgide durur</div>
   </div>
 </div>
 
@@ -106,6 +127,8 @@
       <button id="shopBack" class="menu-btn">◀ Geri</button>
       <button class="menu-btn" data-shop="Gemi Mağazası">Gemi Mağazası</button>
       <button class="menu-btn" data-shop="Olta Mağazası">Olta Mağazası</button>
+      <button class="menu-btn" data-shop="Kürek Mağazası">Kürek Mağazası</button>
+      <button class="menu-btn" data-shop="Gemi Özelleştirme">Gemi Özelleştirme</button>
       <button class="menu-btn" data-shop="Gemi Yükseltmeleri">Gemi Yükseltmeleri</button>
       <button class="menu-btn" data-shop="Eşyalar">Eşyalar</button>
     </div>
@@ -121,6 +144,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=9"></script>
+<script type="module" src="script.js?v=11"></script>
 </body>
 </html>
