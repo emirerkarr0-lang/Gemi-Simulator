@@ -152,12 +152,41 @@ function polarGeo(rings, segs, r0, r1) {
   return g;
 }
 
-// Su shader'ı en fazla 8 adayı destekler → slot sayısı sabit.
-const ISLAND_SLOTS = 8;
+// Su shader'ı en fazla 10 adayı destekler → slot sayısı sabit.
+const ISLAND_SLOTS = 9;
+// ---- BÖLGELER ----
+// Harita dört bölgeye ayrılır. Her bölge farklı balık nadirliği, hazine kalitesi
+// ve düşman profili sunar → keşif motivasyonu.
+const REGIONS = [
+  { id:'north', name:'Kuzey Suları',        col:'#6fd3ff', tier:[1.20,1.25,0.90,0.65], qBias:-0.02,
+    desc:'Berrak sular · uskumru ve levrek bolluğu', enemy:{ hp:2, spd:3.2, cTop:0x1a2a4a, cTrim:0x4a7ab0 } },
+  { id:'east',  name:'Doğu Resifleri',      col:'#ffd24a', tier:[0.85,1.00,1.30,1.05], qBias:0.04,
+    desc:'Resifler · nadir balıklar ve zengin hazineler', enemy:{ hp:3, spd:3.8, cTop:0x4a2a10, cTrim:0xffa040 } },
+  { id:'south', name:'Güney Fırtına Hattı', col:'#ff6b6b', tier:[1.10,0.90,1.15,1.40], qBias:0.07,
+    desc:'Tehlikeli sular · efsanevi avlar', enemy:{ hp:4, spd:4.4, cTop:0x3a0f0f, cTrim:0xff4a4a } },
+  { id:'west',  name:'Batı Sisli Koyları',  col:'#b46bff', tier:[0.90,1.30,1.15,1.20], qBias:0.10,
+    desc:'Sisli koylar · mistik hazineler', enemy:{ hp:3, spd:3.4, cTop:0x2a1a3a, cTrim:0xb46bff } }
+];
+function regionIndexAt(x, z) {
+  const a = Math.atan2(z, x);
+  if (a >= -Math.PI/4 && a < Math.PI/4) return 1;        // doğu
+  if (a >= Math.PI/4 && a < Math.PI*3/4) return 2;       // güney
+  if (a < -Math.PI/4 && a >= -Math.PI*3/4) return 0;     // kuzey
+  return 3;                                              // batı
+}
+function regionAt(x, z) { return REGIONS[regionIndexAt(x, z)]; }
+const harborIslands = [];
+const harborLamps = [];
 let ISLANDS = [
-  {x:170,z:-230,R:62,H:15,seed:1},{x:-330,z:-90,R:95,H:32,seed:2},{x:420,z:260,R:70,H:18,seed:3,lighthouse:true},
-  {x:-170,z:430,R:80,H:22,seed:4},{x:760,z:-320,R:110,H:38,seed:5},{x:-640,z:-560,R:85,H:26,seed:6},
-  {x:120,z:840,R:60,H:14,seed:7},{x:-900,z:420,R:100,H:30,seed:8}
+  {x:170,z:-230,R:62,H:15,seed:1,harbor:true,name:'Kuzey Limanı'},
+  {x:-330,z:-90,R:95,H:32,seed:2},
+  {x:420,z:260,R:70,H:18,seed:3,lighthouse:true},
+  {x:-170,z:430,R:80,H:22,seed:4,harbor:true,name:'Güney Limanı'},
+  {x:760,z:-320,R:110,H:38,seed:5},
+  {x:-640,z:-560,R:85,H:26,seed:6},
+  {x:120,z:840,R:60,H:14,seed:7,harbor:true,name:'Doğu Limanı'},
+  {x:-900,z:420,R:100,H:30,seed:8},
+  {x:-80,z:150,R:66,H:14,seed:9,harbor:true,name:'Ticaret Limanı'}
 ];
 // Tohumdan tamamen farklı ada yerleşimi üretir (her dünya için farklı adalar).
 function genIslands(seed) {
@@ -167,12 +196,15 @@ function genIslands(seed) {
     let x = 0, z = 0, rad = 0, tries = 0;
     do {
       const a = R() * Math.PI * 2;
-      const d = i === 0 ? 160 + R() * 170 : 280 + R() * 800;
+      // İlk ada (ticaret limanı) başlangıç noktasına yakın olsun.
+      const d = i === 0 ? 130 + R() * 80 : 280 + R() * 800;
       x = Math.cos(a) * d; z = Math.sin(a) * d;
       rad = 56 + R() * 70;
     } while (tries++ < 90 && arr.some(I => Math.hypot(I.x - x, I.z - z) < I.R + rad + 55));
     arr.push({ x: +x.toFixed(1), z: +z.toFixed(1), R: rad, H: 12 + R() * 30,
-               seed: ((seed >>> 0) % 1000) + i * 13 + 1, lighthouse: i === 2 || R() < 0.22 });
+               seed: ((seed >>> 0) % 1000) + i * 13 + 1, lighthouse: i === 2 || R() < 0.22,
+               harbor: i === 0 || i === 3 || i === 6,
+               name: i === 0 ? 'Ticaret Limanı' : 'Liman ' + (i + 1) });
   }
   return arr;
 }
@@ -193,7 +225,7 @@ const waterMat = new THREE.ShaderMaterial({
     uWa:{value:WAVES.map(w=>new THREE.Vector4(w.dx,w.dz,w.k,w.A))},
     uWb:{value:WAVES.map(w=>new THREE.Vector2(w.w,w.ph))},
     uDeep:{value:new THREE.Color(0.015,0.1,0.17)}, uShallow:{value:new THREE.Color(0.04,0.3,0.36)},
-    uIsl:{value:ISLANDS.map(i=>new THREE.Vector4(i.x,i.z,i.R,0))}, uIslN:{value:ISLANDS.length}
+    uIsl:{value:Array.from({length:10}, (_, i) => { const I = ISLANDS[i % ISLANDS.length]; return new THREE.Vector4(I.x, I.z, I.R, 0); })}, uIslN:{value:ISLANDS.length}
   },
   vertexShader: `
   uniform float uTime; uniform float uAmp; uniform vec4 uWa[6]; uniform vec2 uWb[6];
@@ -216,7 +248,7 @@ const waterMat = new THREE.ShaderMaterial({
   fragmentShader: `
   uniform float uTime; uniform float uAmp; uniform float uFogDensity; uniform float uLight; uniform float uStorm;
   uniform vec3 uSunDir2; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFogColor;
-  uniform vec4 uIsl[8]; uniform int uIslN;
+  uniform vec4 uIsl[10]; uniform int uIslN;
   varying vec3 vWorld; varying float vH; varying vec2 vSlope;
   ${GL_NOISE}${GL_SKY}
   float ripple(vec2 p,float t){
@@ -240,7 +272,7 @@ const waterMat = new THREE.ShaderMaterial({
     float hn=vH/(1.8*max(uAmp,0.3));
     vec3 body=mix(uDeep,uShallow,clamp(0.35+hn*0.5,0.0,1.0));
     float shore=0.0,foamL=0.0;
-    for(int i=0;i<8;i++){
+    for(int i=0;i<10;i++){
       if(i>=uIslN) break;
       vec4 I=uIsl[i];
       float d=length(p-I.xy)/I.z + (noise(p*0.06)-0.5)*0.06;
@@ -683,6 +715,7 @@ function buildIsland(I) {
     if (h > -0.4 && h < 2.5) rockArr.push([lx,h,lz]);
   }
   buildIslandProps(G, palm, pine, rockArr);
+  if (I.harbor) buildHarbor(I, G);
   if (I.lighthouse) buildLighthouse(I, G);
   scene.add(G);
   islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R });
@@ -707,6 +740,174 @@ function buildLighthouse(I, parent) {
   if (parent) parent.add(g); else scene.add(g);
 }
 ISLANDS.forEach(buildIsland);
+
+/* ============================================================
+   LİMAN (rıhtım + depo + pazar yeri)
+=========================================================== */
+function findHarborShore(I) {
+  let best = null;
+  const step = Math.PI / 24;
+  for (let a = 0; a < Math.PI * 2; a += step) {
+    let rIn = null, rOut = null;
+    for (let r = I.R * 0.45; r <= I.R * 1.55; r += 2) {
+      const h = islandH(I, Math.cos(a) * r, Math.sin(a) * r);
+      if (h > 1.0) rIn = r;
+      if (rIn !== null && h < 0.25) { rOut = r; break; }
+    }
+    if (rIn !== null && rOut !== null) {
+      const score = rOut - rIn;
+      if (!best || score > best.score) best = { a, rIn, rOut, score };
+    }
+  }
+  return best || { a: 0, rIn: I.R * 0.72, rOut: I.R * 0.95, score: 0 };
+}
+
+function harborSignTexture(title) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#6b4324'; c.fillRect(0, 0, 512, 128);
+  c.fillStyle = '#f7ecd2'; c.fillRect(10, 10, 492, 108);
+  c.strokeStyle = '#a9834e'; c.lineWidth = 6; c.strokeRect(16, 16, 480, 96);
+  c.fillStyle = '#432e12'; c.font = 'bold 48px Segoe UI, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(title, 256, 64);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeHarborNpc(color = 0x2f6f9f) {
+  const g = new THREE.Group();
+  const skin = M(0xd8a477, 0.8), cloth = M(color, 0.75), dark = M(0x22303c, 0.8);
+  g.add(mcyl(0.20, 0.28, 0.9, cloth, 0, 0.65, 0, 10));          // gövde
+  g.add(mcyl(0.09, 0.11, 0.45, dark, -0.13, 0.16, 0, 8));       // bacaklar
+  g.add(mcyl(0.09, 0.11, 0.45, dark,  0.13, 0.16, 0, 8));
+  g.add(msph(0.18, skin, 0, 1.28, 0));                          // kafa
+  g.add(mcyl(0.24, 0.24, 0.06, dark, 0, 1.47, 0, 12));          // şapka
+  g.add(mcyl(0.13, 0.15, 0.16, dark, 0, 1.58, 0, 12));
+  g.add(mbox(0.06, 0.5, 0.06, cloth, -0.24, 0.78, 0));          // kollar
+  g.add(mbox(0.06, 0.5, 0.06, cloth,  0.24, 0.78, 0));
+  g.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  return g;
+}
+
+function buildHarbor(I, parent) {
+  const shore = findHarborShore(I);
+  const a = shore.a, ux = Math.cos(a), uz = Math.sin(a);
+  const r0 = Math.max(shore.rOut, I.R * 0.82);
+  const dockR = Math.max(r0 + 30, I.R * 0.93 + 36);
+  const pierEndZ = dockR - r0 + 3;
+  const deckY = 1.9;
+  const wood = M(0x8a5a32, 0.85), wood2 = M(0x6b4324, 0.9), wood3 = M(0x9a6a3a, 0.8);
+  const crate = M(0xb08040, 0.82), metal = M(0x7a8590, 0.45, 0.6);
+  const wall = M(0xd8c9a8, 0.85), roof = M(0x8a2e2e, 0.8), glass = new THREE.MeshStandardMaterial({ color:0xffe2a0, emissive:0xffb347, emissiveIntensity:0.7, roughness:0.25 });
+
+  // Rıhtım grubu: +Z yönü denize bakar
+  const G = new THREE.Group();
+  G.position.set(ux * r0, 0, uz * r0);
+  G.rotation.y = Math.atan2(ux, uz);
+
+  // iskele güvertesi
+  for (let z = -4; z <= pierEndZ; z += 5) {
+    G.add(mbox(9, 0.5, 5.3, wood, 0, deckY, z));
+  }
+  G.add(mbox(13, 0.6, 13, wood3, 0, deckY, pierEndZ + 3));       // iskele ucu platformu
+  // kazıklar
+  for (let z = -2; z <= pierEndZ + 7; z += 6) {
+    for (const x of [-3.8, 3.8]) G.add(mcyl(0.34, 0.42, 8, wood2, x, deckY - 3.8, z, 8));
+  }
+  for (const x of [-5.4, 5.4]) for (const z of [pierEndZ - 2, pierEndZ + 3, pierEndZ + 8]) G.add(mcyl(0.34, 0.42, 8, wood2, x, deckY - 3.8, z, 8));
+  // korkuluk
+  for (let z = 0; z <= pierEndZ; z += 4.5) {
+    G.add(mbox(0.16, 1.25, 0.16, wood2, -4.35, deckY + 0.75, z));
+    G.add(mbox(0.16, 1.25, 0.16, wood2,  4.35, deckY + 0.75, z));
+  }
+  G.add(mbox(0.16, 0.14, pierEndZ, wood2, -4.35, deckY + 1.36, pierEndZ / 2));
+  G.add(mbox(0.16, 0.14, pierEndZ, wood2,  4.35, deckY + 1.36, pierEndZ / 2));
+
+  // giriş takı + tabela
+  G.add(mbox(0.42, 4.6, 0.42, wood2, -4.7, deckY + 2.3, 7));
+  G.add(mbox(0.42, 4.6, 0.42, wood2,  4.7, deckY + 2.3, 7));
+  G.add(mbox(10.2, 0.42, 0.42, wood2, 0, deckY + 4.5, 7));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.15),
+    new THREE.MeshStandardMaterial({ map: harborSignTexture(I.name || 'TİCARET LİMANI'), roughness: 0.8, side: THREE.DoubleSide }));
+  sign.position.set(0, deckY + 3.5, 7); G.add(sign);
+
+  // pazar tezgâhı
+  const stall = new THREE.Group(); stall.position.set(-2.4, deckY, 16);
+  [-1.55, 1.55].forEach(x => { [-1.1, 1.1].forEach(z => stall.add(mbox(0.14, 2.8, 0.14, wood2, x, 1.4, z))); });
+  stall.add(mbox(3.5, 0.18, 2.5, wood3, 0, 1.05, 0));
+  stall.add(mbox(3.7, 0.14, 0.6, wood2, 0, 1.2, 1.05));
+  const awningA = M(0xe85a4a, 0.8), awningB = M(0xf6e7c4, 0.8);
+  for (let i = 0; i < 5; i++) stall.add(mbox(0.72, 0.1, 2.9, i % 2 ? awningB : awningA, -1.44 + i * 0.72, 2.75, 0));
+  [['🍅', -0.9], ['🐟', 0.2], ['🫙', 1.0]].forEach(([icon, x]) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const c = cv.getContext('2d'); c.font = '44px Segoe UI Emoji'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(icon, 32, 34);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    b.position.set(x, 1.45, 0.1); b.rotation.x = -Math.PI / 2; stall.add(b);
+  });
+  G.add(stall);
+  const npc = makeHarborNpc(0x2f6f9f); npc.position.set(-2.4, deckY, 18.1); npc.rotation.y = Math.PI; G.add(npc);
+  const npc2 = makeHarborNpc(0x7d4a8a); npc2.position.set(2.1, deckY, 22); npc2.rotation.y = -2.1; G.add(npc2);
+
+  // varil ve kasalar
+  for (let i = 0; i < 7; i++) {
+    const x = (i % 2 ? 1 : -1) * (2.9 + (i % 3) * 0.3), z = 10 + i * 2.6;
+    if (i % 2) G.add(mcyl(0.42, 0.48, 0.95, crate, x, deckY + 0.75, z, 12));
+    else G.add(mbox(0.9, 0.8, 0.9, crate, x, deckY + 0.65, z));
+  }
+  // fenerler
+  [[-4.6, 11], [4.6, 27]].forEach(([x, z]) => {
+    G.add(mcyl(0.1, 0.14, 3.2, metal, x, deckY + 1.6, z, 8));
+    G.add(msph(0.28, glass, x, deckY + 3.35, z));
+    const pl = new THREE.PointLight(0xffd699, 0, 26, 2); pl.position.set(x, deckY + 3.35, z); G.add(pl); harborLamps.push(pl);
+  });
+  // iskele ucunda bayrak direği + şamandıra
+  G.add(mcyl(0.1, 0.14, 7, metal, 0, deckY + 3.5, pierEndZ + 7, 8));
+  const flag = makeFlag(2.2, 1.35, (x, w, h) => { x.fillStyle = '#0e2c44'; x.fillRect(0, 0, w, h); x.fillStyle = '#3ce6b0'; x.fillRect(0, h * 0.36, w, h * 0.28); });
+  flag.position.set(1.1, deckY + 6.2, pierEndZ + 7); G.add(flag);
+  const buoy = new THREE.Group(); buoy.position.set(7.5, 0.6, pierEndZ + 4);
+  buoy.add(mcyl(0.55, 0.75, 1.1, M(0xb83a2a, 0.6), 0, 0, 0, 12));
+  buoy.add(mcyl(0.08, 0.12, 0.8, metal, 0, 0.9, 0, 8));
+  buoy.add(msph(0.16, navRed, 0, 1.35, 0));
+  G.add(buoy);
+
+  // Depo binası (karada)
+  let inR = Math.max(I.R * 0.34, r0 - 28);
+  let whH = islandH(I, ux * inR, uz * inR);
+  if (whH < 1.2) { inR = Math.max(I.R * 0.25, r0 - 40); whH = islandH(I, ux * inR, uz * inR); }
+  const WH = new THREE.Group();
+  WH.position.set(ux * inR, Math.max(whH - 0.35, 0.2), uz * inR);
+  WH.rotation.y = Math.atan2(ux, uz);
+  WH.add(mbox(15, 6, 10, wall, 0, 3, 0));
+  WH.add(mbox(15.8, 0.7, 10.8, roof, 0, 6.35, 0));
+  WH.add(mbox(13, 0.5, 9.6, roof, 0, 6.9, 0));
+  WH.add(mbox(3.2, 4.2, 0.3, wood2, 0, 2.1, 5.05));                 // kapı
+  WH.add(mbox(3.7, 0.28, 0.4, wood3, 0, 4.35, 5.09));
+  [-4.6, 4.6].forEach(x => {
+    WH.add(mbox(2.1, 1.5, 0.2, glass, x, 3.6, 5.02));
+    WH.add(mbox(0.16, 1.8, 0.18, wood2, x, 3.6, 5.08));
+  });
+  WH.add(mbox(8.4, 1.8, 0.25, wood3, 0, 5.25, 5.05));
+  const bsign = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.45),
+    new THREE.MeshStandardMaterial({ map: harborSignTexture(I.name || 'TİCARET LİMANI'), roughness: 0.85 }));
+  bsign.position.set(0, 5.25, 5.2); WH.add(bsign);
+  for (let i = 0; i < 5; i++) WH.add(mbox(1.15, 1.0, 1.15, crate, -5 + i * 2.5, 0.5, 6.3));
+  WH.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  parent.add(WH);
+
+  parent.add(G);
+
+  I.harbor = true;
+  I.harborName = I.name || 'Ticaret Limanı';
+  I.harborId = 'h' + I.seed;
+  I.dock = { x: I.x + ux * dockR + uz * 12, z: I.z + uz * dockR - ux * 12, r: 28 };
+  I.harborAngle = a;
+  I.harborLamp = glass;
+  if (!harborIslands.includes(I)) harborIslands.push(I);
+}
+
 
 function buildIslandProps(P, palmArr, pineArr, rockArr) {
   const d = new THREE.Object3D();
@@ -880,15 +1081,21 @@ const TREASURE_R = ['Sıradan','Nadir','Efsanevi','Mistik'];
 const beamGeo = new THREE.CylinderGeometry(0.3,0.3,60,8,1,true);
 const tBeamMat = new THREE.MeshBasicMaterial({ color:0xffd24a, transparent:true, opacity:0.22, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide });
 function nearIsland(x,z,m) { return ISLANDS.some(I => Math.hypot(x-I.x,z-I.z) < I.R*m); }
-// Hazine kalitesi seç: Sıradan bol, Mistik nadir
-function pickTreasureQ() { const r = wr(0,1); return r < 0.50 ? 0 : r < 0.78 ? 1 : r < 0.94 ? 2 : 3; }
+// Hazine kalitesi seç: Sıradan bol, Mistik nadir.
+// Bölge qBias değeri yüksek kaliteli hazineleri biraz daha sık hale getirir.
+function pickTreasureQ(x, z) {
+  const b = (typeof x === 'number') ? regionAt(x, z).qBias * 2.4 : 0;
+  const r = clamp(wr(0,1) - b, 0, 0.9999);
+  return r < 0.50 ? 0 : r < 0.78 ? 1 : r < 0.94 ? 2 : 3;
+}
 let digG = null;                              // aktif kazma mini oyunu
-function makeTreasure(x,z) {
+function makeTreasure(x,z,q,isMap) {
   const g = new THREE.Group();
   g.add(buildTreasureModel());                       // daha güzel sandık modeli
   const b = new THREE.Mesh(beamGeo,tBeamMat); b.position.y = 30; g.add(b);
   g.position.set(x,0,z); scene.add(g);
-  return { g, x, z, got:false, ph:wr(0,6.28), q:pickTreasureQ(), cool:0 };
+  const qq = q == null ? pickTreasureQ(x, z) : clamp(q|0, 0, 3);
+  return { g, x, z, got:false, ph:wr(0,6.28), q:qq, cool:0, map:!!isMap };
 }
 function placeTreasures() {
   treasures.forEach(t => scene.remove(t.g)); treasures.length = 0;
@@ -918,6 +1125,52 @@ function applyTreasureState(flags) {
     placeTreasures(); score = 0;
   } else score = got;
   const el = $('scoreTxt'); if (el) el.textContent = score + ' / ' + TOTAL_TREASURE;
+}
+
+/* ---- HAZİNE HARİTASI (X işareti) ----
+   Satın alınan harita, haritada bir X işareti bırakır. Oyuncu o noktaya
+   gittiğinde Mistik kalitede bir sandık ortaya çıkar. */
+function findMapSpot() {
+  for (let i = 0; i < 80; i++) {
+    const a = wr(0, Math.PI * 2), r = wr(220, 950);
+    const x = ship.x + Math.cos(a) * r, z = ship.z + Math.sin(a) * r;
+    if (!nearIsland(x, z, 1.3) && Math.hypot(x - ship.x, z - ship.z) > 190) return { x, z };
+  }
+  const a = wr(0, Math.PI * 2);
+  return { x: ship.x + Math.cos(a) * 320, z: ship.z + Math.sin(a) * 320 };
+}
+function addMapMark(x, z) {
+  const tr = makeTreasure(x, z, 3, true);
+  treasures.push(tr);
+  const mark = { x, z };
+  mapMarks.push(mark);
+  return mark;
+}
+// Yeni bir hazine haritası satın alındığında çağrılır (para düşümü çağıranda)
+function buyTreasureMap() {
+  if (mapMarks.length >= 4) { toast('🗺️ Aynı anda en fazla 4 harita taşıyabilirsin'); return false; }
+  const p = findMapSpot();
+  addMapMark(p.x, p.z);
+  toast('🗺️ Hazine haritası alındı! X işareti haritada işaretlendi');
+  saveGame();
+  return true;
+}
+// Kayıttan gelen X işaretlerini yeniden kurar (hazineler yeni üretildiği için)
+function restoreMapMarks(list) {
+  mapMarks = [];
+  if (!Array.isArray(list)) return;
+  for (const m of list) {
+    if (!m || typeof m.x !== 'number' || typeof m.z !== 'number') continue;
+    addMapMark(m.x, m.z);
+  }
+}
+function nearestMapMark() {
+  let best = null, bd = 1e9;
+  for (const m of mapMarks) {
+    const d = Math.hypot(m.x - ship.x, m.z - ship.z);
+    if (d < bd) { bd = d; best = m; }
+  }
+  return best ? { mark: best, d: bd } : null;
 }
 
 /* ============================================================
@@ -1033,6 +1286,7 @@ const WEATHER = {
 const WX_ORDER = ['clear','cloudy','rain','storm','fog'];
 let wxName = 'clear', tgt = { ...WEATHER.clear }, cur = { ...WEATHER.clear };
 let windAng = 0.3, tod = 10, T = 0, cloudOff = new THREE.Vector2();
+let day = 1;
 let wxTimer = rnd(60, 140);
 // Oyun içi zaman ölçeği: saat 4x hızlı akar (tam gün ≈ 6 gerçek dakika)
 const TIME_SCALE = 4;
@@ -1052,7 +1306,9 @@ function updateEnvironment(dt) {
   for (const key of ['cloud','rain','fogD','amp','wind','storm']) cur[key] += (tgt[key]-cur[key])*k;
   waveAmp = cur.amp;
   windAng += Math.sin(T*0.05)*0.0006;
-  tod += dt/60*TIME_SCALE; if (tod >= 24) tod -= 24;
+  tod += dt/60*TIME_SCALE;
+  if (tod >= 24) { tod -= 24; day++; }
+  updateMarket();
   // rastgele hava değişimi
   wxTimer -= dt;
   if (wxTimer <= 0) {
@@ -1104,6 +1360,7 @@ function updateEnvironment(dt) {
   if (beamMat) beamMat.opacity = 0.03 + nightF*0.18;
   if (lighthouseLight) lighthouseLight.intensity = nightF*80;
   if (lighthouseBeam) lighthouseBeam.rotation.y = T*0.8;
+  for (const pl of harborLamps) pl.intensity = nightF*26;
   const mdl = models[ship.idx]; if (mdl) mdl.lights.forEach(l => l.intensity = nightF*mdl.lampI);
   if (ship.model && ship.model.spot) ship.model.spot.intensity = nightF*90;
   // şimşek
@@ -1120,12 +1377,14 @@ function updateEnvironment(dt) {
   // HUD
   const hh = Math.floor(tod), mm = Math.floor((tod-hh)*60);
   $('todText').textContent = String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+  const dEl = $('dayTxt'); if (dEl) dEl.textContent = String(day);
 }
 
 /* ============================================================
    OYUNCU GEMİSİ & FİZİK
 ============================================================ */
-const ship = { x:0, z:0, th:0.2, v:0, yaw:0, thr:0, rud:0, y:0, vy:0, pitch:0, vp:0, roll:0, vr:0, idx:0, model:null, shake:0 };
+const ship = { x:0, z:0, th:0.2, v:0, yaw:0, thr:0, rud:0, y:0, vy:0, pitch:0, vp:0, roll:0, vr:0, idx:0, model:null, shake:0,
+               hull:100, hullMax:100, collT:0, stormAcc:0 };
 let started = false;
 let everStarted = false;
 let menuOpen = true;
@@ -1151,6 +1410,11 @@ addEventListener('keydown', e => {
     if (e.code === 'Escape') e.target.blur();
     return;
   }
+  if (harborOpen) {
+    if (e.code === 'Escape') { if (harborScreen !== 'main') setHarborScreen('main'); else closeHarbor(); }
+    else if (e.code === 'KeyE') closeHarbor();
+    return;
+  }
   keys[e.code] = true;
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   for (let n = 0; n < builders.length; n++) if (e.code === 'Digit' + (n + 1)) selectShip(n);
@@ -1169,6 +1433,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (!started || miniG || digG) return;
+  if (e.code === 'KeyE') { tryDock(); return; }
   if (e.code === 'KeyC') { camMode = camMode ? 0 : 1; }
   if (e.code === 'KeyF') toggleFishing();
   if (e.code === 'KeyK') toggleMap();
@@ -1178,33 +1443,76 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; });
 
 const fwdV = new THREE.Vector2();
+let harborOpen = false, harborIsland = null, harborScreen = 'main';
+function damageHull(amount, reason) {
+  if (!(amount > 0)) return;
+  const armor = 0.12 * (upg.hull || 0);                 // gövde yükseltmesi hasarı azaltır
+  const before = ship.hull;
+  ship.hull = clamp(ship.hull - amount * (1 - armor), 0, ship.hullMax);
+  if (before > 0 && ship.hull <= 0) {
+    ship.thr = ship.model ? ship.model.minThr : 0;
+    ship.v = 0; ship.shake = Math.max(ship.shake, 0.8);
+    toast('⛔ Gövde çöktü! Gemi durdu — limanda onar.');
+    saveGame();
+  } else if (reason === 'collision') {
+    toast('💥 Gövde hasarı! -' + Math.round(amount * (1 - armor)));
+  } else if (ship.hull < ship.hullMax * 0.25) {
+    toast('⚠️ Gövde ağır hasarlı! En yakın limanda onar.');
+  }
+}
 function updateShip(dt) {
   const m = ship.model, sail = m.kind === 'sail', L = m.L, B = m.B;
-  if (started && !miniG && !digG) {
+  ship.collT = Math.max(0, (ship.collT || 0) - dt);
+  if (started && !miniG && !digG && !harborOpen) {
     if (keys.KeyW || keys.ArrowUp) ship.thr = Math.min(1, ship.thr + dt*0.5);
     if (keys.KeyS || keys.ArrowDown) ship.thr = Math.max(m.minThr, ship.thr - dt*0.6);
     if (keys.Space) ship.thr += (0-ship.thr)*Math.min(1,dt*2.5);
   }
-  const rt = started ? ((keys.KeyA||keys.ArrowLeft?1:0) - (keys.KeyD||keys.ArrowRight?1:0)) : 0;
+  const rt = (started && !harborOpen) ? ((keys.KeyA||keys.ArrowLeft?1:0) - (keys.KeyD||keys.ArrowRight?1:0)) : 0;
   ship.rud += (rt-ship.rud)*Math.min(1,dt*2.5);
   // rüzgâr yalnızca GÖRSEL amaçlı kullanılır (yelken/bayrak/yatma). Hıza etkisi YOK.
   const ws = Math.max(cur.wind,0.5), wx = Math.cos(windAng)*ws, wz = Math.sin(windAng)*ws;
   const f = 1;
   ship.sailF = 0.6 + 0.4*clamp(ship.thr,0,1);
+  // Gövde sağlığı düştükçe hız düşer; 0 olduğunda gemi tamamen durur.
+  const hpMul = Math.pow(clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1), 0.62);
   // Her yöne eşit hız — sadece dalga yüksekliğine göre küçük bir oynama olur
-  const target = ship.thr*m.maxSpeed*speedMul()*(1-0.07*waveAmp);
+  const target = (!harborOpen && ship.hull > 0) ? ship.thr*m.maxSpeed*speedMul()*hpMul*(1-0.07*waveAmp) : 0;
+  if (ship.hull <= 0) ship.thr = m.minThr;
   ship.v += (target-ship.v)*(1-Math.exp(-dt*(Math.abs(target)>Math.abs(ship.v)?0.35:0.55)));
   const yawT = ship.rud*m.turn*clamp(Math.abs(ship.v)/4,0,1)*(ship.v>=0?1:-1);
   ship.yaw += (yawT-ship.yaw)*Math.min(1,dt*1.6);
   ship.th += ship.yaw*dt;
   ship.x += Math.sin(ship.th)*ship.v*dt; ship.z += Math.cos(ship.th)*ship.v*dt;
-  // ada çarpışması
+  // ada çarpışması — hızlı çarpma gövdeye hasar verir; dışa giden gemi engellenmez
   for (const I of ISLANDS) {
     const dx = ship.x-I.x, dz = ship.z-I.z, d = Math.hypot(dx,dz), lim = I.R*0.93 + L*0.28;
     if (d < lim) {
-      const nx = dx/d, nz = dz/d; ship.x = I.x+nx*lim; ship.z = I.z+nz*lim;
-      if (Math.abs(ship.v) > 3) { ship.shake = Math.min(1,Math.abs(ship.v)/10); toast('💥 Kıyaya çarptın!'); }
-      ship.v *= 0.35;
+      const impact = Math.abs(ship.v);
+      const nx = dx/d, nz = dz/d;
+      ship.x = I.x+nx*(lim+0.45); ship.z = I.z+nz*(lim+0.45);
+      // radyal hız: + ise adadan uzaklaşıyor, - ise adaya giriyor
+      const radial = (Math.sin(ship.th)*nx + Math.cos(ship.th)*nz) * ship.v;
+      if (radial < 0) {
+        if (impact > 3 && ship.collT <= 0) {
+          const dmg = clamp((impact - 2.5) * 1.15, 1, 22);
+          ship.collT = 1.1;
+          ship.shake = Math.min(1, impact/12);
+          splash(ship.x, waveH(ship.x, ship.z, T), ship.z, 1.2);
+          damageHull(dmg, 'collision');
+          if (impact > 6) ship.v = -impact * 0.14;      // hafif geri tepme → adadan ayrıl
+        }
+        ship.v *= 0.45;
+      }
+      // Dışa doğru hareket ediyorsa hız korunur: gemi adadan geri çıkabilir.
+    }
+  }
+  // Kötü havada gövde hasarı (limanda yanaşıkken hasar alınmaz) — yavaş ve kademeli
+  if (started && !menuOpen && !harborOpen) {
+    const stormRate = cur.storm > 0.6 ? (cur.storm - 0.55) * 0.55 : (cur.rain > 0.75 ? 0.02 : 0);
+    if (stormRate > 0) {
+      ship.stormAcc += dt * stormRate;
+      if (ship.stormAcc >= 1) { const dmg = ship.stormAcc; ship.stormAcc = 0; damageHull(dmg, 'storm'); }
     }
   }
   // şamandıra / kaldırma
@@ -1338,14 +1646,21 @@ function updateGulls(dt, t) {
 // Kazma başarıyla bitince sandığı envantere ekler (eski otomatik toplama mantığı)
 function collectTreasure(tr, h) {
   if (tr.got) return;
-  tr.got = true; tr.g.visible = false; score++; beep();
+  tr.got = true; tr.g.visible = false;
+  if (!tr.map) score++;
+  beep();
   for (let i = 0; i < 40; i++) { const a = rnd(0,6.28), sp = rnd(2,7); goldPS.spawn(tr.x,h+1,tr.z,Math.cos(a)*sp,rnd(3,9),Math.sin(a)*sp,rnd(0.8,1.6),0.5,1.4,1); }
   inv.push({ t:'treasure', name:'Hazine Sandığı', value: 0, q: tr.q || 0 });
   stats.treasure = (stats.treasure || 0) + 1;
   if (hunt.on) hunt.got++;
+  if (tr.map) {
+    // X işareti görevini tamamla
+    const i = mapMarks.findIndex(m => Math.hypot(m.x - tr.x, m.z - tr.z) < 8);
+    if (i >= 0) mapMarks.splice(i, 1);
+  }
   checkAchievements();
-  toast('✨ Hazine bulundu! Envanterden sandığı açıp madenleri sat');
-  $('scoreTxt').textContent = score + ' / ' + TOTAL_TREASURE;
+  toast('✨ Hazine bulundu! Envanterden sandığı açıp madenleri limanda sat');
+  $('scoreTxt') && ($('scoreTxt').textContent = score + ' / ' + TOTAL_TREASURE);
   saveGame();
 }
 
@@ -1356,7 +1671,7 @@ function updateTreasures(dt, t) {
     if (tr.cool > 0) tr.cool -= dt;                 // başarısız kazmadan sonra kısa bekleme
     // mesafe bazlı görünürlük: uzaktaki hazineler renderlanmaz (sis gizler)
     const dd = Math.hypot(tr.x-ship.x, tr.z-ship.z);
-    tr.g.visible = dd < RENDER_DIST * 0.7;
+    tr.g.visible = dd < RENDER_DIST * 0.7 && (!tr.map || dd < 170);
     if (!tr.g.visible) continue;
     const h = waveH(tr.x,tr.z,t);
     tr.g.position.y = h + 0.3 + Math.sin(t*1.5+tr.ph)*0.12; tr.g.rotation.y += dt*0.5; tr.g.rotation.z = Math.sin(t+tr.ph)*0.08;
@@ -1366,7 +1681,8 @@ function updateTreasures(dt, t) {
   }
   if (!left && treasures.length) {
     toast('🏆 Tüm hazineler toplandı! Yeni hazineler geliyor…');
-    treasures.length = 0; setTimeout(() => { placeTreasures(); score = 0; $('scoreTxt').textContent = '0 / ' + TOTAL_TREASURE; }, 6000);
+    const keep = mapMarks.slice();
+    treasures.length = 0; setTimeout(() => { placeTreasures(); restoreMapMarks(keep); score = 0; const sc = $('scoreTxt'); if (sc) sc.textContent = '0 / ' + TOTAL_TREASURE; }, 6000);
   }
 }
 
@@ -1480,8 +1796,26 @@ function drawCompass(bearing, windTo) {
 function drawMini() {
   const c = mini, W = 150, k = W/1400; c.clearRect(0,0,W,W);
   c.save(); c.beginPath(); c.arc(W/2,W/2,W/2,0,7); c.clip(); c.fillStyle = '#0b2b47'; c.fillRect(0,0,W,W);
+  const reg = regionAt(ship.x, ship.z);
+  c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+  c.fillStyle = reg.col; c.globalAlpha = 0.85; c.fillText(reg.name, W/2, 4); c.globalAlpha = 1;
   for (const I of ISLANDS) { const x = W/2+(I.x-ship.x)*k, y = W/2+(I.z-ship.z)*k; c.beginPath(); c.arc(x,y,I.R*k*1.1,0,7); c.fillStyle = '#d9c58a'; c.fill(); c.beginPath(); c.arc(x,y,I.R*k*0.8,0,7); c.fillStyle = '#3f8a3a'; c.fill(); }
-  for (const t of treasures) { if (t.got) continue; const x = W/2+(t.x-ship.x)*k, y = W/2+(t.z-ship.z)*k; c.beginPath(); c.arc(x,y,2.6,0,7); c.fillStyle = '#ffd24a'; c.fill(); }
+  // liman işaretleri
+  for (const I of harborIslands) {
+    const x = W/2+(I.x-ship.x)*k, y = W/2+(I.z-ship.z)*k;
+    if (Math.hypot(x-W/2, y-W/2) > W/2 + 8) continue;
+    c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#0b2b47'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill();
+    c.fillStyle = '#ffd24a'; c.fillText('⚓', x, y + 0.5);
+  }
+  // hazine haritası X işaretleri
+  for (const m of mapMarks) {
+    const x = W/2+(m.x-ship.x)*k, y = W/2+(m.z-ship.z)*k;
+    if (Math.hypot(x-W/2, y-W/2) > W/2 + 10) continue;
+    c.strokeStyle = '#ff5544'; c.lineWidth = 2.2; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x-4, y-4); c.lineTo(x+4, y+4); c.moveTo(x+4, y-4); c.lineTo(x-4, y+4); c.stroke();
+  }
+  for (const t of treasures) { if (t.got) continue; const x = W/2+(t.x-ship.x)*k, y = W/2+(t.z-ship.z)*k; c.beginPath(); c.arc(x,y,2.6,0,7); c.fillStyle = t.map ? '#ff5544' : '#ffd24a'; c.fill(); }
   // balık sürüleri
   for (const sc of schools) {
     const x = W/2+(sc.ax-ship.x)*k, y = W/2+(sc.az-ship.z)*k, r = Math.max(3.5, sc.rad*k);
@@ -1495,6 +1829,8 @@ function drawMini() {
 }
 let hudT = 0;
 let lastFishCount = -1;
+let lastRegionIdx = -1;
+const regionsSeen = new Set();
 function updateHUD(dt) {
   $('speedTxt').textContent = Math.abs(ship.v*1.944).toFixed(1);
   const bearing = Math.atan2(Math.sin(ship.th),-Math.cos(ship.th));
@@ -1504,6 +1840,39 @@ function updateHUD(dt) {
   const windTo = Math.atan2(Math.cos(windAng), -Math.sin(windAng));
   $('windTxt').textContent = (cur.wind*1.944).toFixed(0) + ' knot · ' + WEATHER[wxName].name;
   $('waveTxt').textContent = (waveAmp*1.8*1.4).toFixed(1) + ' m';
+  // Gövde sağlığı
+  const hpPct = clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1);
+  const hf = $('hullFill');
+  if (hf) {
+    hf.style.width = (hpPct*100).toFixed(0) + '%';
+    hf.style.background = hpPct > 0.55 ? 'linear-gradient(90deg,#3ce6b0,#0f9e6e)'
+      : hpPct > 0.25 ? 'linear-gradient(90deg,#ffd24a,#ff8c1a)'
+      : 'linear-gradient(90deg,#ff5a5a,#c81e1e)';
+  }
+  const ht = $('hullTxt'); if (ht) ht.textContent = Math.ceil(ship.hull) + ' / ' + ship.hullMax;
+  // Bölge
+  const ri = regionIndexAt(ship.x, ship.z);
+  if (ri !== lastRegionIdx) {
+    lastRegionIdx = ri;
+    const reg = REGIONS[ri], rEl = $('regionTxt');
+    if (rEl) { rEl.textContent = reg.name; rEl.style.color = reg.col; }
+    if (started && !regionsSeen.has(reg.id)) {
+      regionsSeen.add(reg.id);
+      toast('🧭 ' + reg.name + ' bölgesi keşfedildi');
+      saveGame();
+    }
+  }
+  // Limana yanaşma istemi
+  const dp = $('dockPrompt');
+  if (dp) {
+    const nh = nearestHarbor();
+    if (started && !menuOpen && !harborOpen && nh.I && nh.d < (nh.I.dock.r + 6)) {
+      const slow = knotsOf(ship.v) < 3.2;
+      dp.classList.add('show');
+      dp.innerHTML = slow ? '⚓ <b>E</b> — ' + esc(nh.I.harborName) + ' limanına yanaş'
+        : '⚠️ Limana yanaşmak için yavaşla (' + knotsOf(ship.v).toFixed(1) + ' knot)';
+    } else dp.classList.remove('show');
+  }
   // Toplanan balık sayısı
   const fc = inv.reduce((n, x) => n + (x.t === 'fish' ? 1 : 0), 0);
   if (fc !== lastFishCount) { lastFishCount = fc; const el = $('fishCountTxt'); if (el) el.textContent = fc; }
@@ -1515,7 +1884,10 @@ function updateHUD(dt) {
   if (!fishing) {
     let nearTr = null, ntd = 1e9;
     if (started && !menuOpen && !digG && !cutscene) for (const t of treasures) { if (t.got) continue; const d = Math.hypot(t.x-ship.x, t.z-ship.z); if (d < ntd) { ntd = d; nearTr = t; } }
+    const nearMap = nearestMapMark();
     if (nearTr && ntd < 45) $('fishTxt').textContent = '📦 ' + TREASURE_R[nearTr.q || 0] + ' hazine yakında — üstüne git, kürekle kaz!';
+    else if (nearMap && nearMap.d < 70) $('fishTxt').textContent = '🗺️ X işareti çok yakın! Sandığı bulmak için yaklaş.';
+    else if (mapMarks.length) $('fishTxt').textContent = '🗺️ Hazine haritası: en yakın X ' + Math.round(nearMap.d) + ' m — haritadan takip et';
     else if (knotsOf(ship.v) > MAX_FISH_KNOT) $('fishTxt').textContent = '⚠️ Yavaşla (' + MAX_FISH_KNOT + ' knot altı) — balık tutabilirsin';
     else if (nearestSchool().d <= 45) $('fishTxt').textContent = '🎣 [F] Olta at — sürü burada!';
     else $('fishTxt').textContent = '🐟 Balık sürüsü / 📦 hazine ara (harita / minimap)';
@@ -1523,7 +1895,7 @@ function updateHUD(dt) {
 }
 let toastTimer = 0, lastToastMsg = '', lastToastAt = 0;
 // Sadece UYARI / olumsuz mesajlar gösterilir — gereksiz bilgilendirmeler kaldırıldı
-const TOAST_KEEP = /Yeterli paran yok|⚠️|💔|🔒|💥|🚧|Haritan yok|sürüsü yok|kırıldı|kaçtı|Kullanılabilir oltan|Mağazadan|kaydedildi/;
+const TOAST_KEEP = /Yeterli paran yok|⚠️|💔|🔒|💥|🚧|⛔|Haritan yok|sürüsü yok|kırıldı|kaçtı|Kullanılabilir oltan|Mağazadan|kaydedildi|satıldı|alındı|aldın|onar|Liman|liman|bölge|Bölge|harita|Harita|gövde|Gövde|Gün|yanaş|X işareti|stok|keşfedildi|kondu|dolu|çöktü|durdu|Fanus|fanus|yem|Radyo|radyo|borsa|Borsa|kapasite/;
 function toast(msg) {
   if (!TOAST_KEEP.test(msg)) return;
   const now = performance.now();
@@ -1587,24 +1959,34 @@ const UPGRADES = {
   prop:  { name:'Pervane',   max:3, prices:[900,2000,4200],  desc:'Seviye başına hız +%8 — kanat sayısı artar, döner' },
   turbo: { name:'Turbo',     max:1, prices:[3500],           desc:'Hız +%20 — kıç güverteye güç ünitesi' },
   radar: { name:'Radar / Menzil', max:3, prices:[2000,4800,9500], desc:'Seviye başına görüş menzili +250 — uzaktaki ada/hazine/haritalar görünür' },
-  lucky: { name:'Şans Tılsımı',  max:3, prices:[2500,6000,12000], desc:'Seviye başına nadir balık şansı +1 kademe' }
+  lucky: { name:'Şans Tılsımı',  max:3, prices:[2500,6000,12000], desc:'Seviye başına nadir balık şansı +1 kademe' },
+  hull:  { name:'Gövde Güçlendirme', max:3, prices:[1600,3600,7600], desc:'Her seviye maksimum gövde +30 ve gövde hasarı -%12' }
 };
 const ITEMS = [
   { id:'compass',  name:'Pusula',        price:300, desc:'HUD pusulasını aktifleştirir' },
   { id:'lantern',  name:'Fener',         price:450, desc:'Gece geminin önünü aydınlatır' },
   { id:'map',      name:'Deniz Haritası',price:600, desc:'K tuşu ile büyük harita açar' },
   { id:'bait',     name:'Balık Yemi',    price:200, desc:'×10 — balıkçılık süresi %40 kısalır', stack:true },
-  { id:'spyglass', name:'Dürbün',        price:350, desc:'Kamera yakınlaştırma menzili artar' }
+  { id:'spyglass', name:'Dürbün',        price:350, desc:'Kamera yakınlaştırma menzili artar' },
+  { id:'radio',    name:'Borsa Radyosu', price:1400, desc:'HUD’da borsa haber paneli açar — hangi mal yükseldi, hangisi düştü' },
+  { id:'fanus',    name:'Fanus',         price:2600, desc:'Balıkları içine koy; 2 balıktan sonra her 5 dakikada yavru üretir (yem gerekir)' },
+  { id:'tmap',     name:'Hazine Haritası', price:1800, desc:'Haritada X işareti belirir — oraya gidince Mistik kalitede sandık!', consumable:true }
 ];
 
 let owned = new Set([0]);            // sahip olunan gemiler
 const ownedR = [true, false, false, false];
 let rodDur = RODS.map(r => r.dur);
 const ownedP = [true, false, false, false, false, false];   // sahip olunan kürekler
-const upg = { engine:0, prop:0, turbo:0, radar:0, lucky:0 };
-const items = { compass:false, lantern:false, map:false, spyglass:false };
+const upg = { engine:0, prop:0, turbo:0, radar:0, lucky:0, hull:0 };
+const items = { compass:false, lantern:false, map:false, spyglass:false, radio:false };
 let bait = 0;
 const inv = [];
+// Fanus: sahip olunan balıklar burada birikir ve yem varsa yavru üretir.
+const FANUS_MAX = 10, FANUS_START = 3, FANUS_CYCLE = 300;   // saniye
+const FANUS_UP = { 3:1200, 4:2000, 5:3000, 6:4200, 7:5600, 8:7200, 9:9000 };
+const fanus = { owned:false, cap:FANUS_START, fish:[], t:0 };
+let mapMarks = [], pendingMapMarks = [];
+let market = {}, marketDirty = false, marketNews = [];
 const stats = { fish:0, treasure:0, chest:0, ore:0, sold:0, paddle:0, paint:0 };   // görev ilerlemesi
 const speedMul = () => 1 + 0.12*upg.engine + 0.08*upg.prop + (upg.turbo ? 0.2 : 0);
 function curRodIdx() { for (let i = RODS.length-1; i >= 0; i--) if (ownedR[i] && rodDur[i] > 0) return i; return -1; }
@@ -1680,6 +2062,12 @@ function collectSave() {
     paint:{...paint}, paintOwned:{ hull:[...paintOwned.hull], sail:[...paintOwned.sail], deck:[...paintOwned.deck] },
     bait, inv:[...inv], stats:{...stats}, quests:{...quests}, achDone:{...achDone},
     shipIdx:ship.idx, score, tod, wxName, muted, everStarted,
+    hull:ship.hull, hullMax:ship.hullMax, day,
+    market: JSON.parse(JSON.stringify(market)),
+    marketNews: marketNews.slice(0, 12),
+    fanus: { owned:fanus.owned, cap:fanus.cap, t:fanus.t, fish:fanus.fish.map(f => ({ t:'fish', name:f.name, value:f.value })) },
+    mapMarks: mapMarks.map(m => ({ x:+m.x.toFixed(1), z:+m.z.toFixed(1) })),
+    regionsSeen: [...regionsSeen],
     // Dünyanın kendi hazinelerinden hangileri toplandı (1/0) — dönünce aynı kalır
     tgot: treasures.slice(0, TOTAL_TREASURE).map(t => (t.got ? 1 : 0)),
     pos:{ x:ship.x, z:ship.z, th:ship.th }
@@ -1709,6 +2097,23 @@ function loadFrom(d) {
   if (d.achDone) Object.assign(achDone, d.achDone);
   score = d.score ?? 0;
   if (typeof d.tod === 'number') tod = d.tod;
+  if (typeof d.day === 'number') day = Math.max(1, d.day | 0);
+  if (typeof d.hullMax === 'number') ship.hullMax = clamp(d.hullMax, 30, 1000);
+  if (typeof d.hull === 'number') ship.hull = clamp(d.hull, 0, ship.hullMax);
+  if (d.market && typeof d.market === 'object') market = d.market;
+  if (Array.isArray(d.marketNews)) marketNews = d.marketNews.filter(n => n && n.txt).slice(0, 12);
+  fanus.owned = false; fanus.cap = FANUS_START; fanus.fish = []; fanus.t = 0;
+  if (d.fanus && typeof d.fanus === 'object') {
+    fanus.owned = !!d.fanus.owned;
+    fanus.cap = clamp((d.fanus.cap | 0) || FANUS_START, FANUS_START, FANUS_MAX);
+    fanus.t = Math.max(0, +d.fanus.t || 0);
+    fanus.fish = Array.isArray(d.fanus.fish)
+      ? d.fanus.fish.filter(f => f && FISH.some(x => x.name === f.name)).map(f => ({ t:'fish', name:f.name, value:+f.value || 0 }))
+      : [];
+    if (fanus.fish.length > fanus.cap) fanus.fish.length = fanus.cap;
+  }
+  pendingMapMarks = Array.isArray(d.mapMarks) ? d.mapMarks.map(m => ({ x:+m.x, z:+m.z })).filter(m => isFinite(m.x) && isFinite(m.z)) : [];
+  if (Array.isArray(d.regionsSeen)) { regionsSeen.clear(); d.regionsSeen.forEach(id => regionsSeen.add(id)); }
   muted = !!d.muted; everStarted = !!d.everStarted;
   if (d.wxName && WEATHER[d.wxName]) { wxName = d.wxName; tgt = { ...WEATHER[d.wxName] }; cur = { ...WEATHER[d.wxName] }; }
   if (d.pos) { ship.x = d.pos.x; ship.z = d.pos.z; ship.th = d.pos.th; }
@@ -1787,7 +2192,8 @@ function resetRun() {
   paint.hull = paint.sail = paint.deck = 0;
   paintOwned.hull = [0]; paintOwned.sail = [0]; paintOwned.deck = [0];
   paintPreviewIdx = -1;
-  items.compass = items.lantern = items.map = items.spyglass = false;
+  items.compass = items.lantern = items.map = items.spyglass = items.radio = false;
+  fanus.owned = false; fanus.cap = FANUS_START; fanus.fish.length = 0; fanus.t = 0;
   bait = 0; inv.length = 0;
   Object.keys(quests).forEach(k => delete quests[k]);
   Object.keys(achDone).forEach(k => delete achDone[k]);
@@ -1801,6 +2207,12 @@ function resetRun() {
   $('cutscene').classList.remove('open'); $('csReelPanel').classList.remove('open');
   ship.idx = 0; ship.thr = 0; ship.v = 0; ship.rud = 0;
   ship.x = 0; ship.z = 0; ship.th = 0.2;             // yeni dünyada başlangıç noktası
+  ship.hull = 100; ship.hullMax = 100; ship.collT = 0; ship.stormAcc = 0;
+  mapMarks = []; pendingMapMarks = [];
+  market = {}; marketDirty = false; marketSlotLast = -1; marketNews = [];
+  day = 1;
+  regionsSeen.clear(); lastRegionIdx = -1;
+  if (harborOpen) { harborOpen = false; harborIsland = null; harborScreen = 'main'; const hb = $('harbor'); if (hb) hb.classList.remove('open'); clearPreview(); setPreviewBg('studio'); }
 }
 // Adaları / hazineleri / balık sürülerini dünya tohumuna göre yeniden kurar.
 function generateWorld(seed) {
@@ -1810,6 +2222,8 @@ function generateWorld(seed) {
     o.g.traverse(x => { if (x.isMesh && x.geometry) x.geometry.dispose(); });
   });
   islandObjs.length = 0;
+  harborIslands.length = 0;
+  harborLamps.length = 0;
   lighthouseBeam = null; lighthouseLight = null;
   ISLANDS = genIslands(seed);
   updateIslandUniform();
@@ -1836,13 +2250,16 @@ function applyWorld(w) {
   generateWorld(w.seed);
   // Toplanmış hazineler geri gelmesin diye kayıtlı hazine durumu uygulanır
   applyTreasureState(w.save && w.save.tgot);
+  // Hazine haritası X işaretleri (hazineler yeni üretildiği için yeniden kurulur)
+  restoreMapMarks(pendingMapMarks);
+  pendingMapMarks = [];
   // kayıtlı konum bir adanın içine denk geldiyse gemiyi açık denize al
   if (ISLANDS.some(I => Math.hypot(ship.x - I.x, ship.z - I.z) < I.R * 1.05)) { ship.x = 0; ship.z = 0; }
   if (!w.save) { tod = rnd(7, 19); setWeather(WX_ORDER[(Math.random() * WX_ORDER.length) | 0]); }
   applyWorldMode(w.mode);
   selectShip(owned.has(shipIdx | 0) ? (shipIdx | 0) : 0);
   applyItems();
-  $('scoreTxt').textContent = score + ' / ' + TOTAL_TREASURE;
+  $('scoreTxt') && ($('scoreTxt').textContent = score + ' / ' + TOTAL_TREASURE);
   updateMenuWorldTag();
 }
 function updateMenuWorldTag() {
@@ -1879,10 +2296,22 @@ function deleteWorld(id) {
   openSub('Dünyalar', true);
   updateMenuWorldTag();
 }
-function applyItems() { $('compass').style.display = items.compass ? '' : 'none'; }
+function applyItems() {
+  $('compass').style.display = items.compass ? '' : 'none';
+  const rp = $('radioPanel');
+  if (rp) rp.style.display = items.radio ? 'block' : 'none';
+  if (items.radio) renderRadio();
+}
 
 /* ---- YÜKSELTMELER (3D) ---- */
 function applyUpgrades() {
+  // Gövde yükseltmesi: maksimum gövde puanı artar, mevcut oran korunur
+  const newMax = 100 + (upg.hull || 0) * 30;
+  if (newMax !== ship.hullMax) {
+    const ratio = ship.hull / Math.max(1, ship.hullMax);
+    ship.hullMax = newMax;
+    ship.hull = clamp(ratio * newMax, 0, newMax);
+  } else ship.hullMax = newMax;
   const m = ship.model; if (!m) return;
   RENDER_DIST = 1400 + (upg.radar || 0) * 250;      // radar/menzil yükseltmesi görüş menzilini artırır
   if (m.upgG) m.group.remove(m.upgG);
@@ -1918,6 +2347,18 @@ function applyUpgrades() {
     g.add(mcyl(0.22,0.26,0.55,M(0x3d4750,0.4,0.7),0,dY+0.5,-L/2+1.0,14));
     g.add(mcyl(0.08,0.08,0.42,M(0x222831,0.4,0.7),0,dY+0.95,-L/2+1.0,10));
     g.add(mcyl(0.27,0.27,0.1,M(0xe8e8e8,0.4),0,dY+0.79,-L/2+1.0,14));
+  }
+  if (upg.hull > 0) {
+    const plate = M(0x8d99a6, 0.34, 0.82), rivet = M(0x59636e, 0.4, 0.9);
+    const B2 = (m.B || 4) * 0.46;
+    for (const sd of [-1, 1]) {
+      for (let i = 0; i < upg.hull; i++) {
+        const z = -L * 0.28 + i * (L * 0.52 / upg.hull);
+        g.add(mbox(0.14, 0.52, L * 0.16, plate, sd * B2, dY * 0.42, z));
+        for (let r = 0; r < 3; r++) g.add(msph(0.045, rivet, sd * (B2 + 0.08), dY * 0.42 + (r - 1) * 0.17, z - 0.3 + r * 0.3));
+      }
+    }
+    g.add(mbox((m.B || 4) * 0.92, 0.18, 0.3, plate, 0, dY * 0.55, L * 0.4));   // baş demiri
   }
   m.upgG = g; m.group.add(g);
   if (items.lantern && !m.spot) {
@@ -2002,7 +2443,9 @@ function rollFish(quality) {
   rodDur[r]--; if (bait > 0) bait--;
   const q = clamp(quality || 0, 0, 1);
   const t0 = LUCK_TBL[clamp(rod.luck + (upg.lucky || 0), 0, LUCK_TBL.length - 1)];
-  const tbl = [t0[0] + (1-q)*10, t0[1] + q*5, t0[2] + q*12, t0[3] + q*18];
+  // Bölge profili: her bölge farklı nadirlik dağılımı sunar
+  const rm = regionAt(ship.x, ship.z).tier;
+  const tbl = [(t0[0] + (1-q)*10) * rm[0], (t0[1] + q*5) * rm[1], (t0[2] + q*12) * rm[2], (t0[3] + q*18) * rm[3]];
   const sum = tbl.reduce((a, b) => a + b, 0);
   const roll = Math.random()*100; let acc = 0, tier = 0;
   for (let i = 0; i < 4; i++) { acc += tbl[i]/sum*100; if (roll < acc) { tier = i; break; } }
@@ -2039,7 +2482,7 @@ function endMini(win) {
     stats.fish = (stats.fish || 0) + 1;
     checkAchievements();
     beep();
-    toast('🎣 ' + miniG.f.name + ' yakalandı! (' + fmt(miniG.f.value) + ' ₺ — Satışlar\'dan sat)');
+    toast('🎣 ' + miniG.f.name + ' yakalandı! (' + fmt(miniG.f.value) + ' ₺ — limanda sat)');
   } else toast('💨 Balık kaçtı…');
   const r = lastCastRod;
   if (r >= 0 && ownedR[r] && rodDur[r] <= 0) {
@@ -2231,6 +2674,35 @@ function drawBigMap() {
   for (const I of ISLANDS) {
     c.beginPath(); c.arc(X(I.x), Y(I.z), I.R*k*1.4, 0, 7); c.fillStyle = 'rgba(217,197,138,.9)'; c.fill();
     c.beginPath(); c.arc(X(I.x), Y(I.z), I.R*k, 0, 7); c.fillStyle = '#3f8a3a'; c.fill();
+  }
+  // bölge etiketleri (dünya koordinatlarında, haritayla birlikte gezer)
+  const REG_POS = [[0,-1550],[1550,0],[0,1550],[-1550,0]];
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 13px sans-serif';
+  REGIONS.forEach((rg, i) => {
+    const x = X(REG_POS[i][0]), y = Y(REG_POS[i][1]);
+    if (x < -60 || x > W+60 || y < -60 || y > W+60) return;
+    c.fillStyle = rg.col; c.globalAlpha = 0.75; c.fillText(rg.name, x, y); c.globalAlpha = 1;
+  });
+  // limanlar
+  for (const I of harborIslands) {
+    const x = X(I.x), y = Y(I.z);
+    if (x < -30 || x > W+30 || y < -30 || y > W+30) continue;
+    c.font = 'bold 16px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(4,16,28,.85)'; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill();
+    c.fillStyle = '#ffd24a'; c.fillText('⚓', x, y + 1);
+    c.font = 'bold 10px sans-serif'; c.fillStyle = '#ffe9a8';
+    c.fillText(I.harborName || I.name || 'Liman', x, y + 18);
+  }
+  // hazine haritası X işaretleri
+  for (const m of mapMarks) {
+    const x = X(m.x), y = Y(m.z);
+    if (x < -30 || x > W+30 || y < -30 || y > W+30) continue;
+    c.save(); c.translate(x, y);
+    c.strokeStyle = 'rgba(255,80,60,.35)'; c.lineWidth = 8; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-8,-8); c.lineTo(8,8); c.moveTo(8,-8); c.lineTo(-8,8); c.stroke();
+    c.strokeStyle = '#ff5544'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(-8,-8); c.lineTo(8,8); c.moveTo(8,-8); c.lineTo(-8,8); c.stroke();
+    c.restore();
   }
   // hazineler — kalitesine göre renk (Sıradan gri → Mistik kırmızı)
   for (const tr of treasures) if (!tr.got) {
@@ -2476,10 +2948,13 @@ function renderUpg(body) {
 function renderItems(body) {
   ITEMS.forEach(it => {
     const isBait = it.id === 'bait';
+    const isMap = it.id === 'tmap';
+    const isFanus = it.id === 'fanus';
+    const ownedIt = isFanus ? fanus.owned : !!items[it.id];
     const div = document.createElement('div'); div.className = 'shop-row';
     if (menuSel && menuSel.kind === 'item' && menuSel.id === it.id) div.classList.add('sel');
-    div.innerHTML = `<div><div class="s-name">${it.name}${isBait ? ` — ×${bait}` : (items[it.id] ? ' <span class="shop-badge">✔ sahipsin</span>' : '')}</div>
-      <div class="s-sub">${it.desc}</div></div>`;
+    div.innerHTML = `<div><div class="s-name">${it.name}${isBait ? ` — ×${bait}` : isMap ? ` — ×${mapMarks.length} harita` : (ownedIt ? ' <span class="shop-badge">✔ sahipsin</span>' : '')}</div>
+      <div class="s-sub">${it.desc}${isFanus && fanus.owned ? ` · ${fanus.fish.length}/${fanus.cap} balık` : ''}</div></div>`;
     div.addEventListener('click', () => {
       menuSel = { kind:'item', id:it.id };
       showPreview(buildItemModel(it.id));
@@ -2487,16 +2962,131 @@ function renderItems(body) {
       div.classList.add('sel');
       updateActionBar();
     });
+    if (isFanus && fanus.owned) {
+      const fb = document.createElement('button'); fb.className = 'mini-btn'; fb.type = 'button';
+      fb.textContent = '🐠 Fanusu Aç';
+      fb.addEventListener('click', e => { e.stopPropagation(); openSub('Fanus', true); });
+      div.appendChild(fb);
+    }
     body.appendChild(div);
   });
 }
-function sellAllOfType(type, nm) {
-  let sum = 0, n = 0;
-  for (let i = inv.length - 1; i >= 0; i--) if (inv[i].t === type && inv[i].name === nm) { sum += inv[i].value; n++; inv.splice(i,1); }
-  if (!n) return;
-  stats.sold = (stats.sold || 0) + n; checkAchievements();
-  money += sum; updateMoney(); saveGame(); toast('💰 ' + n + '× ' + nm + ' satıldı: +' + fmt(sum) + ' ₺');
-  openSub('Satışlar', true);
+
+/* ---- FANUS (balık üretimi) ---- */
+function fanusUpgradeCost() { return fanus.cap >= FANUS_MAX ? 0 : (FANUS_UP[fanus.cap] || 0); }
+function upgradeFanus() {
+  if (!fanus.owned || fanus.cap >= FANUS_MAX) return;
+  const c = fanusUpgradeCost();
+  if (money < c) { toast('💰 Yeterli paran yok!'); return; }
+  money -= c; fanus.cap++;
+  updateMoney(); saveGame(); openSub('Fanus', true);
+  toast('🐠 Fanus kapasitesi ' + fanus.cap + ' oldu');
+}
+function fanusAdd(it) {
+  if (!fanus.owned || it.t !== 'fish') return;
+  if (fanus.fish.length >= fanus.cap) { toast('🐠 Fanus dolu — önce balık çıkar'); return; }
+  const i = inv.indexOf(it); if (i < 0) return;
+  inv.splice(i, 1); fanus.fish.push(it);
+  saveGame(); openSub('Fanus', true);
+}
+function fanusRemove(it) {
+  const i = fanus.fish.indexOf(it); if (i < 0) return;
+  fanus.fish.splice(i, 1); inv.push(it);
+  saveGame(); openSub('Fanus', true);
+}
+function updateFanus(dt) {
+  if (!fanus.owned || !started || menuOpen || harborOpen) return;
+  fanus.t += dt;
+  if (fanus.t < FANUS_CYCLE) return;
+  fanus.t = 0;
+  if (fanus.fish.length < 2) return;
+  if (bait < 1) { toast('🪱 Fanus için balık yemi gerekli!'); return; }
+  const free = Math.max(0, fanus.cap - fanus.fish.length);
+  const n = Math.min(Math.floor(fanus.fish.length / 2), free);
+  if (n <= 0) { toast('🐠 Fanus dolu — balıkları topla'); return; }
+  bait--;
+  const names = [...new Set(fanus.fish.map(f => f.name))];
+  for (let i = 0; i < n; i++) {
+    const nm = names[(Math.random() * names.length) | 0];
+    const base = FISH.find(f => f.name === nm) || FISH[0];
+    fanus.fish.push({ t:'fish', name: base.name, value: base.value });
+  }
+  toast('🐠 Fanus üretimi: +' + n + ' balık');
+  if (curSub === 'Fanus') openSub('Fanus', true);
+  saveGame();
+}
+function renderFanus(body) {
+  menuSel = null;
+  showPreview(buildItemModel('fanus'));
+  const head = document.createElement('div'); head.className = 'shop-head';
+  head.innerHTML = `<span>🐠 Fanus — ${fanus.fish.length}/${fanus.cap} balık</span><span>🪱 Yem ×${bait}</span>`;
+  body.appendChild(head);
+  const note = document.createElement('div'); note.className = 'shop-coming';
+  note.innerHTML = `Her <b>5 dakikada</b> bir, fanustaki <b>her 2 balık</b> için +1 balık üretir. Her üretim <b>1 balık yemi</b> harcar.` +
+    `<br>Sonraki üretime: <b id="fanusNext">${Math.max(0, Math.ceil(FANUS_CYCLE - fanus.t))} sn</b>`;
+  body.appendChild(note);
+  const cost = fanusUpgradeCost();
+  const up = document.createElement('div'); up.className = 'shop-row';
+  up.innerHTML = `<div><div class="s-name">Kapasite — ${fanus.cap} / ${FANUS_MAX}</div>
+    <div class="s-sub">${cost ? 'Bir slot daha ekle — ' + fmt(cost) + ' ₺' : 'Maksimum kapasiteye ulaşıldı'}</div></div>`;
+  if (cost) {
+    const b = document.createElement('button'); b.className = 'mini-btn'; b.type = 'button';
+    b.textContent = 'Geliştir — ' + fmt(cost) + ' ₺';
+    b.disabled = money < cost;
+    b.addEventListener('click', upgradeFanus);
+    up.appendChild(b);
+  }
+  body.appendChild(up);
+  // Fanustaki balıklar
+  const hIn = document.createElement('div'); hIn.className = 'shop-head';
+  hIn.innerHTML = `<span>Fanustaki balıklar</span>`;
+  body.appendChild(hIn);
+  if (!fanus.fish.length) {
+    const e = document.createElement('div'); e.className = 'shop-coming'; e.textContent = 'Fanus boş — envanterden en az 2 balık koy.';
+    body.appendChild(e);
+  } else {
+    const groups = new Map();
+    for (const f of fanus.fish) {
+      const g = groups.get(f.name) || { name:f.name, items:[] };
+      groups.set(f.name, g); g.items.push(f);
+    }
+    for (const g of groups.values()) {
+      const row = document.createElement('div'); row.className = 'shop-row';
+      row.innerHTML = `<div><div class="s-name">🐟 ${esc(g.name)} <span class="shop-badge">×${g.items.length}</span></div>
+        <div class="s-sub">Ortalama ${fmt(g.items[0].value)} ₺</div></div>`;
+      const b = document.createElement('button'); b.className = 'mini-btn'; b.type = 'button'; b.textContent = '1 Çıkar';
+      b.addEventListener('click', () => fanusRemove(g.items[0]));
+      row.appendChild(b); body.appendChild(row);
+    }
+  }
+  // Envanterdeki balıklar
+  const hInv = document.createElement('div'); hInv.className = 'shop-head';
+  hInv.innerHTML = `<span>Envanterdeki balıklar</span>`;
+  body.appendChild(hInv);
+  const pool = inv.filter(x => x.t === 'fish');
+  if (!pool.length) {
+    const e = document.createElement('div'); e.className = 'shop-coming'; e.textContent = 'Envanterde balık yok — olta atarak balık tut.';
+    body.appendChild(e);
+  } else {
+    const groups = new Map();
+    for (const f of pool) {
+      const g = groups.get(f.name) || { name:f.name, items:[] };
+      groups.set(f.name, g); g.items.push(f);
+    }
+    for (const g of groups.values()) {
+      const row = document.createElement('div'); row.className = 'shop-row';
+      row.innerHTML = `<div><div class="s-name">🐟 ${esc(g.name)} <span class="shop-badge">×${g.items.length}</span></div>
+        <div class="s-sub">Ortalama ${fmt(g.items[0].value)} ₺</div></div>`;
+      const b = document.createElement('button'); b.className = 'mini-btn'; b.type = 'button'; b.textContent = '1 Koy';
+      b.disabled = fanus.fish.length >= fanus.cap;
+      b.addEventListener('click', () => fanusAdd(g.items[0]));
+      row.appendChild(b); body.appendChild(row);
+    }
+  }
+  const foot = document.createElement('div'); foot.className = 'shop-coming';
+  foot.textContent = 'İpucu: Fanus üretimi için envanterde balık yemi bulundur.';
+  body.appendChild(foot);
+  updateActionBar();
 }
 /* ============================================================
    OYUN MODLARI — Sandbox / Savaş / Hazine Avı
@@ -2526,15 +3116,18 @@ function startBattle() {
   toast('⚠️ Savaş modu! Tıkla: bomba at');
 }
 function spawnWave() {
+  const prof = regionAt(ship.x, ship.z).enemy;
+  const spdMul = (prof.spd || 3.5) / 3.5;
   for (let i = 0; i < 3; i++) {
     const ang = rnd(0, 6.283), dist = rnd(120, 190);
     const H = buildHull({ L:14, B:4.4, D:2.6, top:1.4, bowP:2, sternTaper:0.25, sheerBow:0.7, sheerStern:0.5,
-      cBot:0x3a1414, cTop:0x1a1a1a, cTrim:0x9a1c1c, deckColor:0x5a3a1e });
+      cBot:0x3a1414, cTop:prof.cTop || 0x1a1a1a, cTrim:prof.cTrim || 0x9a1c1c, deckColor:0x5a3a1e });
     const g = new THREE.Group(); g.add(H.mesh, H.deck);
     g.position.set(ship.x + Math.cos(ang)*dist, 0, ship.z + Math.sin(ang)*dist);
     g.rotation.y = Math.atan2(ship.x - g.position.x, ship.z - g.position.z);
     scene.add(g);
-    battle.enemies.push({ g, hp: 2, x: g.position.x, z: g.position.z, spd: rnd(2.5, 5) });
+    battle.enemies.push({ g, hp:(prof.hp || 2) + Math.floor((battle.wave - 1) / 3),
+      x: g.position.x, z: g.position.z, spd: rnd(2.5, 5) * spdMul });
   }
 }
 function fireBomb() {
@@ -2804,6 +3397,7 @@ const CONTROLS = [
   ['Boşluk', 'Gazı sıfırla (dur)'],
   ['F', 'Balık tut / oltayı topla'],
   ['K', 'Haritayı aç / kapat'],
+  ['E', 'Limana yanaş (yavaşlayarak yaklaş)'],
   ['Minimap (tıkla)', 'Büyük haritayı aç / kapat'],
   ['Harita: sürükle / tekerlek', 'Gezin / yakınlaştır (çift tık: gemiye dön)'],
   ['Hazine (üstüne git)', 'Kürek ile kaz — hızlıca tıkla'],
@@ -2882,34 +3476,6 @@ function renderQuests(body) {
   });
   updateActionBar();
 }
-function renderSales(body) {
-  menuSel = null; clearPreview();
-  const section = (type, icon, label) => {
-    const arr = inv.filter(x => x.t === type);
-    const head = document.createElement('div'); head.className = 'shop-head';
-    const total = arr.reduce((s, x) => s + x.value, 0);
-    head.innerHTML = `<span>${icon} ${label} (${arr.length}) - ${fmt(total)} TL</span>`;
-    body.appendChild(head);
-    if (!arr.length) { const e = document.createElement('div'); e.className = 'shop-coming'; e.textContent = 'Bos'; body.appendChild(e); return; }
-    const grid = document.createElement('div'); grid.className = 'sale-grid';
-    const groups = {};
-    arr.forEach(x => { const g = (groups[x.name] = groups[x.name] || { n:0, v:x.value }); g.n++; });
-    Object.entries(groups).forEach(([nm, g]) => {
-      const card = document.createElement('div'); card.className = 'sale-card';
-      card.innerHTML = `<img src="${invPhoto(type, nm)}" alt="">
-        <div class="n">${nm}</div>
-        <div class="c">${fmt(g.v)} TL <span class="q">x${g.n}</span></div>
-        <button class="sale-sell" type="button">Sat - ${fmt(g.n * g.v)} TL</button>`;
-      card.addEventListener('click', () => showPreview(type === 'fish' ? buildFishModel(FISH.find(f => f.name === nm)) : buildOreModel(ORES.find(o => o.name === nm))));
-      card.querySelector('.sale-sell').addEventListener('click', e => { e.stopPropagation(); sellAllOfType(type, nm); });
-      grid.appendChild(card);
-    });
-    body.appendChild(grid);
-  };
-  section('fish', '\uD83C\uDFA3', 'Balıklar');
-  section('ore', '\u26CF', 'Madenler');
-  updateActionBar();
-}
 function invPhoto(type, name) {
   if (type === 'fish') return getPhoto('fish:' + name, () => buildFishModel(FISH.find(f => f.name === name)));
   if (type === 'ore')  return getPhoto('ore:' + name,  () => buildOreModel(ORES.find(o => o.name === name)));
@@ -2920,7 +3486,7 @@ function renderInventory(body) {
   const section = (title, icon, list, kind) => {
     const head = document.createElement('div'); head.className = 'shop-head';
     const tot = list.reduce((s, o) => s + (o.value || 0), 0);
-    head.innerHTML = `<span>${icon} ${title} (${list.length})${tot ? ' — ' + fmt(tot) + ' ₺' : ''}</span>`;
+    head.innerHTML = `<span>${icon} ${title} (${list.length})${tot ? ' — ' + fmt(tot) + ' ₺ <span class="avg">Ortalama</span>' : ''}</span>`;
     body.appendChild(head);
     if (!list.length) { const e = document.createElement('div'); e.className = 'shop-coming'; e.textContent = 'Boş'; body.appendChild(e); return; }
     const grid = document.createElement('div'); grid.className = 'sale-grid';
@@ -2943,7 +3509,7 @@ function renderInventory(body) {
         const card = document.createElement('div'); card.className = 'sale-card';
         card.innerHTML = `<img src="${invPhoto(kind, nm)}" alt="">
           <div class="n">${nm}</div>
-          <div class="c">×${g.n} — ${fmt(g.n * g.v)} ₺</div>`;
+          <div class="c">×${g.n} — ${fmt(g.n * g.v)} ₺ <span class="avg">Ortalama</span></div>`;
         card.addEventListener('click', () => showPreview(kind === 'fish' ? buildFishModel(FISH.find(f => f.name === nm)) : buildOreModel(ORES.find(o => o.name === nm))));
         grid.appendChild(card);
       });
@@ -2953,6 +3519,9 @@ function renderInventory(body) {
   section('Balıklar', '🎣', inv.filter(x => x.t === 'fish'), 'fish');
   section('Madenler', '⛏️', inv.filter(x => x.t === 'ore'), 'ore');
   section('Hazineler', '📦', inv.filter(x => x.t === 'treasure'), 'treasure');
+  const note = document.createElement('div'); note.className = 'shop-coming';
+  note.textContent = '💰 Balık ve madenleri satmak için bir limana yanaş (E)';
+  body.appendChild(note);
   updateActionBar();
 }
 
@@ -2976,7 +3545,7 @@ $('minimap').addEventListener('click', e => {
 });
 document.querySelectorAll('#menu .menu-btn[data-shop]').forEach(b =>
   b.addEventListener('click', () => {
-    // Ana menüden açılan bölümlerde (Envanter/Satışlar) 'shop' katmanını açma → "Geri" ana menüye dönsün
+    // Ana menüden açılan bölümlerde (Envanter vb.) 'shop' katmanını açma → "Geri" ana menüye dönsün
     if (b.closest('#menuShop')) $('menu').classList.add('shop'); else $('menu').classList.remove('shop');
     openSub(b.dataset.shop);
   }));
@@ -3067,6 +3636,72 @@ const previewBg = (() => {
   previewCam.add(bg);
   return bg;
 })();
+const studioPreviewTex = previewBg.material.map;
+// Tersane arka planı: endüstriyel hangar, çelik kirişler, vinç ve sarı-siyah zemin şeritleri
+const yardPreviewTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const cc = cv.getContext('2d');
+  const gr = cc.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0, '#26313d'); gr.addColorStop(0.45, '#1a232d'); gr.addColorStop(1, '#0a1017');
+  cc.fillStyle = gr; cc.fillRect(0, 0, 512, 512);
+  // arka duvar panelleri
+  for (let i = 0; i < 7; i++) {
+    const x = i * 74 + 8;
+    cc.fillStyle = 'rgba(120,140,160,.07)'; cc.fillRect(x, 0, 66, 512);
+    cc.fillStyle = 'rgba(0,0,0,.18)'; cc.fillRect(x + 64, 0, 4, 512);
+  }
+  // dikey çelik kolonlar
+  [40, 150, 300, 410, 480].forEach(x => {
+    cc.fillStyle = 'rgba(70,84,98,.55)'; cc.fillRect(x, 0, 22, 512);
+    cc.fillStyle = 'rgba(190,210,230,.14)'; cc.fillRect(x, 0, 4, 512);
+    cc.fillStyle = 'rgba(20,26,32,.5)'; cc.fillRect(x + 18, 0, 5, 512);
+  });
+  // çapraz makas kirişler
+  cc.strokeStyle = 'rgba(120,140,160,.18)'; cc.lineWidth = 6;
+  for (let y = 40; y < 300; y += 86) {
+    cc.beginPath(); cc.moveTo(0, y); cc.lineTo(512, y + 60); cc.stroke();
+    cc.beginPath(); cc.moveTo(512, y); cc.lineTo(0, y + 60); cc.stroke();
+  }
+  // tavan vinç yolu
+  cc.fillStyle = 'rgba(60,74,88,.65)'; cc.fillRect(0, 26, 512, 14);
+  cc.fillStyle = 'rgba(255,190,60,.16)'; cc.fillRect(0, 40, 512, 3);
+  // vinç kancası ve halat
+  cc.strokeStyle = 'rgba(30,38,46,.85)'; cc.lineWidth = 3;
+  cc.beginPath(); cc.moveTo(410, 40); cc.lineTo(410, 220); cc.stroke();
+  cc.beginPath(); cc.arc(410, 234, 14, 0, Math.PI * 1.6); cc.stroke();
+  cc.fillStyle = 'rgba(255,190,60,.5)'; cc.fillRect(398, 218, 24, 8);
+  // asılı zincir
+  cc.strokeStyle = 'rgba(150,165,180,.35)'; cc.lineWidth = 2;
+  cc.beginPath(); cc.moveTo(150, 84); cc.lineTo(150, 190); cc.stroke();
+  cc.beginPath(); cc.arc(150, 198, 9, 0, Math.PI * 2); cc.stroke();
+  // sıcak çalışma lambaları
+  [[90, 110, 'rgba(255,170,60,.30)'], [330, 80, 'rgba(120,190,255,.22)'], [200, 140, 'rgba(255,140,50,.18)']].forEach(([x, y, col]) => {
+    const rad = cc.createRadialGradient(x, y, 4, x, y, 120);
+    rad.addColorStop(0, col); rad.addColorStop(1, 'rgba(0,0,0,0)');
+    cc.fillStyle = rad; cc.fillRect(x - 120, y - 120, 240, 240);
+  });
+  // zemin + sarı-siyah şerit
+  cc.fillStyle = 'rgba(10,14,20,.75)'; cc.fillRect(0, 400, 512, 112);
+  cc.fillStyle = 'rgba(255,190,40,.5)';
+  for (let x = -40; x < 560; x += 56) {
+    cc.save(); cc.translate(x, 400); cc.rotate(-0.35); cc.fillRect(0, 0, 28, 18); cc.restore();
+  }
+  // sol kenar yumuşak geçiş (menü paneliyle kaynaşsın)
+  const fade = cc.createLinearGradient(0, 0, 512, 0);
+  fade.addColorStop(0, 'rgba(0,0,0,0)');
+  fade.addColorStop(0.10, 'rgba(0,0,0,0.16)');
+  fade.addColorStop(0.28, 'rgba(0,0,0,0.6)');
+  fade.addColorStop(0.52, 'rgba(0,0,0,1)');
+  fade.addColorStop(1, 'rgba(0,0,0,1)');
+  cc.globalCompositeOperation = 'destination-in';
+  cc.fillStyle = fade; cc.fillRect(0, 0, 512, 512);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+function setPreviewBg(kind) {
+  previewBg.material.map = kind === 'yard' ? yardPreviewTex : studioPreviewTex;
+  previewBg.material.needsUpdate = true;
+}
 previewScene.add(new THREE.HemisphereLight(0xf2f7ff, 0x2c3a48, 2.0));
 previewScene.add(new THREE.AmbientLight(0xffffff, 0.95));
 const pSun  = new THREE.DirectionalLight(0xffffff, 2.8); pSun.position.set(5, 8, 4);   previewScene.add(pSun);
@@ -3192,6 +3827,358 @@ const ORES = [
   { name:'Zümrüt',      value:640, col:0x2ecc71, r:3 },
   { name:'Elmas',       value:900, col:0x9fe8ff, r:3 }
 ];
+
+/* ============================================================
+   LİMAN EKONOMİSİ — PİYASA / AL-SAT / ONARIM
+============================================================ */
+// Limanlarda alınıp satılabilen mallar (balık + maden)
+const GOODS = [
+  ...FISH.filter(f => f.r <= 2).map(f => ({ key:'f|' + f.name, t:'fish', name:f.name, base:f.value, icon:'🐟' })),
+  ...ORES.filter(o => o.r <= 2).map(o => ({ key:'o|' + o.name, t:'ore', name:o.name, base:o.value, icon:'⛏️' }))
+];
+const GOOD_BY_NAME = new Map(GOODS.map(g => [g.t + '|' + g.name, g]));
+
+// Deterministik karıştırma: aynı liman her zaman aynı mal çeşitlerini satar
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 4294967296;
+}
+function ensureMarket(I) {
+  const id = I.harborId || ('h' + (I.seed || 0));
+  let h = market[id];
+  if (h && h.goods) return h;
+  h = market[id] = { goods: {}, slot: -1 };
+  // Her limanın kendine özgü 4-6 çeşidi olur
+  const ranked = GOODS.map(g => ({ g, v: hashStr(id + ':' + g.key) })).sort((a, b) => b.v - a.v);
+  const n = 4 + Math.floor(hashStr(id + ':n') * 3);
+  ranked.slice(0, n).forEach(({ g, v }) => {
+    const cap = 3 + Math.floor(hashStr(id + g.key + ':cap') * 9);
+    h.goods[g.key] = { stock: cap, cap, ratio: 0.88 + v * 0.32, prev: 0.88 + v * 0.32, delta: 0 };
+  });
+  return h;
+}
+// Fiyat endeksi: her oyun saatinde (= ~15 gerçek saniye) çok hafif dalgalanır.
+// Tek seferlik fiyat değişimi ±200 ₺ ile sınırlıdır.
+let marketSlotLast = -1;
+const marketClock = () => {
+  const hh = Math.floor(tod % 24), mm = Math.floor((tod % 1) * 60);
+  return 'G' + day + ' · ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+};
+function harborBias(I, g) { return 0.88 + hashStr((I.harborId || 'h') + '|' + g.key) * 0.3; }
+function updateMarket() {
+  const slot = Math.floor(tod) + day * 24;
+  if (slot === marketSlotLast) return;
+  marketSlotLast = slot;
+  const moves = [];
+  for (const I of harborIslands) {
+    const h = ensureMarket(I);
+    if (h.slot === slot) continue;
+    if (h.slot < 0) { h.slot = slot; continue; }        // ilk kurulum: fiyat oynamasın
+    const steps = clamp(slot - h.slot, 1, 4);
+    h.slot = slot;
+    for (const g of GOODS) {
+      const st = h.goods[g.key]; if (!st) continue;
+      const bias = harborBias(I, g);
+      const prevRatio = st.ratio;
+      const prevPrice = Math.max(1, Math.round(g.base * prevRatio * bias));
+      const maxD = 200 / Math.max(1, g.base * bias);       // tek seferde en fazla ±200 ₺
+      let ratio = st.ratio;
+      for (let s = 0; s < steps; s++) {
+        const r = hashStr((I.harborId || 'h') + '|' + g.key + '|' + (slot - s));
+        ratio = ratio * (1 + (r - 0.5) * 0.055) + (1 - ratio) * 0.02;
+      }
+      ratio = clamp(ratio, prevRatio - maxD, prevRatio + maxD);
+      st.prev = prevRatio;
+      st.ratio = clamp(ratio, 0.75, 1.32);
+      st.delta = clamp(Math.round(g.base * st.ratio * bias) - prevPrice, -200, 200);
+      st.stock = Math.min(st.cap, st.stock + steps);
+      if (Math.abs(st.delta) >= 1) moves.push({ name:g.name, ico:g.icon, delta:st.delta, harbor:I.harborName || I.name || 'Liman' });
+    }
+    marketDirty = true;
+  }
+  if (!harborIslands.length) return;
+  const best = new Map();
+  for (const m of moves) { const cur = best.get(m.name); if (!cur || Math.abs(m.delta) > Math.abs(cur.delta)) best.set(m.name, m); }
+  const arr = [...best.values()].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  const time = marketClock();
+  const notes = [];
+  for (const m of arr.slice(0, 3)) notes.push({ txt: m.name + (m.delta > 0 ? ' ▲ +' : ' ▼ ') + fmt(m.delta) + ' ₺ · ' + m.harbor, cls: m.delta > 0 ? 'up' : 'down', time });
+  // Değişmeyen bir mal varsa onu da haber yap
+  let still = null;
+  for (const g of GOODS) {
+    if (best.has(g.name)) continue;
+    if (harborIslands.some(I => ensureMarket(I).goods[g.key])) { still = g; break; }
+  }
+  if (still) notes.push({ txt: still.name + ' değişmedi · fiyat sabit', cls:'flat', time });
+  if (!notes.length) notes.push({ txt:'Piyasa sakin · fiyatlar değişmedi', cls:'flat', time });
+  marketNews = notes.concat(marketNews).slice(0, 12);
+  renderRadio();
+  if (harborOpen) renderBorsa(harborIsland);
+}
+function harborPrice(I, g, st, spread) {
+  const s = st || ensureMarket(I).goods[g.key];
+  const ratio = s ? s.ratio : 1;
+  return Math.max(1, Math.round(g.base * ratio * harborBias(I, g) * (spread || 1)));
+}
+// Limanın oyuncuya ödeyeceği birim fiyat (envanterdeki eşya için)
+function harborItemPrice(I, it) {
+  const g = GOOD_BY_NAME.get(it.t + '|' + it.name);
+  const st = g ? ensureMarket(I).goods[g.key] : null;
+  const base = it.value || (g ? g.base : 10);
+  const ratio = st ? st.ratio : 0.95;
+  const bias = 0.9 + hashStr((I.harborId || 'h') + '|sell|' + it.name) * 0.24;
+  return Math.max(1, Math.round(base * ratio * bias));
+}
+function marketTrend(st) {
+  if ((st.delta || 0) > 0) return { cls:'up', txt:'▲ yükseliyor' };
+  if ((st.delta || 0) < 0) return { cls:'down', txt:'▼ düşüyor' };
+  return { cls:'flat', txt:'— dengede' };
+}
+// HUD radyo paneli — borsadaki son değişimler / değişmeyenler
+function renderRadio() {
+  const list = $('radioList'); if (!list) return;
+  const panel = $('radioPanel');
+  if (!items.radio) { if (panel) panel.style.display = 'none'; return; }
+  if (panel) panel.style.display = 'block';
+  if (!marketNews.length) {
+    list.innerHTML = '<div class="radio-empty">Henüz borsa haberi yok — limana uğrayınca fiyatlar güncellenir.</div>';
+    return;
+  }
+  list.innerHTML = marketNews.slice(0, 4).map(n => {
+    const ico = n.cls === 'up' ? '▲' : n.cls === 'down' ? '▼' : '•';
+    return `<div class="radio-item ${n.cls || 'flat'}"><span class="radio-ico">${ico}</span><span class="radio-txt">${esc(n.txt)}</span><span class="radio-time">${esc(n.time || '')}</span></div>`;
+  }).join('');
+}
+
+/* ---- YANAŞMA ---- */
+function nearestHarbor() {
+  let I = null, bd = 1e9;
+  for (const h of harborIslands) {
+    if (!h.dock) continue;
+    const d = Math.hypot(ship.x - h.dock.x, ship.z - h.dock.z);
+    if (d < bd) { bd = d; I = h; }
+  }
+  return { I, d: bd };
+}
+function tryDock() {
+  if (!started || menuOpen || harborOpen || miniG || digG || cutscene) return;
+  const nh = nearestHarbor();
+  if (!nh.I || nh.d > nh.I.dock.r + 6) { toast('⚓ Yanaşmak için bir limanın iskelesine yaklaş'); return; }
+  if (knotsOf(ship.v) > 3.2) { toast('⚠️ Yanaşmak için yavaşla (3 knot altı)'); return; }
+  openHarbor(nh.I);
+}
+function openHarbor(I) {
+  if (!I || !I.dock) return;
+  harborIsland = I; harborOpen = true;
+  ensureMarket(I);
+  if (mapOpen) toggleMap();
+  if (fishing) { fishing.bobber.visible = fishing.line.visible = false; fishing = null; }
+  // Gemiyi iskeleye yanaştır
+  ship.x = I.dock.x; ship.z = I.dock.z;
+  ship.th = Math.atan2(I.dock.x - I.x, I.dock.z - I.z);
+  ship.v = 0; ship.rud = 0; ship.yaw = 0;
+  if (ship.model) ship.thr = ship.model.minThr;
+  $('harbor').classList.add('open');
+  setPreviewBg('yard');
+  showHarborShipPreview();
+  setHarborScreen('main');
+  saveGame();
+}
+function closeHarbor() {
+  if (!harborOpen) return;
+  harborOpen = false; harborIsland = null; harborScreen = 'main';
+  $('harbor').classList.remove('open');
+  clearPreview(); setPreviewBg('studio');
+  saveGame();
+}
+// Tersane vitrini: seçili geminin 3D modeli (boyalar uygulanmış)
+function showHarborShipPreview() {
+  const src = ship.model && ship.model.group ? ship.model.group : builders[ship.idx]().group;
+  showPreview(cloneNoLights(src));
+}
+function setHarborScreen(view) {
+  harborScreen = view === 'repair' ? 'repair' : view === 'sell' ? 'sell' : 'main';
+  if (harborOpen) renderHarbor();
+}
+
+/* ---- LİMAN EKRANI ---- */
+function harborHullPct() { return clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1); }
+function harborRepairCost() { return Math.max(0, Math.ceil((ship.hullMax - ship.hull) * 6)); }
+function repairHull(amount) {
+  if (!harborIsland) return;
+  const need = ship.hullMax - ship.hull;
+  if (need <= 0.01) { toast('🔧 Gövde zaten sağlam'); return; }
+  const take = amount == null ? need : Math.min(need, amount);
+  const cost = Math.max(1, Math.ceil(take * 6));
+  if (money < cost) { toast('💰 Yeterli paran yok!'); return; }
+  money -= cost; ship.hull = clamp(ship.hull + take, 0, ship.hullMax);
+  updateMoney(); saveGame(); renderHarbor();
+  toast('🔧 Gövde onarıldı: +' + Math.ceil(take) + ' · -' + fmt(cost) + ' ₺');
+}
+function harborSellItem(it) {
+  const I = harborIsland; if (!I) return;
+  const i = inv.indexOf(it); if (i < 0) return;
+  const p = harborItemPrice(I, it);
+  inv.splice(i, 1); money += p;
+  stats.sold = (stats.sold || 0) + 1;
+  const g = GOOD_BY_NAME.get(it.t + '|' + it.name);
+  if (g) { const st = ensureMarket(I).goods[g.key]; if (st) st.stock = Math.min(st.cap, st.stock + 1); }
+  updateMoney(); checkAchievements(); saveGame(); renderHarbor();
+  toast('💰 ' + it.name + ' satıldı: +' + fmt(p) + ' ₺');
+}
+function harborSellGroup(type, name) {
+  const I = harborIsland; if (!I) return;
+  let n = 0, sum = 0;
+  for (let i = inv.length - 1; i >= 0; i--) {
+    const it = inv[i];
+    if (it.t !== type || it.name !== name) continue;
+    const p = harborItemPrice(I, it);
+    sum += p; n++; inv.splice(i, 1);
+    const g = GOOD_BY_NAME.get(it.t + '|' + it.name);
+    if (g) { const st = ensureMarket(I).goods[g.key]; if (st) st.stock = Math.min(st.cap, st.stock + 1); }
+  }
+  if (!n) return;
+  money += sum; stats.sold = (stats.sold || 0) + n;
+  updateMoney(); checkAchievements(); saveGame(); renderHarbor();
+  toast('💰 ' + n + '× ' + name + ' satıldı: +' + fmt(sum) + ' ₺');
+}
+function harborSellAll() {
+  const I = harborIsland; if (!I) return;
+  let n = 0, sum = 0;
+  for (let i = inv.length - 1; i >= 0; i--) {
+    const it = inv[i];
+    if (it.t !== 'fish' && it.t !== 'ore') continue;
+    sum += harborItemPrice(I, it); n++; inv.splice(i, 1);
+  }
+  if (!n) { toast('🎒 Satacak balık/maden yok'); return; }
+  money += sum; stats.sold = (stats.sold || 0) + n;
+  updateMoney(); checkAchievements(); saveGame(); renderHarbor();
+  toast('💰 ' + n + ' eşya satıldı: +' + fmt(sum) + ' ₺');
+}
+// Liman yan paneli: borsa fiyatları ve son değişimler
+function renderBorsa(I) {
+  const list = $('borsaList'); if (!list || !I) return;
+  const h = ensureMarket(I);
+  const rows = [];
+  let sum = 0, cnt = 0;
+  for (const g of GOODS) {
+    const st = h.goods[g.key]; if (!st) continue;
+    sum += st.ratio; cnt++;
+    const price = harborPrice(I, g, st);
+    const d = st.delta || 0;
+    rows.push({ d, html: `<div class="borsa-row"><div class="borsa-ico">${g.icon}</div>
+      <div class="borsa-main"><div class="borsa-name">${esc(g.name)}</div><div class="borsa-stock">Stok ${st.stock}/${st.cap}</div></div>
+      <div class="borsa-price">${fmt(price)} ₺</div>
+      <div class="borsa-chg ${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${d > 0 ? '▲ +' : d < 0 ? '▼ ' : '• '}${d === 0 ? 'sabit' : fmt(d) + ' ₺'}</div></div>` });
+  }
+  rows.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+  list.innerHTML = rows.length ? rows.map(r => r.html).join('') : '<div class="mk-empty">Borsa verisi yok</div>';
+  const avg = cnt ? sum / cnt : 1;
+  const el = $('borsaMood');
+  if (el) {
+    el.textContent = (avg > 1.1 ? 'Yüksek ' : avg < 0.92 ? 'Düşük ' : 'Normal ') + avg.toFixed(2) + '×';
+    el.style.color = avg > 1.1 ? '#ff8c7a' : avg < 0.92 ? '#3ce6b0' : '#ffd24a';
+  }
+}
+function renderHarbor() {
+  const I = harborIsland; if (!I) return;
+  const main = $('harborMain'), subView = $('harborSubView');
+  if (main) main.classList.toggle('active', harborScreen === 'main');
+  if (subView) subView.classList.toggle('active', harborScreen !== 'main');
+  const st2 = $('harborSubTitle');
+  if (st2) st2.textContent = harborScreen === 'repair' ? '🔧 Onarım' : '💰 Sat';
+  const reg = regionAt(I.x, I.z);
+  $('harborTitle').textContent = '⚓ ' + (I.harborName || I.name || 'Liman');
+  $('harborSub').textContent = reg.name + ' · ' + reg.desc;
+  // Üst bilgi kartları
+  const h = ensureMarket(I);
+  let sum = 0, cnt = 0;
+  for (const g of GOODS) { const st = h.goods[g.key]; if (st) { sum += st.ratio; cnt++; } }
+  const avg = cnt ? sum / cnt : 1;
+  const mood = avg > 1.1 ? 'Yüksek' : avg < 0.92 ? 'Düşük' : 'Normal';
+  const moodCol = avg > 1.1 ? '#ff8c7a' : avg < 0.92 ? '#3ce6b0' : '#ffd24a';
+  const hs = $('harborStats');
+  if (hs) hs.innerHTML =
+    `<div class="hstat"><div class="k">Kasa</div><div class="v">${sandbox ? '∞' : fmt(money) + ' ₺'}</div></div>` +
+    `<div class="hstat"><div class="k">Gövde</div><div class="v ${harborHullPct() > 0.55 ? 'green' : ''}">${Math.ceil(ship.hull)} / ${ship.hullMax}</div></div>` +
+    `<div class="hstat"><div class="k">Piyasa</div><div class="v" style="color:${moodCol}">${mood} (${avg.toFixed(2)}×)</div></div>` +
+    `<div class="hstat"><div class="k">Bölge</div><div class="v blue">${esc(reg.name)}</div></div>`;
+  renderBorsa(I);
+  if (harborScreen === 'main') return;
+  const body = $('harborBody'); if (!body) return;
+  const scroll = body.scrollTop;
+  body.innerHTML = '';
+  if (harborScreen === 'sell') renderHarborSell(body, I);
+  else renderHarborRepair(body, I);
+  body.scrollTop = scroll;
+}
+function renderHarborSell(body, I) {
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore');
+  if (!list.length) {
+    body.innerHTML = '<div class="mk-empty">🎒 Satacak balık veya maden yok.<br>Balık tut ya da hazine sandığı aç, sonra buraya getir.</div>';
+    return;
+  }
+  const btn = document.createElement('button');
+  btn.className = 'mk-wide'; btn.type = 'button';
+  const tot = list.reduce((s, it) => s + harborItemPrice(I, it), 0);
+  btn.textContent = '💰 Tümünü Sat — ' + fmt(tot) + ' ₺ (' + list.length + ' eşya)';
+  btn.addEventListener('click', harborSellAll);
+  body.appendChild(btn);
+  const groups = new Map();
+  for (const it of list) {
+    const k = it.t + '|' + it.name;
+    let g = groups.get(k);
+    if (!g) groups.set(k, g = { t:it.t, name:it.name, items:[] });
+    g.items.push(it);
+  }
+  for (const g of groups.values()) {
+    const unit = harborItemPrice(I, g.items[0]);
+    const good = GOOD_BY_NAME.get(g.t + '|' + g.name);
+    const st = good ? ensureMarket(I).goods[good.key] : null;
+    const tr = st ? marketTrend(st) : { cls:'flat', txt:'—' };
+    const row = document.createElement('div'); row.className = 'mk-row';
+    row.innerHTML = `<div class="mk-ico">${g.t === 'fish' ? '🐟' : '⛏️'}</div>
+      <div class="mk-main"><div class="mk-name">${esc(g.name)} <span style="opacity:.6;font-weight:600">×${g.items.length}</span></div>
+      <div class="mk-sub">Birim ${fmt(unit)} ₺ · ${st ? 'Stok ' + st.stock + '/' + st.cap : 'Piyasa malı'}</div></div>
+      <div class="mk-price"><div class="p">${fmt(unit * g.items.length)} ₺</div><div class="t ${tr.cls}">${tr.txt}</div></div>`;
+    const acts = document.createElement('div'); acts.className = 'mk-actions';
+    const b1 = document.createElement('button'); b1.className = 'mk-btn sell'; b1.type = 'button'; b1.textContent = '1 Sat';
+    b1.addEventListener('click', () => harborSellItem(g.items[0]));
+    const b2 = document.createElement('button'); b2.className = 'mk-btn sell'; b2.type = 'button'; b2.textContent = 'Hepsini';
+    b2.addEventListener('click', () => harborSellGroup(g.t, g.name));
+    acts.append(b1, b2); row.appendChild(acts);
+    body.appendChild(row);
+  }
+}
+function renderHarborRepair(body, I) {
+  const pct = harborHullPct(), cost = harborRepairCost();
+  const wrap = document.createElement('div'); wrap.className = 'harbor-repair';
+  wrap.innerHTML = `<div class="hr-title">🔧 Tersane — Gövde Onarımı</div>
+    <div class="hr-bar"><div class="hr-fill" style="width:${(pct * 100).toFixed(1)}%"></div></div>
+    <div class="hr-line"><span>${Math.ceil(ship.hull)} / ${ship.hullMax} gövde</span><span>${(pct * 100).toFixed(0)}%</span></div>
+    <div class="hr-line"><span>Tam onarım bedeli</span><b style="color:#ffd24a">${fmt(cost)} ₺</b></div>
+    <div class="hr-line" style="opacity:.65"><span>Gövde yükseltmesi hasarı %${(12 * (upg.hull || 0))} azaltıyor · düşük gövde hızı düşürür</span></div>
+    <div class="hr-note">Gemi sağdaki tersanede 3D olarak görünür · onarım sonrası denize dönebilirsin</div>`;
+  const b = document.createElement('button'); b.className = 'mk-wide'; b.type = 'button';
+  b.textContent = cost <= 0 ? '✔ Gövde sağlam' : '🔧 Tam Onar — ' + fmt(cost) + ' ₺';
+  b.disabled = cost <= 0 || money < cost;
+  b.addEventListener('click', () => repairHull(null));
+  const b2 = document.createElement('button'); b2.className = 'mk-wide'; b2.type = 'button';
+  const part = 30, partCost = Math.max(1, Math.ceil(Math.min(part, ship.hullMax - ship.hull) * 6));
+  b2.textContent = '🔧 30 Onar — ' + fmt(partCost) + ' ₺';
+  b2.disabled = (ship.hullMax - ship.hull) < 0.5 || money < partCost;
+  b2.addEventListener('click', () => repairHull(part));
+  wrap.append(b, b2);
+  body.appendChild(wrap);
+}
+// Liman butonları
+document.querySelectorAll('#harbor [data-hview]').forEach(b => b.addEventListener('click', () => {
+  setHarborScreen(b.dataset.hview);
+}));
+{ const hb = $('harborBack'); if (hb) hb.addEventListener('click', () => setHarborScreen('main')); }
+{ const hc = $('harborClose'); if (hc) hc.addEventListener('click', closeHarbor); }
+
 function buildOreModel(o) {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color:o.col, roughness:0.2, metalness:0.78, emissive:new THREE.Color(o.col).multiplyScalar(0.16) });
@@ -3337,7 +4324,7 @@ function finishChestCutscene() {
   $('csTitle').textContent = '✨ Hazine Açıldı!';
   $('csSub').textContent = 'İçinden çıkanlar envanterine eklendi';
   $('csRewards').innerHTML = cs.queue.map(o =>
-    `<div class="cs-ore"><span class="cs-dot" style="background:#${o.col.toString(16).padStart(6,'0')}"></span>${o.name}<b>${fmt(o.value)} ₺</b></div>`).join('');
+    `<div class="cs-ore"><span class="cs-dot" style="background:#${o.col.toString(16).padStart(6,'0')}"></span>${o.name}<b>${fmt(o.value)} ₺ <span class="avg">Ortalama</span></b></div>`).join('');
   $('csDone').style.display = 'inline-block';
 }
 function closeChestCutscene() {
@@ -3494,6 +4481,21 @@ function buildUpgModel(k) {
     g.add(key);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36,0.02,8,24), brass);
     ring.position.y = -0.42; g.add(ring);
+  } else if (k === 'hull') { // gövde güçlendirme — perçinli çelik plaka
+    const plate = M(0x8d99a6,0.32,0.85), rivet = M(0x5b6570,0.4,0.9);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.62,0.55,1.5,18,1,true,0,Math.PI), plate);
+    body.rotation.z = Math.PI/2; body.rotation.y = Math.PI/2; body.position.y = 0.15; g.add(body);
+    for (const sd of [-1,1]) {
+      g.add(mbox(0.1,0.6,1.5, plate, sd*0.58, 0.15, 0));
+      for (let i = 0; i < 4; i++) g.add(msph(0.05, rivet, sd*0.65, 0.15, -0.55 + i*0.37));
+    }
+    g.add(mbox(1.3,0.12,1.55, rivet, 0, -0.18, 0));
+    g.add(mbox(1.3,0.12,1.55, brass, 0, 0.48, 0));
+    const brace = mcyl(0.07,0.07,1.45, steel, 0, 0.62, 0, 10); brace.rotation.x = Math.PI/2; g.add(brace);
+    g.add(mbox(0.1,1.0,0.12, steel, 0.4, 0.55, -0.62));
+    g.add(mbox(0.1,1.0,0.12, steel, -0.4, 0.55, -0.62));
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.07,16), brass);
+    shield.rotation.z = Math.PI/2; shield.position.set(0.68, 0.15, 0); g.add(shield);
   } else { // turbo — güç ünitesi
     g.add(mbox(0.8,0.56,0.6, hull, 0,0,0));
     g.add(mbox(0.86,0.08,0.66, brass, 0,0.32,0));
@@ -3565,6 +4567,58 @@ function buildItemModel(id) {
       const w = msph(0.045, M(0xd98a8a,0.7), Math.cos(a)*r, 0.54+rnd(0,0.08), Math.sin(a)*r);
       w.scale.set(1,0.7,1.7); w.rotation.y = rnd(0,6.28); g.add(w);
     }
+  } else if (id === 'tmap') {
+    // Hazine haritası — eski parşömen, kırmızı X işareti
+    g.add(mbox(2.3,0.04,1.55, paperM, 0,0,0));
+    g.add(mbox(2.12,0.02,1.36, M(0xd8c79a,0.88), 0,0.03,0));                 // iç ton
+    [[-0.55,0.3,0.62,0.4],[0.45,-0.22,0.55,0.3],[-0.2,-0.42,0.4,0.22]].forEach(([x,z,w,d]) => g.add(mbox(w,0.02,d, landM, x,0.05,z)));
+    g.add(mbox(2.3,0.02,0.06, ink, 0,0.055,0));
+    // kıvrık kenarlar
+    for (const sd of [-1,1]) {
+      const curl = mcyl(0.07,0.07,1.58, M(0xcdb98a,0.85), sd*1.14, 0.02, 0, 10);
+      curl.rotation.x = Math.PI/2; g.add(curl);
+    }
+    // kırmızı X işareti
+    const xm = M(0xc0271a,0.5);
+    const xa = mbox(0.62,0.03,0.09, xm, 0.55,0.07,-0.32); xa.rotation.y = 0.72; g.add(xa);
+    const xb = mbox(0.62,0.03,0.09, xm, 0.55,0.07,-0.32); xb.rotation.y = -0.72; g.add(xb);
+    // rota çizgisi + pusula gülü
+    g.add(line([[-0.95,0.07,-0.2],[-0.3,0.07,0.15],[0.28,0.07,0.32]], 0x8a3a26));
+    const rose = new THREE.Mesh(new THREE.TorusGeometry(0.17,0.025,8,18), ink);
+    rose.rotation.x = Math.PI/2; rose.position.set(-0.78,0.07,0.42); g.add(rose);
+    const needle = new THREE.Mesh(new THREE.ConeGeometry(0.06,0.26,4), xm);
+    needle.rotation.x = Math.PI/2; needle.position.set(-0.78,0.08,0.42); g.add(needle);
+    // rulo çubukları
+    [-1.18,1.18].forEach(x => { const r = mcyl(0.075,0.075,1.62, woodM, x,0.04,0,12); r.rotation.x = Math.PI/2; g.add(r); });
+  } else if (id === 'radio') {
+    // Borsa radyosu — ahşap kasalı, pirinç kadranlı eski radyo
+    const wood = M(0x7a4a24, 0.55, 0.15), face = M(0xd9c58a, 0.7, 0.1), darkM = M(0x191410, 0.5, 0.5);
+    g.add(mbox(1.9, 1.25, 0.9, wood, 0, 0, 0));
+    g.add(mbox(1.7, 1.05, 0.06, face, 0, 0.02, 0.47));
+    g.add(mbox(1.5, 0.42, 0.05, darkM, 0, -0.22, 0.51));                 // hoparlör ızgarası
+    for (let i = 0; i < 5; i++) g.add(mbox(0.05, 0.36, 0.06, M(0x6b5a3a, 0.7), -0.5 + i * 0.25, -0.22, 0.53));
+    const dial = mcyl(0.24, 0.24, 0.05, M(0xfff2cc, 0.4), 0.48, 0.3, 0.51, 24); dial.rotation.x = Math.PI / 2; g.add(dial);
+    const needle = mbox(0.05, 0.32, 0.02, M(0xc0271a, 0.5), 0.48, 0.3, 0.55); g.add(needle);
+    [-0.62, -0.38, 0.62].forEach(x => g.add(mcyl(0.09, 0.09, 0.07, M(0xc9a24a, 0.3, 0.9), x, -0.38, 0.51, 18).rotateX(Math.PI / 2)));
+    const ant = mcyl(0.022, 0.022, 1.35, M(0xb8c0c8, 0.35, 0.85), -0.62, 1.2, 0.1, 8);
+    ant.rotation.z = 0.32; g.add(ant); g.add(msph(0.055, brass, -0.82, 1.82, 0.1));
+    [-0.7, 0.7].forEach(x => [-0.35, 0.35].forEach(z => g.add(mbox(0.18, 0.1, 0.18, darkM, x, -0.68, z))));
+  } else if (id === 'fanus') {
+    // Cam fanus — su, çakıl ve içinde iki balık
+    const glassM = new THREE.MeshStandardMaterial({ color:0xbfe6ff, transparent:true, opacity:0.16, roughness:0.04, metalness:0.15, depthWrite:false });
+    const waterM = new THREE.MeshStandardMaterial({ color:0x2f9fd8, transparent:true, opacity:0.34, roughness:0.12, metalness:0.1 });
+    const rim = M(0x9aa4ad, 0.35, 0.8), sand = M(0xc9b184, 0.9, 0.02);
+    g.add(mcyl(0.92, 1.0, 0.22, rim, 0, -0.78, 0, 32));                   // taban
+    g.add(mcyl(0.9, 0.9, 0.16, sand, 0, -0.62, 0, 32));                   // çakıl
+    g.add(mcyl(0.86, 0.86, 0.72, waterM, 0, -0.18, 0, 32));               // su
+    const glass = mcyl(0.88, 0.9, 1.5, glassM, 0, -0.05, 0, 32); g.add(glass); // cam
+    g.add(mcyl(0.93, 0.86, 0.16, rim, 0, 0.74, 0, 32));                   // üst bilezik
+    const lid = msph(0.9, glassM, 0, 0.78, 0); lid.scale.set(1, 0.28, 1); g.add(lid);
+    // balıklar
+    [[0.26, 0.12, 0.5], [-0.3, -0.1, -0.55]].forEach(([x, y, rot]) => {
+      const fm = buildFishModel(FISH[2]); fm.scale.setScalar(0.5); fm.position.set(x, y, 0.05); fm.rotation.y = rot; g.add(fm);
+    });
+    for (let i = 0; i < 7; i++) g.add(msph(0.035, new THREE.MeshStandardMaterial({ color:0xdff4ff, transparent:true, opacity:0.6 }), rnd(-0.6, 0.6), rnd(-0.3, 0.55), rnd(-0.2, 0.2)));
   } else { // dürbün (uzun teleskop)
     const body = M(0x2c3e50,0.35,0.72), body2 = M(0x1e262e,0.35,0.72);
     const t1 = mcyl(0.2,0.22,0.7, body, 0,0,0,20);   t1.rotation.x = Math.PI/2; g.add(t1);
@@ -3612,6 +4666,11 @@ function updateActionBar() {
     else { b.disabled = false; b.textContent = '🔧 Yükselt — ' + fmt(u.prices[lv]) + ' ₺'; }
   } else if (kinds === 'item') {
     if (menuSel.id === 'bait') { b.disabled = false; b.textContent = '🪱 Satın Al +10 — ' + fmt(200) + ' ₺'; }
+    else if (menuSel.id === 'tmap') { b.disabled = money < 1800; b.textContent = '🗺️ Satın Al — ' + fmt(1800) + ' ₺'; }
+    else if (menuSel.id === 'fanus') {
+      if (fanus.owned) { b.disabled = false; b.textContent = '🐠 Fanusu Aç'; }
+      else { b.disabled = money < 2600; b.textContent = '🛒 Satın Al — ' + fmt(2600) + ' ₺'; }
+    }
     else if (items[menuSel.id]) { b.disabled = true; b.textContent = '✔ Sahipsin'; }
     else { b.disabled = false; b.textContent = '🛒 Satın Al — ' + fmt(ITEMS.find(x => x.id === menuSel.id).price) + ' ₺'; }
   }
@@ -3631,7 +4690,7 @@ function openSub(name, keepSel) {
   curSub = name;
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
-  const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Özelleştirme':'🎨', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Başarımlar':'🏆', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Satışlar':'💰' };
+  const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Özelleştirme':'🎨', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Başarımlar':'🏆', 'Ayarlar':'⚙️', 'Kontroller':'⌨️' };
   $('subTitle').textContent = (icons[name] || '') + ' ' + name;
   body.innerHTML = '';
   if (name === 'Gemi Mağazası') renderShips(body);
@@ -3640,6 +4699,7 @@ function openSub(name, keepSel) {
   else if (name === 'Gemi Özelleştirme') renderPaints(body);
   else if (name === 'Gemi Yükseltmeleri') renderUpg(body);
   else if (name === 'Eşyalar') renderItems(body);
+  else if (name === 'Fanus') renderFanus(body);
   else if (name === 'Envanter') renderInventory(body);
   else if (name === 'Görevler') renderQuests(body);
   else if (name === 'Başarımlar') renderAch(body);
@@ -3647,7 +4707,6 @@ function openSub(name, keepSel) {
   else if (name === 'Dünyalar') renderWorlds(body);
   else if (name === 'Dünya Oluştur') renderCreateWorld(body);
   else if (name === 'Kontroller') renderControls(body);
-  else if (name === 'Satışlar') renderSales(body);
   else body.innerHTML = '<div class="shop-coming">🚧 Bu bölüm yakında!</div>';
   $('menu').classList.add('sub');
   refreshShipCards();
@@ -3720,6 +4779,16 @@ $('buyBtn').addEventListener('click', () => {
       if (money < it.price) { toast('💰 Yeterli paran yok!'); return; }
       money -= it.price; bait += 10;
       toast('🪱 Yem stoku +10!');
+    } else if (it.id === 'tmap') {
+      if (money < it.price) { toast('💰 Yeterli paran yok!'); return; }
+      if (!buyTreasureMap()) return;
+      money -= it.price;
+      toast('🗺️ Hazine haritası alındı! Haritadaki X işaretine git');
+    } else if (it.id === 'fanus') {
+      if (fanus.owned) { openSub('Fanus', true); return; }
+      if (money < it.price) { toast('💰 Yeterli paran yok!'); return; }
+      money -= it.price; fanus.owned = true; fanus.cap = Math.max(FANUS_START, fanus.cap);
+      toast('🐠 Fanus alındı! Balıkları içine koyup yavru üretebilirsin');
     } else {
       if (items[it.id]) return;
       if (money < it.price) { toast('💰 Yeterli paran yok!'); return; }
@@ -3773,7 +4842,7 @@ function animate() {
   T += dt; U.uTime.value = T;
   updateEnvironment(dt);
   updateShip(dt);
-  if (menuOpen || miniG || digG) updateMenuCamera(dt); else updateCamera(dt);
+  if (menuOpen || miniG || digG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);
   water.position.set(camera.position.x, 0, camera.position.z);
   sky.position.copy(camera.position);
   // güneş / ay ışık konumu
@@ -3788,6 +4857,11 @@ function animate() {
   updateFishing(dt, T);
   if (castG.active) updateCastGame(dt);
   updateBattle(dt); updateHunt(dt);
+  updateFanus(dt);
+  if (curSub === 'Fanus') {
+    const ft = $('fanusNext');
+    if (ft) ft.textContent = Math.max(0, Math.ceil(FANUS_CYCLE - fanus.t)) + ' sn';
+  }
   if (miniG) updateMini(dt);
   if (digG) updateDig(dt);
   // hazine açma cutscene'i (kapak animasyonu + büyüme efekti)
@@ -3806,12 +4880,13 @@ function animate() {
     if (!cutscene.done && !cutscene.reeling && cutscene.t > 1.15) spinNextReel();
   }
   if (mapOpen) { mapT += dt; if (mapT > 0.4) { mapT = 0; drawBigMap(); } }
+  if (marketDirty) { marketDirty = false; if (harborOpen) renderHarbor(); renderRadio(); }
   updateHUD(dt);
   renderer.render(scene, camera);
   // 3D önizleme — AYRI sahne, tam ekran çizilir. Arka plan düzleminin sol kenarı
   // şeffaflaşarak menüye yumuşak geçiş yapar (keskin kesişme olmaz) ve model/platform
   // ekran kenarına kadar serbest kalır.
-  if (previewGroup.visible && previewObj && (menuOpen || miniG || digG || cutscene)) {
+  if (previewGroup.visible && previewObj && (menuOpen || miniG || digG || cutscene || harborOpen)) {
     const asp = innerWidth / innerHeight;
     if (Math.abs(previewCam.aspect - asp) > 0.001) { previewCam.aspect = asp; previewCam.updateProjectionMatrix(); }
     const bd = 200, bh = 2 * Math.tan(previewCam.fov * Math.PI / 360) * bd;

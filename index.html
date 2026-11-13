@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=13">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -13,19 +13,22 @@
 <body class="in-menu">
 
 <!-- HUD -->
-<div class="hud fixed top-3 left-3 panel p-3 z-10" style="width:210px">
-  <div class="lbl mb-1">Hazineler</div>
-  <div class="text-xl font-bold"><span id="scoreTxt">0 / 16</span></div>
-  <div class="lbl mt-3 mb-1">Balıklar</div>
-  <div class="text-xl font-bold"><span id="fishCountTxt">0</span></div>
-</div>
-
 <div class="hud fixed top-3 right-3 panel p-3 z-10" style="width:250px">
   <div class="flex justify-between items-center"><span class="lbl">Kasa</span><span id="moneyHud" class="font-bold" style="color:#ffd24a">500 ₺</span></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Saat</span><span id="todText" class="font-semibold text-sm">10:00</span></div>
+  <div class="flex justify-between items-center mt-1"><span class="lbl">Gün</span><span id="dayTxt" class="font-semibold text-sm">1</span></div>
+  <div class="flex justify-between items-center mt-1"><span class="lbl">Bölge</span><span id="regionTxt" class="text-xs font-semibold" style="color:#8fd8ff">—</span></div>
+  <div class="lbl mt-3 mb-1">Gövde</div>
+  <div class="thr"><div id="hullFill" style="width:100%"></div></div>
+  <div class="text-xs mt-1 opacity-80"><b id="hullTxt">100 / 100</b></div>
 </div>
 
 <div class="hud panel z-10" id="fishPanel"><span id="fishTxt">[F] Olta at</span></div>
+
+<div class="hud panel z-10" id="radioPanel">
+  <div class="radio-head"><span>📻 Borsa Radyosu</span><span class="radio-live">● YAYIN</span></div>
+  <div id="radioList"></div>
+</div>
 
 <div class="hud fixed bottom-3 left-3 panel p-3 z-10 flex gap-4 items-center">
   <canvas id="compass" width="110" height="110"></canvas>
@@ -43,8 +46,34 @@
 <div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px" title="Haritayı aç"></canvas></div>
 
 <div id="toast"></div>
+<div id="dockPrompt"></div>
 <div id="battleHud"></div>
 <div id="achPop"></div>
+
+<!-- LİMAN / TERSANE / BORSA -->
+<div id="harbor">
+  <div class="harbor-left">
+    <div class="harbor-view active" id="harborMain">
+      <div class="menu-logo harbor-logo" id="harborTitle">⚓ Liman</div>
+      <div class="menu-worldtag" id="harborSub">—</div>
+      <div id="harborStats"></div>
+      <button class="menu-btn" data-hview="sell" type="button">💰 Sat</button>
+      <button class="menu-btn" data-hview="repair" type="button">🔧 Onarım</button>
+      <button id="harborClose" class="menu-btn harbor-leave" type="button">◀ Ayrıl</button>
+    </div>
+    <div class="harbor-view" id="harborSubView">
+      <div class="menu-logo harbor-logo" id="harborSubTitle">Sat</div>
+      <button id="harborBack" class="menu-btn" type="button">◀ Geri</button>
+      <div id="harborBody"></div>
+      <div id="harborFoot">Satış sadece limanda · Fiyatlar borsaya göre değişir</div>
+    </div>
+  </div>
+  <aside id="harborBorsa">
+    <div class="borsa-top"><span>📈 Borsa</span><span id="borsaMood">—</span></div>
+    <div id="borsaList"></div>
+    <div class="borsa-foot">Fiyatlar her oyun saatinde güncellenir<br>Tek seferlik değişim en fazla ±200 ₺</div>
+  </aside>
+</div>
 
 <div id="bigMap"><canvas id="bigMapCv" width="520" height="520"></canvas></div>
 
@@ -108,7 +137,6 @@
       <button id="menuStart" class="menu-btn">Oyuna Başla</button>
       <button class="menu-btn" data-shop="Dünyalar">Dünyalar</button>
       <button id="btnShop" class="menu-btn">Mağaza</button>
-      <button class="menu-btn" data-shop="Satışlar">Satışlar</button>
       <button class="menu-btn" data-shop="Görevler">Görevler</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button class="menu-btn" data-shop="Başarımlar">Başarımlar</button>
@@ -144,6 +172,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=11"></script>
+<script type="module" src="script.js?v=13"></script>
 </body>
 </html>
