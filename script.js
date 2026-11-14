@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod } from './model-details.js';
 
 /* ============================================================
    YARDIMCILAR
@@ -29,7 +31,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>
 /* ============================================================
    RENDERER / SAHNE
 ============================================================ */
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -406,7 +408,13 @@ const M = (c, r = 0.7, m = 0) => new THREE.MeshStandardMaterial({ color:c, rough
 const glowMat = new THREE.MeshStandardMaterial({ color:0x2a2010, emissive:0xffcc66, emissiveIntensity:0.3, roughness:0.4 });
 const navRed = new THREE.MeshStandardMaterial({ color:0x550000, emissive:0xff2020, emissiveIntensity:2 });
 const navGreen = new THREE.MeshStandardMaterial({ color:0x005500, emissive:0x20ff40, emissiveIntensity:2 });
-const mbox = (w,h,d,mat,x=0,y=0,z=0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); return m; };
+const mbox = (w,h,d,mat,x=0,y=0,z=0) => {
+  const radius = Math.min(w,h,d) * 0.09;
+  const geo = Math.min(w,h,d) > 0.12 ? new RoundedBoxGeometry(w,h,d,1,radius) : new THREE.BoxGeometry(w,h,d);
+  // Konteyner gibi ölçüye göre tanınan parçalar için özgün boyutları sakla.
+  Object.assign(geo.parameters, { width:w, height:h, depth:d });
+  const m = new THREE.Mesh(geo,mat); m.position.set(x,y,z); return m;
+};
 const mcyl = (rt,rb,h,mat,x=0,y=0,z=0,seg=10) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat); m.position.set(x,y,z); return m; };
 const msph = (r,mat,x=0,y=0,z=0) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r,10,8),mat); m.position.set(x,y,z); return m; };
 const line = (pts, color=0x1a1410) => new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(...p))), new THREE.LineBasicMaterial({color}));
@@ -416,7 +424,7 @@ const line = (pts, color=0x1a1410) => new THREE.Line(new THREE.BufferGeometry().
 ============================================================ */
 function buildHull(o) {
   const { L,B,D,top,bowP,sternTaper,sheerBow,sheerStern,keelRise=0.5,cBot,cTop,cTrim,deckColor=0x9b7a4b } = o;
-  const ST = 32, PT = 14, m = PT*2 + 1;
+  const ST = 48, PT = 20, m = PT*2 + 1;
   const pos = [], col = [], idx = [];
   const cb = new THREE.Color(cBot), ct = new THREE.Color(cTop), cr = new THREE.Color(cTrim), tmp = new THREE.Color();
   const hw = z => { const s = clamp(z/(L/2),-1,1), sp = Math.max(s,0), sn = Math.max(-s,0);
@@ -457,7 +465,7 @@ function buildHull(o) {
   const all = right.concat(left.reverse());
   sh.moveTo(all[0][0], all[0][1]); for (let i = 1; i < all.length; i++) sh.lineTo(all[i][0], all[i][1]);
   const dg = new THREE.ShapeGeometry(sh); dg.rotateX(-Math.PI/2);
-  const deck = new THREE.Mesh(dg, new THREE.MeshStandardMaterial({ color:deckColor, roughness:0.85, side:THREE.DoubleSide }));
+  const deck = new THREE.Mesh(dg, new THREE.MeshStandardMaterial({ color:deckColor, map:surfaceTexture('deck'), roughness:0.85, side:THREE.DoubleSide }));
   deck.material.userData = { part:'deck', base:new THREE.Color(deckColor) };  // boya: güverte tonu
   deck.position.y = deckY;
   return { mesh, deck, deckY, hw };
@@ -663,7 +671,7 @@ function buildYacht() {
 const builders = [buildGalleon, buildSloop, buildFreighter, buildTugboat, buildCatamaran, buildYacht];
 const models = [];
 function getModel(i) {
-  if (!models[i]) { const m = builders[i](); m.group.traverse(o => { if (o.isMesh && o.material !== glowMat) { o.castShadow = true; o.receiveShadow = true; } }); models[i] = m; }
+  if (!models[i]) { const m = improveShip(builders[i](), i); m.group.traverse(o => { if (o.isMesh && o.material !== glowMat) { o.castShadow = true; o.receiveShadow = true; } }); models[i] = m; }
   return models[i];
 }
 
@@ -683,6 +691,52 @@ function islandH(I, lx, lz) {
 
 // Her ada ayrı bir Group'ta tutulur → uzaktaki adalar tümüyle gizlenebilir (performans).
 const islandObjs = [];
+// Adadaki tüm statik meshleri (arazi, liman, depo, deniz feneri gövdesi…) tek geometride birleştirir.
+// Düz renkli malzemeler vertex rengine çevrilir → hepsi TEK mesh / TEK draw call olur.
+// Dokulu / emissive / şeffaf parçalar (tabela, lamba, ışın) kendi malzemesiyle ayrı birleşir.
+// Malzemeler FrontSide kalır → ada yüzeylerinin görünmeyen arka yüzü çizilmez.
+function mergeIslandStatics(G, skipRoot) {
+  G.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(G.matrixWorld).invert();
+  const vc = { geos: [], src: [] }, byMat = new Map();
+  G.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
+    for (let p = o.parent; p && p !== G; p = p.parent) if (p === skipRoot) return;
+    const m = o.material;
+    if (Array.isArray(m) || !m.isMeshStandardMaterial || m.transparent) return;
+    const g = o.geometry.clone();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color') g.deleteAttribute(k);
+    if (!g.attributes.uv) return;
+    const plain = !m.map && m.emissive.getHex() === 0 && m.side === THREE.FrontSide;
+    if (plain) {
+      if (!g.attributes.color) {
+        const n = g.attributes.position.count, a = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { a[i*3] = m.color.r; a[i*3+1] = m.color.g; a[i*3+2] = m.color.b; }
+        g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      }
+      vc.geos.push(g); vc.src.push(o);
+    } else {
+      if (g.attributes.color) g.deleteAttribute('color');
+      let b = byMat.get(m); if (!b) { b = { geos: [], src: [] }; byMat.set(m, b); }
+      b.geos.push(g); b.src.push(o);
+    }
+  });
+  const flush = (b, mat) => {
+    if (!b.geos.length) return;
+    const normalized = b.geos.map(g => g.index ? g.toNonIndexed() : g);
+    const mg = mergeGeometries(normalized, false);
+    new Set([...b.geos, ...normalized]).forEach(g => g.dispose());
+    if (!mg) return;
+    b.src.forEach(o => { if (o.parent) o.parent.remove(o); o.geometry.dispose(); });
+    mg.computeBoundingSphere();
+    const mesh = new THREE.Mesh(mg, mat);
+    mesh.castShadow = false; mesh.receiveShadow = false;
+    G.add(mesh);
+  };
+  flush(vc, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.FrontSide }));
+  byMat.forEach((b, m) => flush(b, m));
+}
 function buildIsland(I) {
   const G = new THREE.Group(); G.position.set(I.x, 0, I.z);
   const seg = 64, size = I.R*4;
@@ -717,8 +771,10 @@ function buildIsland(I) {
   buildIslandProps(G, palm, pine, rockArr);
   if (I.harbor) buildHarbor(I, G);
   if (I.lighthouse) buildLighthouse(I, G);
+  mergeIslandStatics(G, lighthouseBeam);
+  const lights = []; G.traverse(o => { if (o.isLight) lights.push(o); });
   scene.add(G);
-  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R });
+  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R, H:I.H, lights });
 }
 const lampMat = new THREE.MeshStandardMaterial({ color:0x332200, emissive:0xffdd88, emissiveIntensity:0.5 });
 let lighthouseBeam = null, lighthouseLight = null, beamMat = null;
@@ -855,7 +911,14 @@ function buildHarbor(I, parent) {
   for (let i = 0; i < 7; i++) {
     const x = (i % 2 ? 1 : -1) * (2.9 + (i % 3) * 0.3), z = 10 + i * 2.6;
     if (i % 2) G.add(mcyl(0.42, 0.48, 0.95, crate, x, deckY + 0.75, z, 12));
-    else G.add(mbox(0.9, 0.8, 0.9, crate, x, deckY + 0.65, z));
+    else {
+      G.add(mbox(0.9, 0.8, 0.9, crate, x, deckY + 0.65, z));
+      for (const s of [-1,1]) {
+        G.add(mbox(0.94,0.065,0.07,wood2,x,deckY+0.39,z+s*0.46),mbox(0.94,0.065,0.07,wood2,x,deckY+0.93,z+s*0.46));
+        const brace = mbox(0.07,0.94,0.055,wood2,x,deckY+0.65,z+s*0.46); brace.rotation.z = 0.78; G.add(brace);
+      }
+    }
+    if (i % 2) for (const y of [0.4,1.05]) G.add(mcyl(0.49,0.49,0.055,metal,x,deckY+y,z,12));
   }
   // fenerler
   [[-4.6, 11], [4.6, 27]].forEach(([x, z]) => {
@@ -916,8 +979,9 @@ function buildIslandProps(P, palmArr, pineArr, rockArr) {
   if (nP) {
     const trunkGeo = new THREE.CylinderGeometry(0.12,0.24,1,6); trunkGeo.translate(0,0.5,0);
     const trunks = new THREE.InstancedMesh(trunkGeo, M(0x7a5a38,0.9), nP);
-    const frondGeo = new THREE.ConeGeometry(0.5,3.2,4,1); frondGeo.rotateX(Math.PI/2); frondGeo.translate(0,0,1.6); frondGeo.scale(1,0.14,1);
-    const fronds = new THREE.InstancedMesh(frondGeo, M(0xffffff,0.8), nP*7);
+    const frondGeo = palmFrondGeometry();
+    const frondMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.85, side:THREE.DoubleSide });
+    const fronds = new THREE.InstancedMesh(frondGeo, frondMat, nP*7);
     let fi = 0; const col = new THREE.Color();
     palmArr.forEach(([x,h,z],i) => {
       const ht = 5 + srand()*3.5, tilt = 0.08 + srand()*0.2, ta = srand()*6.283;
@@ -1044,7 +1108,14 @@ function makeDolphin() {
   [-1,1].forEach(s => { const f = new THREE.Mesh(new THREE.ConeGeometry(0.14,0.6,4), m); f.scale.set(0.3,1,1); f.position.set(s*0.34,-0.12,0.35); f.rotation.z = s*1.1; g.add(f); });
   const tail = new THREE.Group(); tail.position.set(0,0,-1.0);
   const stock = new THREE.Mesh(new THREE.ConeGeometry(0.28,1.0,8), m); stock.rotation.x = -Math.PI/2; stock.position.z = -0.45; tail.add(stock);
-  const fl = new THREE.Mesh(new THREE.BoxGeometry(1.1,0.05,0.34), m); fl.position.z = -1.0; tail.add(fl);
+  const flukeShape = new THREE.Shape(); flukeShape.moveTo(0,0.16);
+  flukeShape.bezierCurveTo(0.2,0.17,0.35,0.32,0.65,0.28);
+  flukeShape.quadraticCurveTo(0.42,-0.06,0,-0.17);
+  flukeShape.quadraticCurveTo(-0.42,-0.06,-0.65,0.28);
+  flukeShape.bezierCurveTo(-0.35,0.32,-0.2,0.17,0,0.16);
+  const fl = new THREE.Mesh(new THREE.ExtrudeGeometry(flukeShape,{depth:0.035,bevelEnabled:false,curveSegments:10}),m);
+  fl.rotation.x = Math.PI/2; fl.position.z = -0.9; tail.add(fl);
+  [-1,1].forEach(s => g.add(msph(0.035,M(0x0b1821,0.2),s*0.24,0.1,0.8)));
   g.add(tail); g.userData.tail = tail; g.scale.setScalar(1.5);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -1063,7 +1134,8 @@ function makeGull() {
   const body = msph(0.5,w); body.scale.set(0.3,0.25,0.9); g.add(body);
   g.add(msph(0.2,w,0,0.08,0.5));
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05,0.2,5),M(0xf0a020)); beak.rotation.x = Math.PI/2; beak.position.set(0,0.06,0.72); g.add(beak);
-  const wg = new THREE.BoxGeometry(1.1,0.03,0.38); wg.translate(0.55,0,0);
+  const wg = gullWingGeometry();
+  [-1,1].forEach(s => g.add(msph(0.025, M(0x111b23), s*0.15, 0.13, 0.61)));
   const wl = new THREE.Mesh(wg,M(0xf4f4f4)), wr = new THREE.Mesh(wg,M(0xf4f4f4)); wr.rotation.y = Math.PI;
   g.add(wl,wr); g.userData.w = [wl,wr]; g.scale.setScalar(1.3);
   return g;
@@ -3244,8 +3316,9 @@ function renderAch(body) {
 const SETTINGS = { quality: 'high', dist: 'normal', volume: 0.8 };
 function applySettings() {
   const q = SETTINGS.quality;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'low' ? 1 : q === 'mid' ? 1.25 : 1.5));
-  renderer.shadowMap.enabled = q !== 'low';
+  renderer.setPixelRatio(q === 'low' ? Math.min(devicePixelRatio, 0.85) : Math.min(devicePixelRatio, q === 'mid' ? 1.1 : 1.5));
+  renderer.shadowMap.enabled = q === 'high';
+
   RENDER_DIST = SETTINGS.dist === 'near' ? 800 : SETTINGS.dist === 'far' ? 2200 : 1400;
   scene.fog.density = SETTINGS.dist === 'near' ? 0.0018 : SETTINGS.dist === 'far' ? 0.0009 : 0.0012;
   if (AC && audio.master) { try { audio.master.gain.value = muted ? 0 : SETTINGS.volume; } catch (_) {} }
@@ -3763,7 +3836,7 @@ function buildFishModel(f) {
   tail2.position.set(0, 0.06*L, -0.80*L*long); g.add(tail2);
   // sırt yüzgeci
   const dors = new THREE.Mesh(new THREE.ConeGeometry(0.24*L*finK, 0.46*L*finK, 3), finMat);
-  dors.scale.set(1, 1, 0.14); dors.position.set(0, 0.40*L*fat, -0.02*L); dors.rotation.x = -0.10; g.add(dors);
+  dors.scale.set(0.14, 1, 1); dors.position.set(0, 0.23*L*fat, -0.02*L); dors.rotation.x = -0.10; g.add(dors);
   // anal yüzgeç
   const anal = new THREE.Mesh(new THREE.ConeGeometry(0.15*L*finK, 0.28*L*finK, 3), finMat);
   anal.scale.set(1, 1, 0.14); anal.position.set(0, -0.32*L*fat, -0.34*L*long); anal.rotation.z = Math.PI; g.add(anal);
@@ -3776,8 +3849,11 @@ function buildFishModel(f) {
   // çizgili türler için desen
   const bandM = new THREE.MeshStandardMaterial({ color:col.clone().lerp(new THREE.Color(0x0b0f14), 0.55), roughness:0.5 });
   if (striped) for (let i = 0; i < 4; i++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.60*L*fat, 0.02*L, 0.10*L), bandM);
-    st.position.set(0, 0.11*L*fat, (-0.28 + i*0.27)*L*long); g.add(st);
+    const z = (-0.3 + i*0.2)*L*long;
+    const st = new THREE.Mesh(new THREE.TorusGeometry(1,0.045,5,24),bandM);
+    const profile = Math.sqrt(Math.max(0.08,1-(z/(0.525*L*long))**2));
+    st.scale.set(0.152*L*profile,0.222*L*fat*profile,0.7*L);
+    st.position.set(0,0,z); g.add(st);
   }
   // ağız + gözler + solungaç
   const dark = M(0x0b0e12, 0.3);
@@ -3795,27 +3871,7 @@ function buildFishModel(f) {
   return g;
 }
 function buildTreasureModel() {
-  const g = new THREE.Group();
-  const wood = M(0x7a4a22, 0.82), woodDark = M(0x4a2a10, 0.9), gold = M(0xd9a72a, 0.25, 0.95), iron = M(0x2b2b30, 0.45, 0.65);
-  g.add(mbox(1.5,0.72,1.0, wood, 0,0,0));
-  [-0.55,0,0.55].forEach(x => g.add(mbox(1.54,0.74,1.02, woodDark, x,0,0)));
-  g.add(mbox(1.56,0.09,1.06, iron, 0,-0.28,0));
-  g.add(mbox(1.56,0.09,1.06, iron, 0, 0.28,0));
-  [[-0.73,0.48],[0.73,0.48],[-0.73,-0.48],[0.73,-0.48]].forEach(([x,z]) => g.add(mbox(0.16,0.16,0.13, gold, x,0,z)));
-  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.54, 24, 12, 0, Math.PI*2, 0, Math.PI/2), wood);
-  lid.scale.set(1.38, 0.70, 0.94); lid.position.y = 0.33; g.add(lid);
-  [-0.55,0,0.55].forEach(x => g.add(mbox(0.09,0.05,0.92, iron, x,0.64,0)));
-  g.add(mbox(0.3,0.34,0.1, gold, 0,0.02,0.52));
-  g.add(mbox(0.1,0.12,0.06, iron, 0,0.03,0.58));
-  [-0.79,0.79].forEach(x => { const h = new THREE.Mesh(new THREE.TorusGeometry(0.1,0.025,8,16), iron); h.rotation.y = Math.PI/2; h.position.set(x,-0.03,0); g.add(h); });
-  for (let i = 0; i < 4; i++) { const z = -0.36 + i*0.24; [-0.79,0.79].forEach(sd => g.add(msph(0.022, gold, sd, 0.18, z))); }
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.1,0),
-    new THREE.MeshStandardMaterial({ color:0x66e0ff, emissive:0x2aa8ff, emissiveIntensity:1.9, roughness:0.1, metalness:0.3 }));
-  gem.position.y = 0.72; g.add(gem);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.12,0.14,8,28),
-    new THREE.MeshBasicMaterial({ color:0xffb03c, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false }));
-  ring.rotation.x = Math.PI/2; ring.position.y = -0.42; g.add(ring);
-  return g;
+  return detailedChest().g;
 }
 
 /* ---- MADENLER & AÇILABİLİR SANDIK (cutscene) ---- */
@@ -4183,12 +4239,13 @@ function buildOreModel(o) {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color:o.col, roughness:0.2, metalness:0.78, emissive:new THREE.Color(o.col).multiplyScalar(0.16) });
   const shine = new THREE.MeshStandardMaterial({ color:new THREE.Color(o.col).lerp(new THREE.Color(0xffffff), 0.55), roughness:0.12, metalness:0.9 });
-  if (o.r <= 1) {   // külçe — trapez katmanlar
-    g.add(mbox(1.05,0.26,0.6, mat, 0,0.13,0));
-    g.add(mbox(0.9,0.22,0.52, mat, 0,0.37,0));
-    g.add(mbox(0.74,0.18,0.44, mat, 0,0.57,0));
-    g.add(mbox(1.07,0.03,0.62, shine, 0,0.27,0));
-    g.add(mbox(0.92,0.025,0.54, shine, 0,0.49,0));
+  if (o.name.includes('Külçe')) {   // Altın da kristal değil, döküm külçedir.
+    const shape = new THREE.Shape(); shape.moveTo(-0.53,0); shape.lineTo(0.53,0);
+    shape.lineTo(0.42,0.3); shape.lineTo(-0.42,0.3); shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape,{depth:0.58,bevelEnabled:true,bevelSize:0.025,bevelThickness:0.025,bevelSegments:2});
+    geo.translate(0,0,-0.29); g.add(new THREE.Mesh(geo,mat));
+    const stamp = new THREE.Mesh(new THREE.TorusGeometry(0.09,0.008,6,20),shine);
+    stamp.rotation.x = -Math.PI/2; stamp.position.y = 0.33; g.add(stamp);
   } else {          // kristal küme
     const rock = M(0x46464e, 0.92, 0.05);
     const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32,0), rock);
@@ -4204,24 +4261,7 @@ function buildOreModel(o) {
   return g;
 }
 function buildOpenableChest() {
-  const g = new THREE.Group();
-  const wood = M(0x6b3f1c,0.85), wood2 = M(0x5a3416,0.9), gold = M(0xe3b520,0.28,0.9);
-  g.add(mbox(1.4,0.8,1.05, wood, 0,0,0));
-  [-0.62,0,0.62].forEach(x => g.add(mbox(1.44,0.82,1.07, wood2, x,0,0)));
-  g.add(mbox(1.46,0.1,1.11, gold, 0,-0.34,0));
-  g.add(mbox(1.46,0.1,1.11, gold, 0, 0.34,0));
-  g.add(mbox(0.26,0.3,0.12, gold, 0,0.06,0.56));                        // kilit
-  for (let i = 0; i < 18; i++) {                                        // içindeki hazine yığını
-    const c = mcyl(0.1,0.1,0.03, M(0xffca3a,0.3,0.85), rnd(-0.42,0.42), 0.42+rnd(0,0.08), rnd(-0.3,0.3), 12);
-    c.rotation.x = Math.PI/2 + rnd(-0.3,0.3); c.rotation.z = rnd(0,3); g.add(c);
-  }
-  const lid = new THREE.Group(); lid.position.set(0, 0.4, -0.52);       // menteşeli kapak
-  lid.add(mbox(1.44,0.22,1.09, M(0x7a4a22,0.8), 0,0.11,0.52));
-  lid.add(mbox(1.5,0.07,1.15, gold, 0,0.24,0.52));
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12,0), new THREE.MeshStandardMaterial({ color:0x66e0ff, emissive:0x2aa8ff, emissiveIntensity:1.8, roughness:0.1, metalness:0.3 }));
-  gem.position.set(0,0.34,0.52); lid.add(gem);
-  g.add(lid);
-  return { g, lid };
+  return detailedChest();
 }
 
 /* ---- HAZİNE AÇMA CUTSCENE (ödül kaydırma bandı) ---- */
@@ -4339,51 +4379,7 @@ function closeChestCutscene() {
   if (curSub === 'Envanter') openSub('Envanter', true);
 }
 function buildRodModel(i) {
-  const g = new THREE.Group(), rod = new THREE.Group();
-  rod.rotation.z = 0.5; g.add(rod);
-  const guide = (r, y, col) => {   // kamara halkası
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.014, 6, 12), M(col, 0.35, 0.85));
-    t.position.y = y; t.rotation.x = Math.PI/2; rod.add(t);
-  };
-  if (i === 0) { // Basit Olta — bambu kamış
-    rod.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.05, 4.6, 7), M(0xb08d54, 0.9)));
-    for (let k = 1; k <= 3; k++) rod.add(mcyl(0.045 - k*0.007, 0.045 - k*0.007, 0.05, M(0x7a5c38, 0.95), 0, k*1.15, 0, 7));
-    rod.add(mcyl(0.05, 0.055, 1.0, M(0x8a6a42, 0.95), 0, -0.35, 0, 8));
-    rod.add(line([[0, 4.55, 0], [0.14, 3.4, 0], [0.06, 1.6, 0.05]], 0xf5f0e0));
-  } else if (i === 1) { // Karbon Olta — mat siyah + kırmızı aksan
-    rod.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.042, 5.2, 8), M(0x23272b, 0.4, 0.65)));
-    for (let k = 1; k <= 4; k++) rod.add(mcyl(0.038 - k*0.005, 0.038 - k*0.005, 0.06, M(0xd83020, 0.5), 0, k*1.0, 0, 8));
-    rod.add(mcyl(0.05, 0.055, 1.2, M(0xc09a66, 0.85), 0, -0.45, 0, 10));
-    const reel = new THREE.Group(); reel.position.set(0.09, 0.35, 0.1);
-    reel.add(mcyl(0.14, 0.14, 0.09, M(0x101418, 0.4, 0.7), 0, 0, 0, 14).rotateX(Math.PI/2));
-    reel.add(mcyl(0.02, 0.02, 0.16, M(0x444a50, 0.4, 0.7), 0, 0.1, 0.1, 8));
-    rod.add(reel);
-    guide(0.05, 1.6, 0xd83020); guide(0.04, 3.0, 0xd83020); guide(0.03, 4.3, 0xd83020);
-    rod.add(line([[0, 5.15, 0], [0, 2.5, 0.09], [0, 0.4, 0.1]], 0xd8dde2));
-  } else if (i === 2) { // Pro Olta — grafit mavi + büyük makara
-    rod.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.045, 5.8, 8), M(0x2a5f8f, 0.35, 0.75)));
-    rod.add(mcyl(0.013, 0.013, 0.5, M(0xd0d8e0, 0.3, 0.85), 0, 5.6, 0, 8));
-    rod.add(mcyl(0.052, 0.058, 1.4, M(0x14181c, 0.7), 0, -0.55, 0, 10));
-    const reel = new THREE.Group(); reel.position.set(0.1, 0.15, 0.12);
-    reel.add(mcyl(0.19, 0.19, 0.12, M(0xc8ccd0, 0.25, 0.9), 0, 0, 0, 16).rotateX(Math.PI/2));
-    reel.add(mcyl(0.05, 0.05, 0.1, M(0x8a949c, 0.35, 0.8), 0, 0.13, 0, 10));
-    reel.add(new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.02, 6, 16), M(0x1a6dff, 0.4, 0.7)).rotateX(Math.PI/2));
-    rod.add(reel);
-    guide(0.055, 1.8, 0xffc244); guide(0.045, 3.2, 0xffc244); guide(0.035, 4.5, 0xffc244); guide(0.028, 5.5, 0xffc244);
-    rod.add(line([[0, 5.8, 0], [0, 3, 0.1], [0, 0.2, 0.12]], 0xffffff));
-  } else { // Efsane Olta — mor-altın, ışıltılı uç
-    rod.add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.048, 6.4, 9), M(0x3a1a5c, 0.3, 0.8)));
-    rod.add(mcyl(0.014, 0.014, 0.6, new THREE.MeshStandardMaterial({ color:0x9b5cff, emissive:0x9b5cff, emissiveIntensity:1.4, roughness:0.3 }), 0, 6.1, 0, 8));
-    for (let k = 1; k <= 4; k++) rod.add(mcyl(0.044 - k*0.006, 0.044 - k*0.006, 0.06, M(0xffc244, 0.25, 0.9), 0, k*1.2, 0, 8));
-    rod.add(mcyl(0.055, 0.06, 1.5, M(0x2a1030, 0.6), 0, -0.6, 0, 10));
-    const reel = new THREE.Group(); reel.position.set(0.11, 0.1, 0.13);
-    reel.add(mcyl(0.21, 0.21, 0.13, M(0xffc244, 0.2, 0.95), 0, 0, 0, 18).rotateX(Math.PI/2));
-    reel.add(msph(0.06, new THREE.MeshStandardMaterial({ color:0x66ffcc, emissive:0x66ffcc, emissiveIntensity:1.2, roughness:0.2 }), 0, 0.16, 0));
-    rod.add(reel);
-    guide(0.06, 2.0, 0xffc244); guide(0.05, 3.5, 0xffc244); guide(0.04, 4.9, 0xffc244); guide(0.03, 6.0, 0xffc244);
-    rod.add(line([[0, 6.4, 0], [0, 3.2, 0.11], [0, 0.2, 0.13]], 0xffe28a));
-  }
-  return g;
+  return detailedRod(i);
 }
 function buildPaddleModel(i) {
   const g = new THREE.Group();
@@ -4812,6 +4808,7 @@ addEventListener('resize', () => {
    ANA DÖNGÜ
 ============================================================ */
 const clock = new THREE.Clock();
+const frustum = new THREE.Frustum(), frustumM = new THREE.Matrix4(), cullSph = new THREE.Sphere();
 loadWorlds();
 loadSettings();
 applySettings();
@@ -4852,7 +4849,18 @@ function animate() {
   wakePS.update(dt,T); sprayPS.update(dt,T); smokePS.update(dt,T); goldPS.update(dt,T);
   updateFish(T); updateDolphins(dt,T); updateGulls(dt,T); updateTreasures(dt,T);
   // Uzak adaları tümden gizle (sis zaten örtüyor) → performans
-  for (const o of islandObjs) o.g.visible = Math.hypot(o.x - ship.x, o.z - ship.z) < RENDER_DIST + o.R;
+  // + kamera görüş alanı (frustum) dışındaki adalar da çizilmez
+  camera.updateMatrixWorld();
+  frustumM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(frustumM);
+  for (const o of islandObjs) {
+    let vis = Math.hypot(o.x - ship.x, o.z - ship.z) < RENDER_DIST + o.R;
+    if (vis) { cullSph.center.set(o.x, o.H * 0.4, o.z); cullSph.radius = o.R * 1.15 + o.H; vis = frustum.intersectsSphere(cullSph); }
+    o.g.visible = vis;
+    // nokta ışıklar pahalı: yalnız gece ve gemiye yakın adalarda açık
+    const lon = vis && nightF > 0.05 && Math.hypot(o.x - ship.x, o.z - ship.z) < o.R + 160;
+    for (const l of o.lights) l.visible = lon;
+  }
   updateRain(dt);
   updateFishing(dt, T);
   if (castG.active) updateCastGame(dt);
