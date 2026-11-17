@@ -31,15 +31,23 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>
 /* ============================================================
    RENDERER / SAHNE
 ============================================================ */
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.domElement.className = 'main';
-document.body.prepend(renderer.domElement);
+// Renderer, grafik ayarlarına göre yeniden kurulabilir (antialias yalnızca kurulumda verilebilir).
+function makeRenderer(aa) {
+  const r = new THREE.WebGLRenderer({ antialias: !!aa, powerPreference: 'high-performance' });
+  r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  r.setSize(innerWidth, innerHeight);
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.05;
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.domElement.className = 'main';
+  document.body.prepend(r.domElement);
+  return r;
+}
+let renderer = makeRenderer(false);
+// Kalite ön ayarlarının türettiği çalışma zamanı limitleri (döngüde sıkça okunur).
+const GFX = { low: false, rain: 6000, fish: 150, gulls: 14, dolphins: 3, wakeRate: 1, seaDet: 1,
+  sailN: 1, waterGeo: '110x160' };
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xaaccee, 0.0012);
@@ -227,7 +235,8 @@ const waterMat = new THREE.ShaderMaterial({
     uWa:{value:WAVES.map(w=>new THREE.Vector4(w.dx,w.dz,w.k,w.A))},
     uWb:{value:WAVES.map(w=>new THREE.Vector2(w.w,w.ph))},
     uDeep:{value:new THREE.Color(0.015,0.1,0.17)}, uShallow:{value:new THREE.Color(0.04,0.3,0.36)},
-    uIsl:{value:Array.from({length:10}, (_, i) => { const I = ISLANDS[i % ISLANDS.length]; return new THREE.Vector4(I.x, I.z, I.R, 0); })}, uIslN:{value:ISLANDS.length}
+    uIsl:{value:Array.from({length:10}, (_, i) => { const I = ISLANDS[i % ISLANDS.length]; return new THREE.Vector4(I.x, I.z, I.R, 0); })}, uIslN:{value:ISLANDS.length},
+    uDetail:{value:1}   // 0 → deniz detay katmanı kapalı (düşük grafik)
   },
   vertexShader: `
   uniform float uTime; uniform float uAmp; uniform vec4 uWa[6]; uniform vec2 uWb[6];
@@ -250,7 +259,7 @@ const waterMat = new THREE.ShaderMaterial({
   fragmentShader: `
   uniform float uTime; uniform float uAmp; uniform float uFogDensity; uniform float uLight; uniform float uStorm;
   uniform vec3 uSunDir2; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFogColor;
-  uniform vec4 uIsl[10]; uniform int uIslN;
+  uniform vec4 uIsl[10]; uniform int uIslN; uniform float uDetail;
   varying vec3 vWorld; varying float vH; varying vec2 vSlope;
   ${GL_NOISE}${GL_SKY}
   float ripple(vec2 p,float t){
@@ -262,9 +271,12 @@ const waterMat = new THREE.ShaderMaterial({
     vec3 V=normalize(cameraPosition-vWorld);
     vec2 p=vWorld.xz; float t=uTime;
     float e=0.18;
-    float n0=ripple(p,t), nx=ripple(p+vec2(e,0.0),t), nz=ripple(p+vec2(0.0,e),t);
-    vec2 dn=vec2(nx-n0,nz-n0)/e*0.10*(0.5+uAmp*0.5);
+    vec2 dn=vec2(0.0);
     float dfade=1.0-smoothstep(40.0,260.0,dist);
+    if(uDetail>0.5){
+      float n0=ripple(p,t), nx=ripple(p+vec2(e,0.0),t), nz=ripple(p+vec2(0.0,e),t);
+      dn=vec2(nx-n0,nz-n0)/e*0.10*(0.5+uAmp*0.5);
+    }
     vec3 N=normalize(vec3(-vSlope.x-dn.x*dfade,1.0,-vSlope.y-dn.y*dfade));
     N=normalize(mix(N,vec3(0.0,1.0,0.0),smoothstep(200.0,1500.0,dist)*0.7));
     float cosv=max(dot(N,V),0.0);
@@ -304,6 +316,17 @@ const waterMat = new THREE.ShaderMaterial({
 const water = new THREE.Mesh(polarGeo(110, 160, 2, 5500), waterMat);
 water.frustumCulled = false; water.renderOrder = 1;
 scene.add(water);
+/* Deniz örgüsü yoğunluğu kalite ayarına göre değiştirilebilir. Tepe noktası (vertex)
+   shader'ı her kare 6 dalga döngüsü çalıştırdığı için düşük kalitede daha az
+   vertex = doğrudan GPU kazancı (görsel fark denizde neredeyse yok). */
+function setWaterGeo(rings, segs) {
+  const key = rings + 'x' + segs;
+  if (key === GFX.waterGeo) return;
+  GFX.waterGeo = key;
+  const g = polarGeo(rings, segs, 2, 5500);
+  water.geometry.dispose();
+  water.geometry = g;
+}
 
 /* ============================================================
    IŞIKLAR
@@ -333,6 +356,7 @@ const dotTex = (() => {
 class PS {
   constructor(max, color, o = {}) {
     this.max = max; this.i = 0; this.o = o;
+    this.alive = 0;   // canlı parçacık sayısı → 0 ise update döngüsü tamamen atlanır
     this.pos = new Float32Array(max*3); this.vel = new Float32Array(max*3);
     this.life = new Float32Array(max); this.ml = new Float32Array(max).fill(1);
     this.s0 = new Float32Array(max); this.s1 = new Float32Array(max); this.a0 = new Float32Array(max);
@@ -361,17 +385,19 @@ class PS {
   }
   spawn(x,y,z,vx,vy,vz,life,s0,s1,a) {
     const i = this.i; this.i = (i+1) % this.max; const k = i*3;
+    if (this.life[i] <= 0) this.alive++;
     this.pos[k]=x; this.pos[k+1]=y; this.pos[k+2]=z;
     this.vel[k]=vx; this.vel[k+1]=vy; this.vel[k+2]=vz;
     this.life[i]=life; this.ml[i]=life; this.s0[i]=s0; this.s1[i]=s1; this.a0[i]=a;
   }
   update(dt, t) {
+    if (this.alive <= 0) return;   // canlı parçacık yok → dizi döngüsü ve buffer yüklemesi yapılmaz
     const o = this.o, d = Math.exp(-(o.drag||0)*dt), grav = o.grav||0;
     for (let i = 0; i < this.max; i++) {
       if (this.life[i] <= 0) { this.alpha[i] = 0; continue; }
       this.life[i] -= dt;
       const k = i*3;
-      if (this.life[i] <= 0) { this.alpha[i] = 0; this.pos[k+1] = -9999; continue; }
+      if (this.life[i] <= 0) { this.alpha[i] = 0; this.pos[k+1] = -9999; this.alive--; continue; }
       const f = 1 - this.life[i]/this.ml[i];
       this.vel[k+1] += grav*dt; this.vel[k] *= d; this.vel[k+2] *= d;
       if (o.surface) this.vel[k+1] = 0; 
@@ -671,7 +697,14 @@ function buildYacht() {
 const builders = [buildGalleon, buildSloop, buildFreighter, buildTugboat, buildCatamaran, buildYacht];
 const models = [];
 function getModel(i) {
-  if (!models[i]) { const m = improveShip(builders[i](), i); m.group.traverse(o => { if (o.isMesh && o.material !== glowMat) { o.castShadow = true; o.receiveShadow = true; } }); models[i] = m; }
+  if (!models[i]) {
+    const m = improveShip(builders[i](), i);
+    m.group.traverse(o => { if (o.isMesh && o.material !== glowMat) { o.castShadow = true; o.receiveShadow = true; } });
+    // Süs detayları (korkuluk, halat, el yapımı parçalar) düşük grafikte gizlenir → model maliyeti ↓
+    m.gfxDetail = m.group.getObjectByName('Denizcilik detayları') || null;
+    if (m.gfxDetail) m.gfxDetail.visible = !GFX.low;
+    models[i] = m;
+  }
   return models[i];
 }
 
@@ -1077,21 +1110,27 @@ function fishPos(sc, f, t, out) {
 }
 const fp0 = [0,0,0], fp1 = [0,0,0];
 function updateFish(t) {
+  // Kalite ayarına göre çizilecek balık sayısı (düşükte %40) → CPU/GPU yükü düşer.
+  const maxFish = GFX.fish;
+  fishMesh.count = Math.min(FISH_N, maxFish);
   for (let s = 0; s < FISH_SCHOOLS; s++) {
     const sc = schools[s];
-    if (Math.hypot(sc.ax-ship.x, sc.az-ship.z) > 700) { const a = rnd(0,6.28), d = rnd(150,450); sc.ax = ship.x+Math.cos(a)*d; sc.az = ship.z+Math.sin(a)*d; }
+    const sd = Math.hypot(sc.ax-ship.x, sc.az-ship.z);
+    if (sd > 700) { const a = rnd(0,6.28), d = rnd(150,450); sc.ax = ship.x+Math.cos(a)*d; sc.az = ship.z+Math.sin(a)*d; }
+    if (sd > 520) continue;                       // uzak sürülerin matrisleri hesaplanmaz
     for (let i = 0; i < PER; i++) {
+      const gi = s*PER+i;
+      if (gi >= fishMesh.count) break;
       const f = sc.fish[i];
       fishPos(sc,f,t,fp0); fishPos(sc,f,t+0.1,fp1);
       const dx = fp1[0]-fp0[0], dz = fp1[2]-fp0[2], dy = fp1[1]-fp0[1];
       dummy.position.set(fp0[0],fp0[1],fp0[2]);
       dummy.rotation.set(-Math.atan2(dy,Math.hypot(dx,dz)), Math.atan2(dx,dz), 0, 'YXZ');
       const sz = sc.size; dummy.scale.set(sz,sz,sz*1.2);
-      dummy.updateMatrix(); fishMesh.setMatrixAt(s*PER+i, dummy.matrix);
+      dummy.updateMatrix(); fishMesh.setMatrixAt(gi, dummy.matrix);
     }
   }
   fishMesh.instanceMatrix.needsUpdate = true;
-  if (fishMesh.instanceColor) fishMesh.instanceColor.needsUpdate = true;
 }
 
 /* ============================================================
@@ -1254,7 +1293,8 @@ rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos,3).setUsage(T
 const rainMat = new THREE.LineBasicMaterial({ color:0xb8c8dc, transparent:true, opacity:0.4, depthWrite:false, fog:false });
 const rain = new THREE.LineSegments(rainGeo, rainMat); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
 function updateRain(dt) {
-  const n = Math.floor(cur.rain*RAIN_N); rain.visible = n > 0; if (!n) return;
+  // Kalite ayarına göre parçacık üst sınırı (düşük 1600 / orta 3600 / yüksek 6000)
+  const n = Math.min(GFX.rain, Math.floor(cur.rain*RAIN_N)); rain.visible = n > 0; if (!n) return;
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
   const wx = Math.cos(windAng)*cur.wind*0.06, wz = Math.sin(windAng)*cur.wind*0.06;
   for (let i = 0; i < n; i++) {
@@ -1370,6 +1410,7 @@ const dayZ = C(0.12,0.32,0.8), dayH = C(0.55,0.72,0.9), sunsetH = C(1.0,0.42,0.1
   nightZ = C(0.002,0.004,0.016), nightH = C(0.012,0.022,0.055), fogGray = C(0.55,0.58,0.6), tmpC = new THREE.Color(), gz = new THREE.Color(), gh = new THREE.Color();
 const sunDir = new THREE.Vector3();
 let nightF = 0, dayF = 1;
+let lastTodH = -1, lastTodM = -1, lastDayHud = -1;   // HUD saat/gün yazımı yalnız değişince yapılır
 
 function updateEnvironment(dt) {
   const k = 1 - Math.exp(-dt*0.5);
@@ -1446,8 +1487,11 @@ function updateEnvironment(dt) {
   }
   // HUD
   const hh = Math.floor(tod), mm = Math.floor((tod-hh)*60);
-  $('todText').textContent = String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
-  const dEl = $('dayTxt'); if (dEl) dEl.textContent = String(day);
+  if (hh !== lastTodH || mm !== lastTodM) {       // DOM yazımı yalnız dakika değişince (CPU tasarrufu)
+    lastTodH = hh; lastTodM = mm;
+    $('todText').textContent = String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+  }
+  if (day !== lastDayHud) { lastDayHud = day; const dEl = $('dayTxt'); if (dEl) dEl.textContent = String(day); }
 }
 
 /* ============================================================
@@ -1462,6 +1506,7 @@ function selectShip(i) {
   if (!owned.has(i)) { toast('🔒 Bu gemi kilitli! Mağazadan satın almalısın'); return; }
   if (ship.model) scene.remove(ship.model.group);
   ship.idx = i; ship.model = getModel(i); scene.add(ship.model.group);
+  if (ship.model.gfxDetail) ship.model.gfxDetail.visible = !GFX.low;   // grafik ayarı yeni gemide de uygulanır
   ship.thr = 0; ship.v *= 0.3;
   const nm = $('menuShipName'); if (nm) nm.textContent = ship.model.name;
   applyUpgrades();
@@ -1620,7 +1665,8 @@ function updateShip(dt) {
       const bulge = Math.sin(Math.PI*u)*(0.35+0.65*Math.sin(Math.PI*clamp(v,0,1)));
       p.setZ(i, amt*size*bulge + Math.sin(T*(5+ws*0.15)+u*9+v*7)*0.04*(0.5+ws*0.05)*size*0.2);
     }
-    p.needsUpdate = true; sl.geometry.computeVertexNormals();
+    // Yelken normalleri her karede yeniden hesaplanır; düşük kalitede seyrek (GFX.sailN) → CPU tasarrufu
+    p.needsUpdate = true; if (frameNo % GFX.sailN === 0) sl.geometry.computeVertexNormals();
     if (!sl.userData.fixedScale) sl.scale.y = 0.12 + 0.88*trim;
   }
   const wang = Math.atan2(-wlz, wlx);
@@ -1643,7 +1689,7 @@ function updateWake(dt) {
   const m = ship.model, L = m.L, B = m.B, v = Math.abs(ship.v), c = Math.cos(ship.th), s = Math.sin(ship.th);
   const loc = (lx,lz) => [ship.x+lx*c+lz*s, ship.z-lx*s+lz*c];
   const vx = Math.sin(ship.th)*ship.v, vz = Math.cos(ship.th)*ship.v;
-  wakeAcc += dt*(3 + v*5);
+  wakeAcc += dt*(3 + v*5)*GFX.wakeRate;   // düşük kalitede daha az iz parçacığı
   while (wakeAcc > 1) {
     wakeAcc--;
     for (const sd of [-1,0,1]) {
@@ -1661,14 +1707,14 @@ function updateWake(dt) {
     }
   }
   const slam = clamp((ship.hb - ship.y - 1.0),0,3);
-  sprayAcc += dt*(Math.max(0,v-4)*(0.8+waveAmp) + slam*30*Math.min(v,10)/10);
+  sprayAcc += dt*(Math.max(0,v-4)*(0.8+waveAmp) + slam*30*Math.min(v,10)/10)*GFX.wakeRate;
   while (sprayAcc > 1) {
     sprayAcc--;
     const sd = Math.random()<0.5?-1:1, [x,z] = loc(sd*B*0.15, L*0.38);
     sprayPS.spawn(x,ship.y+0.6,z, vx*0.6 + c*sd*rnd(1,3), rnd(2.5,5.5), vz*0.6 - s*sd*rnd(1,3), rnd(0.7,1.2), 0.35, 0.8, 0.8);
   }
   if (m.smoke) {
-    smokeAcc += dt*(10 + v*0.8);
+    smokeAcc += dt*(10 + v*0.8)*GFX.wakeRate;
     while (smokeAcc > 1) {
       smokeAcc--;
       const [x,z] = loc(m.smoke.x, m.smoke.z), wxv = Math.cos(windAng)*cur.wind*0.5, wzv = Math.sin(windAng)*cur.wind*0.5;
@@ -1682,7 +1728,9 @@ function updateWake(dt) {
 ============================================================ */
 function updateDolphins(dt, t) {
   const sp = Math.max(ship.v,0);
-  for (const d of dolphins) {
+  for (let di = 0; di < dolphins.length; di++) {
+    const d = dolphins[di];
+    if (di >= GFX.dolphins) { d.g.visible = false; continue; }   // düşük kalitede daha az yunus
     d.g.visible = cur.storm < 0.7;
     const ang = t*0.12 + d.off*2.1, rad = 20 + d.off*6;
     const tx = ship.x + Math.sin(ship.th)*sp*3 + Math.cos(ang)*rad, tz = ship.z + Math.cos(ship.th)*sp*3 + Math.sin(ang)*rad;
@@ -1708,7 +1756,10 @@ function updateDolphins(dt, t) {
 }
 function updateGulls(dt, t) {
   const vis = dayF > 0.25 && cur.storm < 0.6 && cur.fogD < 0.005;
-  for (const g of gulls) {
+  const lim = Math.min(gulls.length, GFX.gulls);    // kaliteye göre martı sayısı (her martı 7 mesh → çizim çağrısı)
+  for (let gi = 0; gi < gulls.length; gi++) {
+    const g = gulls[gi];
+    if (gi >= lim) { g.g.visible = false; continue; }
     g.g.visible = vis; if (!vis) continue;
     g.ang += g.sp*dt;
     const dir = Math.sign(g.sp), cx = ship.x, cz = ship.z;
@@ -1765,26 +1816,31 @@ function updateTreasures(dt, t) {
    KAMERA
 ============================================================ */
 let camOff = 0, camPitch = 0.3, camDist = 36, lastDrag = -10, camHead = ship.th, dragging = false, camMode = 0;
-const cv = renderer.domElement;
-// Tarayıcının sağ tık menüsünü kapat (sağ tık da kamera döndürmek için kullanılıyor)
-cv.addEventListener('contextmenu', e => e.preventDefault());
+let cv = renderer.domElement;
 function endDrag() { dragging = false; }
-cv.addEventListener('pointerdown', e => {
-  if (e.button !== 0 && e.button !== 2) return;   // sadece sol/sağ tuş
-  dragging = true; lastDrag = T; e.preventDefault();
-  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-});
-cv.addEventListener('pointerup', endDrag);
-cv.addEventListener('pointercancel', endDrag);
-cv.addEventListener('lostpointercapture', endDrag);
+// Renderer yeniden kurulduğunda (antialias/pixel-ratio) tuval olayları yeniden bağlanır.
+function bindCanvas(canvas) {
+  cv = canvas;
+  // Tarayıcının sağ tık menüsünü kapat (sağ tık da kamera döndürmek için kullanılıyor)
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== 2) return;   // sadece sol/sağ tuş
+    dragging = true; lastDrag = T; e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('lostpointercapture', endDrag);
+  cv.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    if ((e.buttons & 3) === 0) { dragging = false; return; }   // tuş bırakıldıysa takılı kalmasın
+    lastDrag = T;
+    camOff -= e.movementX*0.006; camPitch = clamp(camPitch + e.movementY*0.004, 0.04, 1.4);
+  });
+  cv.addEventListener('wheel', e => { camDist = clamp(camDist*(1+e.deltaY*0.001), 14, items.spyglass ? 190 : 110); e.preventDefault(); }, { passive:false });
+}
+bindCanvas(cv);
 addEventListener('blur', endDrag);
-cv.addEventListener('pointermove', e => {
-  if (!dragging) return;
-  if ((e.buttons & 3) === 0) { dragging = false; return; }   // tuş bırakıldıysa takılı kalmasın
-  lastDrag = T;
-  camOff -= e.movementX*0.006; camPitch = clamp(camPitch + e.movementY*0.004, 0.04, 1.4);
-});
-cv.addEventListener('wheel', e => { camDist = clamp(camDist*(1+e.deltaY*0.001), 14, items.spyglass ? 190 : 110); e.preventDefault(); }, { passive:false });
 const camTarget = new THREE.Vector3();
 function updateCamera(dt) {
   if (camMode === 1) {   // gemi köprüsü — birinci şahıs kamera
@@ -1910,8 +1966,28 @@ function drawMini() {
 let hudT = 0;
 let lastFishCount = -1;
 let lastRegionIdx = -1;
+/* ---- FPS SAYACI ---- */
+const fpsSamples = [];
+let fpsAcc = 0, fpsFrames = 0, fpsShownT = 0;
+function updateFPS(dt) {
+  fpsFrames++; fpsAcc += dt; fpsShownT += dt;
+  if (fpsShownT < 0.25) return;              // saniyede 4 kez güncelle
+  fpsShownT = 0;
+  const avg = fpsAcc > 0 ? fpsFrames / fpsAcc : 0;
+  fpsAcc = 0; fpsFrames = 0;
+  fpsSamples.push(avg); if (fpsSamples.length > 8) fpsSamples.shift();
+  let sum = 0; for (let i = 0; i < fpsSamples.length; i++) sum += fpsSamples[i];
+  const fps = sum / fpsSamples.length;
+  const t = $('fpsTxt'), ms = $('fpsMs');
+  if (t) { t.textContent = fps.toFixed(0); t.style.color = fps >= 50 ? '#7ef0b0' : fps >= 30 ? '#ffd24a' : '#ff6b6b'; }
+  if (ms) ms.textContent = fps > 0 ? '(' + (1000 / fps).toFixed(1) + ' ms)' : '';
+}
 const regionsSeen = new Set();
 function updateHUD(dt) {
+  // HUD metinleri/pusula/minimap saniyede 10 kez güncellenir: DOM yazımı + Canvas2D çizimi
+  // her karede yapılmaz → zayıf CPU'larda belirgin kazanç, okunan değerler gözle aynı görünür.
+  hudT += dt; if (hudT < 0.1) return;
+  hudT = 0;
   $('speedTxt').textContent = Math.abs(ship.v*1.944).toFixed(1);
   const bearing = Math.atan2(Math.sin(ship.th),-Math.cos(ship.th));
   $('hdgTxt').textContent = String(Math.round(((bearing*180/Math.PI)%360+360)%360)).padStart(3,'0') + '°';
@@ -1957,7 +2033,7 @@ function updateHUD(dt) {
   const fc = inv.reduce((n, x) => n + (x.t === 'fish' ? 1 : 0), 0);
   if (fc !== lastFishCount) { lastFishCount = fc; const el = $('fishCountTxt'); if (el) el.textContent = fc; }
   drawCompass(bearing, windTo);
-  hudT += dt; if (hudT > 0.1) { hudT = 0; drawMini(); checkAchievements(); }
+  drawMini(); checkAchievements();
   $('fishTxt').textContent = fishing
     ? '🎣 Olta suda — ' + Math.max(0, Math.ceil(fishing.need - fishing.t)) + ' sn' + (bait > 0 ? ' 🪱' : '')
     : '🎣 [F] Olta at';
@@ -3268,38 +3344,100 @@ function renderAch(body) {
 /* ============================================================
    AYARLAR
 ============================================================ */
-const SETTINGS = { quality: 'high', dist: 'normal', volume: 0.8 };
+const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 'high', fps: false, volume: 0.8 };
+// Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
+const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
+let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
+/* Antialias yalnızca WebGL bağlamı kurulurken verilebildiği için ayar değişince
+   renderer yeniden oluşturulur. Maliyet: bir kare (yükleme sırasında olur). */
+function rebuildRenderer(aa) {
+  if (aa === _aaApplied) return;              // aynı ayar → gereksiz yeniden kurulum yapılmaz
+  const old = renderer;
+  try { old.domElement.remove(); } catch (e) {}
+  try { old.forceContextLoss(); } catch (e) {}   // eski WebGL bağlamını bırak (tarayıcı bağlam limiti)
+  try { old.dispose(); } catch (e) {}
+  renderer = makeRenderer(aa);
+  _aaApplied = aa;
+  bindCanvas(renderer.domElement);            // yeni tuval (eski tuval DOM'dan çıktı → eski dinleyiciler gitti)
+  applySettings();
+}
 function applySettings() {
+  // AA yalnızca yeni WebGL bağlamında etkinleşir → ayar farklıysa renderer bir kez yeniden kurulur.
+  if (SETTINGS.aa !== _aaApplied) { rebuildRenderer(SETTINGS.aa); return; }
   const q = SETTINGS.quality;
-  renderer.setPixelRatio(q === 'low' ? Math.min(devicePixelRatio, 0.85) : Math.min(devicePixelRatio, q === 'mid' ? 1.1 : 1.5));
-  renderer.shadowMap.enabled = q === 'high';
-
+  // 1) Çözünürlük ölçekleme: kalite tavanı × kullanıcı ölçeği
+  const cap = (QUALITY_CAP[q] || 1.5) * (SETTINGS.scale || 1);
+  renderer.setPixelRatio(Math.max(0.4, Math.min(devicePixelRatio, cap)));
+  // 2) Gölgeler yalnızca yüksek kalitede
+  const shadows = q === 'high';
+  renderer.shadowMap.enabled = shadows;
+  if (sunLight) sunLight.castShadow = shadows;
+  // 3) Detay limitleri (parçacık sayısı, bitki/balık/martı adedi, dalga detayı)
+  GFX.low = q === 'low';
+  GFX.rain = q === 'low' ? 1600 : q === 'mid' ? 3600 : 6000;
+  GFX.fish = q === 'low' ? 60 : q === 'mid' ? 100 : 150;
+  GFX.gulls = q === 'low' ? 5 : q === 'mid' ? 9 : 14;
+  GFX.dolphins = q === 'low' ? 1 : q === 'mid' ? 2 : 3;
+  GFX.wakeRate = q === 'low' ? 0.45 : q === 'mid' ? 0.75 : 1;
+  GFX.sailN = q === 'low' ? 2 : 1;                       // yelken normalleri düşük kalitede 2 karede bir
+  GFX.seaDet = SETTINGS.water === 'low' ? 0 : 1;
+  // Deniz örgüsü yoğunluğu: tepe noktası shader'ı 6 dalga döngüsü çalıştırır → düşük kalitede azaltılır
+  if (q === 'low') setWaterGeo(70, 96); else if (q === 'mid') setWaterGeo(90, 128); else setWaterGeo(110, 160);
+  // 4) Görüş mesafesi + sis
   RENDER_DIST = SETTINGS.dist === 'near' ? 800 : SETTINGS.dist === 'far' ? 2200 : 1400;
+  if (q === 'low') RENDER_DIST = Math.min(RENDER_DIST, 950);
   scene.fog.density = SETTINGS.dist === 'near' ? 0.0018 : SETTINGS.dist === 'far' ? 0.0009 : 0.0012;
+  if (q === 'low') scene.fog.density = Math.max(scene.fog.density, 0.0016);
+  applyGfxSwitches();
+  // 5) Ses
   if (AC && audio.master) { try { audio.master.gain.value = muted ? 0 : SETTINGS.volume; } catch (_) {} }
+  // 6) FPS sayacı
+  const fr = $('fpsRow'); if (fr) fr.style.display = SETTINGS.fps ? '' : 'none';
   onFov();
+}
+// Ağır sahne öğelerini ayara göre açar/kapatır (deniz detayı, deniz feneri ışını, gölge ışığı).
+function applyGfxSwitches() {
+  const low = GFX.low;
+  if (waterMat && waterMat.uniforms && waterMat.uniforms.uDetail)
+    waterMat.uniforms.uDetail.value = GFX.seaDet;      // dalga/dalgalanma detay katmanı
+  // Yağmur tümden kapatılmaz: parçacık sayısı GFX.rain ile sınırlanır (updateRain).
+  if (lighthouseBeam) lighthouseBeam.visible = !low;   // additive ışın = dolgu (fill-rate) maliyeti
+  if (ship.model && ship.model.gfxDetail) ship.model.gfxDetail.visible = !low;   // gemi süs detayları
+  if (sunLight) sunLight.visible = true;
 }
 function renderSettings(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
+  const head = (t) => { const h = document.createElement('div'); h.className = 'shop-head'; h.innerHTML = '<span>' + t + '</span>'; body.appendChild(h); };
   const mk = (title, opts, cur, cb) => {
     const w = document.createElement('div'); w.className = 'set-row';
     w.innerHTML = '<div class="set-t">' + title + '</div>';
     const bar = document.createElement('div'); bar.className = 'set-opts';
     opts.forEach(o => {
-      const b = document.createElement('button'); b.className = 'set-opt' + (o[0] === cur ? ' sel' : ''); b.textContent = o[1];
-      b.addEventListener('click', () => { cb(o[0]); applySettings(); saveSettings(); renderSettings(body); });
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'set-opt' + (o[0] === cur ? ' sel' : ''); b.textContent = o[1];
+      b.addEventListener('click', () => { cb(o[0]); saveSettings(); applySettings(); renderSettings(body); });
       bar.appendChild(b);
     });
     w.appendChild(bar); body.appendChild(w);
   };
-  mk('Grafik', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.quality, v => SETTINGS.quality = v);
-  mk('Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => SETTINGS.dist = v);
+  head('🎛️ Grafik');
+  mk('Grafik Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.quality, v => { SETTINGS.quality = v; });
+  mk('Çözünürlük Ölçeği', [[0.5,'50%'],[0.75,'75%'],[1,'100%'],[1.25,'125%']], SETTINGS.scale, v => { SETTINGS.scale = v; });
+  mk('Kenar Yumuşatma (AA)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.aa, v => { SETTINGS.aa = v; rebuildRenderer(v); });
+  mk('Deniz Detayı', [['high','Yüksek'],['low','Düşük']], SETTINGS.water, v => { SETTINGS.water = v; });
+  mk('Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; });
+  mk('FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; });
   const w = document.createElement('div'); w.className = 'set-row';
   w.innerHTML = '<div class="set-t">Ses</div>';
   const r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '100'; r.value = Math.round(SETTINGS.volume*100);
   r.addEventListener('input', () => { SETTINGS.volume = r.value/100; applySettings(); });
   r.addEventListener('change', () => saveSettings());
   w.appendChild(r); body.appendChild(w);
+  const hint = document.createElement('div'); hint.className = 'shop-coming';
+  hint.textContent = 'Zayıf / ekran kartsız bilgisayarlar için: Grafik Kalitesi «Düşük», Ölçek «50%», AA «Kapalı», Deniz Detayı «Düşük», Görüş Mesafesi «Yakın». '
+    + 'Grafik Kalitesi; gölge, yağmur, balık/martı/yunus sayısı, iz parçacıkları, gemi süs detayları ve deniz örgüsünü birlikte ayarlar. '
+    + 'FPS Sayacı’nı «Göster» yaparsan ayarın etkisini anında görürsün (sayaç menü açıkken de görünür).';
+  body.appendChild(hint);
 
   /* ---- "Oyunu Kaydet" ve "Kontroller" ana menüden buraya taşındı ---- */
   const saveHead = document.createElement('div'); saveHead.className = 'shop-head';
@@ -5419,6 +5557,7 @@ function doCreateWorld() {
    ANA DÖNGÜ
 ============================================================ */
 const clock = new THREE.Clock();
+let frameNo = 0;   // kare sayacı (seyrek güncellenen işler için: yelken normalleri vb.)
 const frustum = new THREE.Frustum(), frustumM = new THREE.Matrix4(), cullSph = new THREE.Sphere();
 loadWorlds();
 loadSettings();
@@ -5450,7 +5589,9 @@ onFov(); updateMoney(); applyItems();
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  frameNo++;
   T += dt; U.uTime.value = T;
+  if (SETTINGS.fps) updateFPS(dt);
   updateEnvironment(dt);
   updateShip(dt);
   if (menuOpen || miniG || digG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);

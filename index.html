@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=19">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -46,6 +46,9 @@
 <div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px" title="Haritayı aç"></canvas></div>
 
 <div id="toast"></div>
+<!-- FPS SAYACI — Ayarlar > "FPS Sayacı" ile açılır. Menü açıkken de göründüğü için
+     grafik ayarının etkisi anında izlenebilir. -->
+<div id="fpsRow" style="display:none">FPS: <b id="fpsTxt">—</b> <span id="fpsMs"></span></div>
 <div id="dockPrompt"></div>
 <div id="modeHud"></div>
 <div id="achPop"></div>
@@ -237,6 +240,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=18"></script>
+<script type="module" src="script.js?v=19"></script>
 </body>
 </html>
