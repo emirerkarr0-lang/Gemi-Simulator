@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=16">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -47,32 +47,97 @@
 
 <div id="toast"></div>
 <div id="dockPrompt"></div>
-<div id="battleHud"></div>
+<div id="modeHud"></div>
 <div id="achPop"></div>
+
+<!-- AKTİF GÖREV — üstte kalan görev toast'ı -->
+<div id="questTrack" class="hud"></div>
+
+<!-- GÖREV TAMAMLANDI — ÖDÜL EKRANI -->
+<div id="questDone">
+  <div class="qd-card">
+    <div class="qd-title">🎉 Görev Tamamlandı!</div>
+    <div class="qd-stage" id="qdStage"></div>
+    <div class="qd-name" id="qdQuest">—</div>
+    <div class="qd-desc" id="qdSub">—</div>
+    <div class="qd-reward">Ödülün: <b id="qdReward">0 ₺</b></div>
+    <button id="qdClaim" class="qd-claim" type="button">🎁 Ödülü Al</button>
+  </div>
+</div>
+
+<!-- YENİ DÜNYA OLUŞTUR — MODAL -->
+<div id="worldCreate">
+  <div class="wc-card">
+    <button id="wcClose" class="wc-x" type="button" title="Kapat">✕</button>
+    <div class="wc-left">
+      <div class="wc-globe" id="wcGlobe"></div>
+      <div class="wc-globehint">🌀 Dünyanın 3D önizlemesi — tohumu değiştir, dünya değişsin</div>
+    </div>
+    <div class="wc-right">
+      <div class="wc-title">🧭 Yeni Dünya</div>
+      <div class="wc-sub">Adını ver, modunu seç, tohumunu yaz — dünya hazır olsun.</div>
+      <label class="wc-lbl" for="wcName">Dünya Adı</label>
+      <input id="wcName" class="wc-input" type="text" maxlength="24" placeholder="Örn: Karayip Denizi" autocomplete="off">
+      <div class="wc-lbl">Dünya Modu</div>
+      <div id="wcModes" class="wc-modes"></div>
+      <label class="wc-lbl" for="wcSeed">Dünya Tohumu (seed)</label>
+      <div class="wc-seedrow">
+        <input id="wcSeed" class="wc-input" type="text" inputmode="numeric" placeholder="Boş bırak = rastgele" autocomplete="off">
+        <button id="wcSeedRnd" class="wc-dice" type="button" title="Rastgele tohum">🎲</button>
+      </div>
+      <div class="wc-foot">
+        <span id="wcCount" class="wc-count">1 / 5 dünya</span>
+        <button id="wcCreate" class="wc-create" type="button">🧭 Dünyayı Oluştur</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- LİMAN / TERSANE / BORSA -->
 <div id="harbor">
-  <div class="harbor-left">
-    <div class="harbor-view active" id="harborMain">
+  <div class="harbor-shell">
+    <!-- SOL: envanter -->
+    <section class="harbor-inv">
       <div class="menu-logo harbor-logo" id="harborTitle">⚓ Liman</div>
       <div class="menu-worldtag" id="harborSub">—</div>
       <div id="harborStats"></div>
-      <button class="menu-btn" data-hview="sell" type="button">💰 Sat</button>
-      <button class="menu-btn" data-hview="repair" type="button">🔧 Onarım</button>
-      <button id="harborClose" class="menu-btn harbor-leave" type="button">◀ Ayrıl</button>
-    </div>
-    <div class="harbor-view" id="harborSubView">
-      <div class="menu-logo harbor-logo" id="harborSubTitle">Sat</div>
-      <button id="harborBack" class="menu-btn" type="button">◀ Geri</button>
-      <div id="harborBody"></div>
-      <div id="harborFoot">Satış sadece limanda · Fiyatlar borsaya göre değişir</div>
-    </div>
+      <div class="harbor-view active" id="harborMain">
+        <div class="harbor-viewhead"><span id="harborSubTitle">🎒 Satılacaklar</span></div>
+        <div id="harborBody"></div>
+      </div>
+      <div class="harbor-view" id="harborRepairView">
+        <div class="harbor-viewhead"><span>🔧 Onarım</span>
+          <button id="harborBack" class="harbor-mini" type="button">◀ Geri</button></div>
+        <div id="harborRepairBody"></div>
+      </div>
+      <div class="harbor-nav">
+        <button class="menu-btn" data-hview="repair" type="button">🔧 Onarım</button>
+        <button id="harborBorsaBtn" class="menu-btn" type="button" aria-pressed="false">📈 Borsa</button>
+        <button id="harborClose" class="menu-btn harbor-leave" type="button">◀ Ayrıl</button>
+      </div>
+      <div id="harborFoot">Fiyatlar borsaya göre değişir · Gövde onarımı için 🔧 Onarım</div>
+    </section>
+
+    <!-- ORTA: borsa -->
+    <aside id="harborBorsa">
+      <div class="borsa-top"><span>📈 Borsa</span><span id="borsaMood">—</span></div>
+      <div id="borsaSel"></div>
+      <div id="borsaChartWrap"><canvas id="borsaChart"></canvas></div>
+      <div class="borsa-caption"><span id="borsaLow">—</span><span id="borsaHigh">—</span></div>
+      <div id="borsaList"></div>
+      <div class="borsa-foot">Sütunlar fiyat geçmişini gösterir<br>Yeşil: yükseldi · Kırmızı: düştü</div>
+    </aside>
+
+    <!-- SAĞ: 3D model + sat -->
+    <section id="harborStage">
+      <div class="stage-head">
+        <div class="stage-name" id="harborStageName">—</div>
+        <div class="stage-tag" id="harborStageTag">3D önizleme</div>
+      </div>
+      <div class="stage-space"></div>
+      <div id="harborStageSell"></div>
+    </section>
   </div>
-  <aside id="harborBorsa">
-    <div class="borsa-top"><span>📈 Borsa</span><span id="borsaMood">—</span></div>
-    <div id="borsaList"></div>
-    <div class="borsa-foot">Fiyatlar her oyun saatinde güncellenir<br>Tek seferlik değişim en fazla ±200 ₺</div>
-  </aside>
 </div>
 
 <div id="bigMap"><canvas id="bigMapCv" width="520" height="520"></canvas></div>
@@ -172,6 +237,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=14"></script>
+<script type="module" src="script.js?v=17"></script>
 </body>
 </html>
