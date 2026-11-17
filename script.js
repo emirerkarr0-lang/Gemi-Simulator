@@ -966,8 +966,6 @@ function buildHarbor(I, parent) {
   I.harborName = I.name || 'Ticaret Limanı';
   I.harborId = 'h' + I.seed;
   I.dock = { x: I.x + ux * dockR + uz * 12, z: I.z + uz * dockR - ux * 12, r: 28 };
-  I.harborAngle = a;
-  I.harborLamp = glass;
   if (!harborIslands.includes(I)) harborIslands.push(I);
 }
 
@@ -1523,7 +1521,6 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
-const fwdV = new THREE.Vector2();
 let harborOpen = false, harborIsland = null, harborScreen = 'sell';
 function damageHull(amount, reason) {
   if (!(amount > 0)) return;
@@ -1553,8 +1550,6 @@ function updateShip(dt) {
   ship.rud += (rt-ship.rud)*Math.min(1,dt*2.5);
   // rüzgâr yalnızca GÖRSEL amaçlı kullanılır (yelken/bayrak/yatma). Hıza etkisi YOK.
   const ws = Math.max(cur.wind,0.5), wx = Math.cos(windAng)*ws, wz = Math.sin(windAng)*ws;
-  const f = 1;
-  ship.sailF = 0.6 + 0.4*clamp(ship.thr,0,1);
   // Gövde sağlığı düştükçe hız düşer; 0 olduğunda gemi tamamen durur.
   const hpMul = Math.pow(clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1), 0.62);
   // Her yöne eşit hız — sadece dalga yüksekliğine göre küçük bir oynama olur
@@ -1605,8 +1600,7 @@ function updateShip(dt) {
   let tr = Math.atan2(hp-hsb,B*0.8)*0.92;
   // yan rüzgâr yatması + dönüş yatması
   const wlx = wx*c - wz*s, wlz = wx*s + wz*c;
-  ship.wlx = wlx; ship.wlz = wlz; ship.ws = ws;
-  if (sail) tr += -(wlx/ws)*m.heel*0.5*clamp(ship.thr*1.4,0.15,1)*clamp(0.3+Math.abs(ship.v)/8,0,1)*smooth(0.5,1.5,f*1.2)*clamp(ws/10,0.3,1.5);
+  if (sail) tr += -(wlx/ws)*m.heel*0.5*clamp(ship.thr*1.4,0.15,1)*clamp(0.3+Math.abs(ship.v)/8,0,1)*smooth(0.5,1.5,1.2)*clamp(ws/10,0.3,1.5);
   tr += ship.yaw*ship.v*0.014;
   ship.vy += ((ty-ship.y)*30 - ship.vy*5.5)*dt; ship.y += ship.vy*dt;
   ship.vp += ((tp-ship.pitch)*16 - ship.vp*3.2)*dt; ship.pitch += ship.vp*dt;
@@ -3414,7 +3408,7 @@ const CONTROLS = [
   ['Mini oyun', 'Tıkla / basılı tut'],
   ['Hazine kazma', 'Hızlıca tıkla (bar dolar)']
 ];
-// Kontroller listesini verilen gövdeye basar (Ayarlar ekranı ve ayrı "Kontroller" ekranı kullanır)
+// Kontroller listesini verilen gövdeye basar (Ayarlar ekranı kullanır)
 function appendControls(body) {
   const head = document.createElement('div'); head.className = 'shop-head';
   head.innerHTML = '<span>⌨️ Kontroller</span>';
@@ -3424,10 +3418,6 @@ function appendControls(body) {
     row.innerHTML = '<span class="ctrl-key">' + k + '</span><span class="ctrl-desc">' + d + '</span>';
     body.appendChild(row);
   });
-}
-function renderControls(body) {
-  menuSel = null; clearPreview(); body.innerHTML = '';
-  appendControls(body);
 }
 /* ---- GÖREVLER ---- */
 const QUESTS = [
@@ -3824,10 +3814,10 @@ function setPreviewBg(kind) {
 }
 previewScene.add(new THREE.HemisphereLight(0xf2f7ff, 0x2c3a48, 2.0));
 previewScene.add(new THREE.AmbientLight(0xffffff, 0.95));
-const pSun  = new THREE.DirectionalLight(0xffffff, 2.8); pSun.position.set(5, 8, 4);   previewScene.add(pSun);
-const pFill = new THREE.DirectionalLight(0x9ac8ff, 1.5); pFill.position.set(-5, 2, -5);  previewScene.add(pFill);
-const pRim  = new THREE.DirectionalLight(0xffe0b0, 1.8); pRim.position.set(-3, 4, -6);   previewScene.add(pRim);
-const pBack = new THREE.DirectionalLight(0xdce9ff, 1.2); pBack.position.set(3, -2, -7);  previewScene.add(pBack);
+// Önizleme ışıkları: ana + dolgu + kenar + arka
+for (const [c, i, x, y, z] of [[0xffffff,2.8,5,8,4],[0x9ac8ff,1.5,-5,2,-5],[0xffe0b0,1.8,-3,4,-6],[0xdce9ff,1.2,3,-2,-7]]) {
+  const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); previewScene.add(l);
+}
 const previewGroup = new THREE.Group(); previewGroup.visible = false; previewScene.add(previewGroup);
 let previewObj = null, menuSel = null, curSub = null, previewFit = null;
 function showPreview(obj) {
@@ -3979,7 +3969,7 @@ function ensureMarket(I) {
   ranked.slice(0, n).forEach(({ g, v }) => {
     const cap = 3 + Math.floor(hashStr(id + g.key + ':cap') * 9);
     const ratio = 0.88 + v * 0.32;
-    h.goods[g.key] = { stock: cap, cap, ratio, prev: ratio, delta: 0, hist: seedHist(I, g, ratio) };
+    h.goods[g.key] = { stock: cap, cap, ratio, delta: 0, hist: seedHist(I, g, ratio) };
   });
   return h;
 }
@@ -4014,7 +4004,6 @@ function updateMarket() {
         ratio = ratio * (1 + (r - 0.5) * 0.055) + (1 - ratio) * 0.02;
       }
       ratio = clamp(ratio, prevRatio - maxD, prevRatio + maxD);
-      st.prev = prevRatio;
       st.ratio = clamp(ratio, 0.75, 1.32);
       st.delta = clamp(Math.round(g.base * st.ratio * bias) - prevPrice, -200, 200);
       st.stock = Math.min(st.cap, st.stock + steps);
@@ -4174,17 +4163,6 @@ function repairHull(amount) {
   money -= cost; ship.hull = clamp(ship.hull + take, 0, ship.hullMax);
   updateMoney(); saveGame(); renderHarbor();
   toast('🔧 Gövde onarıldı: +' + Math.ceil(take) + ' · -' + fmt(cost) + ' ₺');
-}
-function harborSellItem(it) {
-  const I = harborIsland; if (!I) return;
-  const i = inv.indexOf(it); if (i < 0) return;
-  const p = harborItemPrice(I, it);
-  inv.splice(i, 1); money += p;
-  stats.sold = (stats.sold || 0) + 1;
-  const g = GOOD_BY_NAME.get(it.t + '|' + it.name);
-  if (g) { const st = ensureMarket(I).goods[g.key]; if (st) st.stock = Math.min(st.cap, st.stock + 1); }
-  updateMoney(); checkAchievements(); saveGame(); renderHarbor();
-  toast('💰 ' + it.name + ' satıldı: +' + fmt(p) + ' ₺');
 }
 function harborSellGroup(type, name) {
   const I = harborIsland; if (!I) return;
@@ -5002,7 +4980,6 @@ function openSub(name, keepSel) {
   else if (name === 'Başarımlar') renderAch(body);
   else if (name === 'Ayarlar') renderSettings(body);
   else if (name === 'Dünyalar') renderWorlds(body);
-  else if (name === 'Kontroller') renderControls(body);
   else body.innerHTML = '<div class="shop-coming">🚧 Bu bölüm yakında!</div>';
   $('menu').classList.add('sub');
   refreshShipCards();

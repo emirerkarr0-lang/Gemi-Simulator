@@ -40,19 +40,6 @@ input[type=range]{accent-color:#18c6f5;width:100%}
   box-shadow:0 8px 24px rgba(31,162,255,.35);transition:all .18s;font-family:inherit;z-index:51}
 #buyBtn:hover{transform:translateY(-2px)}
 #buyBtn:disabled{background:rgba(255,255,255,.15);color:#eaf6ff;box-shadow:none;cursor:default;transform:none}
-.sale-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:44vh;overflow-y:auto;padding-right:4px}
-.sale-grid::-webkit-scrollbar{width:6px}
-.sale-grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}
-.sale-card{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px;background:rgba(6,20,36,.55);
-  border:1px solid rgba(255,255,255,.14);border-radius:12px;cursor:pointer;transition:all .18s;font-family:inherit}
-.sale-card:hover{background:rgba(31,162,255,.18)}
-.sale-card.sel{border-color:#1fa2ff;background:rgba(31,162,255,.22)}
-.sale-card img{width:100%;height:56px;object-fit:contain;border-radius:8px;background:linear-gradient(180deg,#0d2a44,#06121f)}
-.sale-card .n{font-size:12px;font-weight:700;color:#eaf6ff;text-align:center}
-.sale-card .c{font-size:11px;color:#ffd24a}
-.sale-sell{margin-top:6px;width:100%;padding:7px 10px;border-radius:8px;font-size:12px;font-weight:800;color:#04263a;
-  background:linear-gradient(135deg,#3ce6b0,#0f9e6e);border:none;cursor:pointer;font-family:inherit;transition:filter .15s}
-.sale-sell:hover{filter:brightness(1.12)}
 .shop-row{cursor:pointer}
 .shop-row.sel{border-color:#1fa2ff;background:rgba(31,162,255,.2)}
 #moneyMenu{position:absolute;top:20px;right:32px;font-size:24px;font-weight:800;color:#ffd24a;text-shadow:0 2px 12px rgba(0,0,0,.7);z-index:52}
@@ -77,8 +64,6 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 #actionBar button:hover{transform:translateY(-2px);filter:brightness(1.12)}
 #actionBar button:active{transform:translateY(0)}
 #actionBar button:disabled{background:rgba(10,30,50,.6);color:rgba(234,246,255,.8);box-shadow:none;border:1px solid rgba(255,255,255,.18);cursor:default;transform:none;text-shadow:none}
-#sellOneBtn{background:linear-gradient(160deg,#3ce6b0,#0f9e6e)}
-#sellAllBtn{background:linear-gradient(160deg,#ffd24a,#ff8c1a)}
 #fishGame{position:fixed;inset:0;z-index:70;display:none;flex-direction:column;align-items:center;justify-content:space-between;
   padding:56px 0 64px;background:rgba(2,6,12,.74);backdrop-filter:blur(2px)}
 #fishGame.open{display:flex}
@@ -162,7 +147,6 @@ body.in-menu .hud{display:none!important}
 #csDone{margin-top:16px;padding:12px 34px;font-size:16px;font-weight:800;color:#04263a;
   background:linear-gradient(135deg,#1fa2ff,#12d8fa);border:none;border-radius:12px;cursor:pointer;font-family:inherit}
 #csDone:hover{transform:translateY(-2px)}
-.sale-card .chest-open{background:linear-gradient(135deg,#ffd24a,#ff8c1a)}
 
 /* ---- OLTA ATMA (güç/yön) MİNİ OYUNU ---- */
 #castGame{position:fixed;inset:0;z-index:74;display:none;align-items:center;justify-content:center;
@@ -180,39 +164,15 @@ body.in-menu .hud{display:none!important}
 #fishGame.mash #fgBar{display:none}
 
 /* ---- GÖREVLER ---- */
-.quest-row{background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 12px}
-.quest-row.claimed{opacity:.5}
-.q-head{display:flex;align-items:center;gap:8px}
 .q-diff{font-size:10px;font-weight:800;color:#04263a;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
 .q-title{font-size:14px;font-weight:800;color:#eaf6ff}
-.q-reward{margin-left:auto;font-size:13px;font-weight:800;color:#ffd24a}
 .q-desc{font-size:12px;opacity:.75;margin-top:4px}
 .q-barwrap{height:6px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden}
 .q-bar{height:100%;background:linear-gradient(90deg,#1fa2ff,#12d8fa);border-radius:4px}
-.q-foot{display:flex;align-items:center;margin-top:8px;font-size:12px}
 .q-prog{opacity:.7}
-.q-claim{margin-left:auto;padding:6px 12px;border-radius:8px;border:none;font-family:inherit;font-size:12px;font-weight:800;
-  color:#04263a;background:linear-gradient(135deg,#3ce6b0,#0f9e6e);cursor:pointer}
-.q-claim:disabled{background:rgba(255,255,255,.15);color:#cfe2f5;cursor:default}
-
-/* ---- DAHA GÜZEL ENVANTER / SATIŞ SLOTLARI ---- */
-.sale-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px;max-height:46vh;overflow-y:auto;padding-right:4px}
-.sale-card{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:8px;cursor:pointer;font-family:inherit;
-  background:linear-gradient(180deg,rgba(14,34,54,.72),rgba(6,18,30,.72));border:1px solid rgba(255,255,255,.12);
-  border-radius:14px;transition:transform .16s,border-color .16s,box-shadow .16s}
-.sale-card:hover{transform:translateY(-3px);border-color:rgba(31,162,255,.65);
-  box-shadow:0 10px 24px rgba(0,0,0,.35),0 0 0 1px rgba(31,162,255,.35)}
-.sale-card img{width:100%;height:64px;object-fit:contain;border-radius:10px;
-  background:radial-gradient(120% 120% at 50% 10%,rgba(31,162,255,.16),rgba(6,20,36,.6))}
-.sale-card .n{font-size:12.5px;font-weight:800;color:#eaf6ff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sale-card .c{font-size:11px;color:#ffd24a;text-align:center}
-.sale-card .c .q{color:#cfe2f5;opacity:.75}
-.sale-sell{margin-top:6px;width:100%;padding:7px 8px;border-radius:9px;font-size:11.5px;font-weight:800;color:#04263a;
-  background:linear-gradient(135deg,#3ce6b0,#0f9e6e);border:none;cursor:pointer;font-family:inherit}
-.sale-sell:hover{filter:brightness(1.1)}
 
 /* ================= OYUN İÇİ GUI: LACİVERT (ana menü temasıyla uyumlu) ================= */
-:root{--pg1:#f7ecd2;--pg2:#eeddb8;--pg3:#dcc79a;--pg-ink:#432e12;--pg-line:#a9834e;
+:root{
   --nv1:#123a5f;--nv2:#0a2340;--nv3:#05121f;--nv-line:rgba(143,216,255,.30);--nv-text:#eaf6ff}
 .panel{
   background:
@@ -247,17 +207,6 @@ body.in-menu .hud{display:none!important}
 .ach-ico{font-size:30px;filter:drop-shadow(0 0 8px rgba(255,190,70,.85))}
 .ach-cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8fd8ff;opacity:.9;font-weight:800}
 .ach-name2{font-size:16px;font-weight:800;color:#ffd24a}
-.mod-row{background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:11px 13px;cursor:pointer;transition:all .16s}
-.mod-row:hover{background:rgba(31,162,255,.18);transform:translateX(3px)}
-.mod-row.sel{border-color:#1fa2ff;background:rgba(31,162,255,.22)}
-.mod-t{font-size:14px;font-weight:800;color:#eaf6ff}
-.mod-tag{font-size:10px;font-weight:800;color:#04263a;background:#3ce6b0;padding:2px 8px;border-radius:999px;margin-left:6px}
-.mod-d{font-size:12px;opacity:.75;margin-top:3px; color:#ffffffbe}
-.ach-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(6,20,36,.5);border:1px solid rgba(255,255,255,.12);opacity:.72}
-.ach-row.done{opacity:1;border-color:rgba(255,210,74,.55);background:rgba(60,42,10,.5)}
-.ach-badge{font-size:22px}
-.ach-name{font-size:14px;font-weight:800;color:#eaf6ff}
-.ach-desc{font-size:12px;opacity:.75}
 .set-row{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border-radius:12px;background:rgba(6,20,36,.5);border:1px solid rgba(255,255,255,.12)}
 .set-t{font-size:13px;font-weight:800;color:#eaf6ff}
 .set-opts{display:flex;gap:6px}
@@ -300,35 +249,6 @@ body.in-menu .hud{display:none!important}
 .menu-worldtag{font-size:12px;font-weight:700;letter-spacing:.05em;color:#8fd8ff;background:rgba(6,20,36,.62);
   border:1px solid rgba(255,255,255,.14);border-left:3px solid #1fa2ff;border-radius:10px;padding:9px 12px;margin-bottom:8px}
 .menu-worldtag.none{color:#e8bd7c;border-left-color:#e8bd7c}
-.world-card{background:linear-gradient(180deg,rgba(14,34,54,.72),rgba(6,18,30,.72));border:1px solid rgba(255,255,255,.13);
-  border-radius:14px;padding:11px 13px;display:flex;flex-direction:column;gap:8px;transition:transform .16s,border-color .16s}
-.world-card:hover{transform:translateY(-2px);border-color:rgba(31,162,255,.55)}
-.world-card.active{border-color:#3ce6b0;box-shadow:0 0 0 1px rgba(60,230,176,.4),0 10px 24px rgba(0,0,0,.35)}
-.world-top{display:flex;align-items:center;gap:10px}
-.world-name{font-size:15px;font-weight:800;color:#eaf6ff;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.world-mode{font-size:10px;font-weight:800;color:#04263a;background:linear-gradient(135deg,#83e6ff,#1fa2ff);padding:3px 10px;border-radius:999px;white-space:nowrap}
-.world-info{font-size:12px;color:#c7d9ec;opacity:.92}
-.world-now{font-size:11.5px;font-weight:700;color:#3ce6b0}
-.world-actions{display:flex;gap:8px}
-.world-go{flex:1;padding:9px 12px;border:none;border-radius:10px;font-family:inherit;font-size:13px;font-weight:800;color:#04263a;
-  background:linear-gradient(135deg,#3ce6b0,#0f9e6e);cursor:pointer;transition:filter .15s}
-.world-go:hover{filter:brightness(1.12)}
-.world-del{padding:9px 14px;border-radius:10px;font-family:inherit;font-size:13px;font-weight:700;color:#ffd7d7;
-  background:rgba(120,20,20,.5);border:1px solid rgba(255,90,90,.45);cursor:pointer;transition:all .15s}
-.world-del:hover{background:rgba(160,30,30,.6)}
-.world-del.armed{background:linear-gradient(135deg,#ff6b6b,#c0392b);color:#fff;border-color:transparent}
-.world-add{text-align:center !important;border-left:3px solid #3ce6b0 !important}
-.world-add:disabled{opacity:.5;cursor:default;transform:none !important}
-.world-field{display:flex;flex-direction:column;gap:7px}
-.world-input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;font-family:inherit;font-size:14px;
-  color:#eaf6ff;background:rgba(6,20,36,.72);border:1px solid rgba(255,255,255,.2);outline:none}
-.world-input:focus{border-color:#1fa2ff;box-shadow:0 0 0 3px rgba(31,162,255,.22)}
-.world-input::placeholder{color:rgba(220,236,255,.4)}
-.mode-pick{text-align:left;font-family:inherit}
-.world-create{width:100%;padding:14px 18px;border:none;border-radius:12px;font-family:inherit;font-size:15px;font-weight:800;
-  letter-spacing:.05em;color:#04263a;background:linear-gradient(135deg,#83e6ff,#1fa2ff);cursor:pointer;
-  transition:transform .15s,filter .15s;box-shadow:0 10px 24px rgba(31,162,255,.3)}
-.world-create:hover{transform:translateY(-2px);filter:brightness(1.08)}
 
 /* ================= OYUN İÇİ GUI: KOYU MAVİ + PARŞÖMEN VURGULAR ================= */
 /* (Ana menü ve menü ekranları hariç — onlar koyu temada kalır.) */
@@ -431,7 +351,6 @@ body.in-menu .hud{display:none!important}
 .hstat{flex:1 1 0;min-width:86px;padding:7px 10px;border-radius:11px;background:rgba(6,20,36,.66);border:1px solid rgba(143,216,255,.2);display:flex;flex-direction:column;gap:1px}
 .hstat .k{font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.9;font-weight:800;color:#8fd8ff}
 .hstat .v{font-size:14px;font-weight:900;margin-top:1px;color:#ffd24a}
-.hstat .v.blue{color:#8fd8ff}
 .hstat .v.green{color:#3ce6b0}
 .harbor-nav{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex-shrink:0}
 .harbor-nav .menu-btn{font-size:13px;padding:10px 12px;letter-spacing:.04em}
@@ -530,7 +449,6 @@ body.in-menu .hud{display:none!important}
 .inv-card.active{background:linear-gradient(100deg,rgba(31,162,255,.3),rgba(31,162,255,.1));
   border-color:#5cb8ff;box-shadow:0 8px 24px rgba(31,162,255,.28),inset 0 1px 0 rgba(255,255,255,.16)}
 .inv-card img{width:54px;height:34px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}
-.inv-card .ic{width:38px;height:34px;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
 .inv-card .im{flex:1;min-width:0}
 .inv-card .nm{font-size:13px;font-weight:800;color:#eaf6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .inv-card .sub{font-size:11px;color:#b6d2e8;opacity:.9;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -544,26 +462,6 @@ body.in-menu .hud{display:none!important}
 .inv-section{font-size:10.5px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:#8fd8ff;opacity:.85;margin:4px 0 0}
 .inv-section:first-child{margin-top:0}
 
-.mk-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:rgba(6,20,36,.6);
-  border:1px solid rgba(255,255,255,.11)}
-.mk-ico{font-size:20px;width:28px;text-align:center;flex-shrink:0}
-.mk-main{flex:1;min-width:0}
-.mk-name{font-size:13px;font-weight:800;color:#eaf6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mk-sub{font-size:11.5px;opacity:.8;margin-top:1px;color:#bcd6ea}
-.mk-price{text-align:right;min-width:104px;flex-shrink:0}
-.mk-price .p{font-size:14px;font-weight:900;color:#ffd24a}
-.mk-price .t{font-size:10.5px;font-weight:800;margin-top:1px}
-.mk-price .t.up{color:#3ce6b0}
-.mk-price .t.down{color:#ff6b6b}
-.mk-price .t.flat{color:#9fb2c4}
-.mk-actions{display:flex;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
-.mk-btn{padding:7px 10px;border-radius:8px;border:none;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;
-  background:rgba(255,255,255,.12);color:#eaf6ff;transition:filter .14s,transform .14s;white-space:nowrap}
-.mk-btn:hover{filter:brightness(1.15);transform:translateY(-1px)}
-.mk-btn:disabled{opacity:.4;cursor:default;transform:none;filter:none}
-.mk-btn.sell{background:linear-gradient(135deg,#3ce6b0,#0f9e6e);color:#04263a}
-.mk-btn.buy{background:linear-gradient(135deg,#ffd24a,#ff8c1a);color:#3a2604}
-.mk-btn.repair{background:linear-gradient(135deg,#1fa2ff,#12d8fa);color:#04263a}
 .mk-empty{padding:16px 10px;text-align:center;font-size:13px;opacity:.85;line-height:1.5}
 .mk-wide{width:100%;padding:11px 14px;border-radius:11px;border:none;font-family:inherit;font-size:13px;font-weight:900;
   cursor:pointer;background:linear-gradient(135deg,#3ce6b0,#0f9e6e);color:#04263a;transition:filter .15s}
