@@ -8,10 +8,67 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 
 ## Model sistemi
 
-- `script.js`: altı gemi, adalar, limanlar, canlılar ve ekipmanların temel geometrileri ile oyun mantığı.
-- `model-details.js`: önbellekli ahşap/yelken dokuları, gemi korkulukları ve denizcilik detayları, palmiye yaprakları, martı kanatları, menteşeli sandıklar ve oltalar.
-- Yeni gemi detayları aynı malzemeye göre birleştirilir. Radar, yelken ve sandık kapağı gibi hareketli parçalar ayrı tutulur.
-- Dokular Canvas ile yerel üretilir; ek model/doku indirmesi veya yeni çalışma zamanı kütüphanesi yoktur.
+- `script.js`: **on gemi** (kalyon, sloop, şilep, römorkör, katamaran, yat, balıkçı teknesi, buharlı vapur, yarış teknesi, firkateyn), adalar, limanlar, canlılar ve ekipmanların temel geometrileri ile oyun mantığı.
+- `model-details.js`: önbellekli ahşap/yelken dokuları, gemi korkulukları, gemiye özgü denizcilik detayları (balık ağı, can simidi, krom tutunma borusu, ırgat, borda kuşağı...), palmiye yaprakları, martı kanatları, menteşeli sandıklar ve oltalar.
+- **Doku sistemi**: `surfaceTexture(kind)` ahşap/yelken/pruva dokularını, `detailTexture(kind)` + `withTexture(mat, kind, x, y)` ise 12 prosedürel doku türünü (`grain, plank, plaster, roof, stone, rock, metal, bark, leather, carbon, paper, scale, rope`) üretip malzemelere uygular. Doku türleri ada zeminleri, palmiye/çam gövdeleri, kayalar, liman duvar/çatı/kaplamaları, metal parçalar, kordeler, balıklar, kristaller ve gövde/yükseltme panellerinde kullanılır.
+- Dokular Canvas ile yerel üretilir; tür başına bir kez oluşturulup önbelleğe alınır. Ek model/doku indirmesi veya yeni çalışma zamanı kütüphanesi yoktur.
+- Yeni gemi detayları aynı malzemeye göre birleştirilir (`batchDetails`). Radar, yelken, yükseltme parçaları ve sandık kapağı gibi hareketli parçalar ayrı tutulur.
+- Adadaki statik parçalar `mergeIslandStatics` ile tek mesh'e indirilir; düz renkli malzemeler vertex rengine çevrilir. **Dikkat:** dokulu *ve* `vertexColors` kullanan malzemelerde (ör. grain dokulu ada arazi) `color` attribute'u korunur — silinirse three.js `vColor`'u (0,0,0) okur ve yüzey tümüyle siyah görünür.
+
+## Gemiler, önizleme ve yükseltmeler
+
+- **Gemi Mağazası** kart listesi; bir gemiye basınca **3D önizleme** yuvarlak zeminin tam ortasında döner ve altındaki `#shipStats` panelinde **hız / ivme / manevra / dayanıklılık** barları ile boy, genişlik, tip ve tonaj yazar (`shipStatValues`, `shipStatRefs`, `showShipStats`, `hideShipStats`).
+- Önizleme ortalaması `contactPoint(obj, box)` ile **taban temas noktasına** göre yapılır; eğik duran oltalar/kürekler artık dairenin dışına taşmaz. Model `previewSpin` sarıcı grubu üzerinden kendi yerinde döner, kamera sabittir.
+- **Gemi Yükseltmeleri** satın alındığı anda gemide 3D olarak görünür (`applyUpgrades`): pervane (`buildPropUnit` — seviyeye göre kanat sayısı ve yarıçap, üst seviyede kavitasyon halkası), gövde güçlendirme (`buildHullPlate` — perçinli zırh plakaları + altın kuşak + baş/kıç takviyesi) ve radar (`buildRadarUnit` — dönen bar/çanak anten + artan görüş mesafesi).
+
+## Borsa (Borsa Radyosu)
+
+- **Borsa Radyosu** eşyası alınınca ana menüde **Borsa** düğmesi görünür (yalnızca `items.radio` varken) ve limandaki borsa paneli açılır.
+- Borsa ekranı (`renderBorsaMenu`): liman seçimi (çip listesi), mal seçimi, mal fiyat listesi ve seçili malın fiyat geçmişi.
+- Fiyat grafiği sütun değil **çizgi grafiğidir** (`drawPriceChart`): renk geçişli alan dolgusu, veri noktaları, en düşük/en yüksek etiketleri ve son fiyat kesikli çizgisi. Liman borsa paneli ile ana menü Borsa ekranı aynı çizimi paylaşır.
+
+## Dünyalar
+
+- Dünya oluşturma ekranındaki önizleme, eski küre yerine **gerçek oyun dünyasıdır** (`buildWorldModel(seed)`): `genIslands`/`islandH` ile aynı adalar, renkli arazi, ağaç noktaları, deniz feneri kulesi, liman iğnesi ve dünya sınırı halkası. Tohum değişince adaların yeri, boyu ve rengi de değişir.
+- `mountMiniViewer` yassı modellerde (harita) tepeden, dik modellerde (gemi/eşya) hafif açıyla kamera kullanır.
+
+## Adalar & biyomlar
+
+- Her dünyada **14 ada** üretilir (`ISLAND_SLOTS`); ada yerleşimi tohumdan gelir (`genIslands`) ve harita yarıçapı ~1750 birime yayılır (büyük harita `MAP_BASE` 4200, `MAP_LIMIT` 3200).
+- Her adanın bir **biyomu** vardır (`BIOMES`): **Tropikal, Ormanlı, Volkanik, Buzul, Mercan, Kızıl Kaya, Mistik**. Biyom; arazi renk paletini (kum/çim/orman/kaya/resif), yükseklik profilini (`pow` ile tepe dikliği), arazi dokusunu (`grain/rock/plaster/stone`) ve bitki örtüsünü belirler.
+- Biyom seçimi bölgeye göre ağırlıklıdır (`BIOME_BY_REGION`): kuzeyde buzul/orman, doğuda mercan/tropikal, güneyde volkanik/kızıl kaya, batıda mistik/orman. Gök ve deniz rengiyle birlikte ada listesi de değişir.
+- Bitki örtüsü türleri: **palmiye, çam (buzulda karla kaplı ton), buz kütlesi, kristal küme (emissive), kuru ağaç, kaya** (`buildIslandProps`). Volkanik/mercan gibi biyomlarda kaya tonu ve çam tonu `BIOME_PROP` ile değişir.
+- Minimap, büyük harita ve dünya oluşturma 3D önizlemesi adaları **biyom renkleriyle** çizer.
+- Su shader'ı 16 ada slotunu destekler (`uIsl[16]`, `uIslN` ile sınırlanır) → kıyı köpüğü/sığ su tüm adalarda çalışır.
+
+## Hazineler (nadirliğe göre modeller)
+
+- Toplam **20 hazine** (`TOTAL_TREASURE`); 12'si adaların çevresine, kalanı geniş haritaya dağıtılır. Haritadan gelen X işareti Mistik kalitede sandık verir.
+- Sandık görseli nadirliğe göre değişir (`buildTreasureModel(q)` → `treasureDecor`):
+  - **Sıradan** → klasik ahşap sandık (temel model, ek süs yok; 7 parça),
+  - **Nadir** → gümüş kuşaklar + mavi mühürlü kilit + parıltı bulutu + mavi ışın,
+  - **Efsanevi** → mor büyülü sandık: iki **çalışan büyü halkası** (additive) + parlayan taşlar + mor ışın,
+  - **Mitik** → altın sandık: dört **ışın direği** + halkalar + yoğun parıltı bulutu + altın ışın.
+- Aynı süs sistemi kazma mini oyununda, envanter görselinde (`invPhoto(type, name, q)`) ve açılış cutscene'inde (`buildOpenableChest(q)` — kapak süsleri ayrı gruba eklenir, açılış animasyonu bozulmaz) kullanılır.
+- Işın rengi/opaklığı nadirliğe göre ayarlanır (`TREASURE_BEAM`).
+
+## Görevler
+
+- Görevler **oyuncu seçtikten sonra** sayılır: `pickQuest` seçim anındaki istatistiği taban alır (`activeQuestBase`); seçilmeden önce yapılanlar ilerlemeyi artırmaz ve görev kartları seçilmeden **"0 / hedef"** gösterir (`questProg`). Görev yalnızca aktifken tamamlanır (`checkActiveQuest`) → ödül ekranı açılır.
+- Kart butonu yalnızca «🎯 Görevi Seç» / «✔ Aktif Görev» durumlarını gösterir.
+
+## Ayarlar (Grafikler / Kontroller / Ses)
+
+Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kategoriye** ayrılmıştır (`renderSettingsMenu`); alt ekranların «Geri» düğmesi ana menüye değil Ayarlar kategorilerine döner.
+
+- **Grafikler** (`renderSettingsGfx`): grafik kalitesi, çözünürlük ölçeği, AA, deniz detayı, görüş mesafesi, FPS sayacı.
+- **Kontroller** (`renderSettingsCtrl`): fare hassasiyeti (0.3–2.5×), ters Y ekseni, kamerayı otomatik ortalama, kamera mesafesi (14–110 m) + tuş listesi.
+- **Ses Ayarları** (`renderSettingsAudio`): dört bağımsız kanal —
+  - **Ana Ses** (`volMaster`) tüm sesleri ölçekler,
+  - **Deniz & Hava Durumu** (`volAmbient`) dalga/rüzgâr/yağmur,
+  - **Buton Sesleri** (`volUi`) tüm menü/HUD tıkları (`uiClick`, global tıklama delegasyonu),
+  - **Uyarı Sesleri** (`volAlert`) korna, gök gürültüsü, çarpışma ve düşük gövde uyarıları (`warnSfx`).
+  - Kaydırıcı oynatılırken ses motoru kurulur/açılır ve ayar anında duyulur; «Sessize Al» düğmesi M tuşuyla aynı işi yapar.
 
 ## Kontrol
 
@@ -19,7 +76,7 @@ Node.js kuruluysa proje kökünde `node --check script.js` ve `node --check mode
 
 ## Grafik ayarları & performans
 
-Menü → **Ayarlar** bölümündeki ayarlar `localStorage`'a (`acikdeniz_settings_v1`) kaydedilir ve seçim anında uygulanır:
+Menü → **Ayarlar → Grafikler** bölümündeki ayarlar `localStorage`'a (`acikdeniz_settings_v1`) kaydedilir ve seçim anında uygulanır (ses ve kontrol ayarları aynı kayıtta tutulur):
 
 - **Grafik Kalitesi** (Düşük/Orta/Yüksek): gölgeler (yalnızca yüksek), yağmur parçacık üst sınırı, balık sürüsü, martı ve yunus sayısı, dümen izi/köpük parçacık oranı, gemi süs detayları, deniz örgüsü yoğunluğu ve görüş mesafesi tavanını birlikte ayarlar.
 - **Çözünürlük Ölçeği** (%50–%125): `renderer.setPixelRatio` üzerinden çizim çözünürlüğünü ölçekler (en büyük GPU kazancı).
@@ -28,4 +85,4 @@ Menü → **Ayarlar** bölümündeki ayarlar `localStorage`'a (`acikdeniz_settin
 - **Görüş Mesafesi**: `RENDER_DIST` + sis yoğunluğu (ada ve hazine görünürlüğü bu değere bağlı).
 - **FPS Sayacı**: HUD'un alt-orta kısmında küçük bir rozet açar (menü açıkken de görünür → ayarın etkisi anında izlenir).
 
-Kare başına CPU maliyeti düşük tutulur: HUD/pusula/minimap 10 Hz güncellenir, saat yalnız dakika değişince yazılır, boş parçacık sistemleri döngüyü atlar, uzak adalar frustum + mesafe ile gizlenir.
+Kare başına CPU maliyeti düşük tutulur: HUD/pusula/minimap **grafik kalitesine göre 60 Hz (yüksek/orta) veya 15 Hz (düşük)** güncellenir, başarım kontrolü ~0.4 sn'de bir çalışır, saat yalnız dakika değişince yazılır, boş parçacık sistemleri döngüyü atlar, uzak adalar frustum + mesafe ile gizlenir. Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açıkken 4 saniye boyunca görünür (`flashItemHud`).

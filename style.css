@@ -213,6 +213,10 @@ body.in-menu .hud{display:none!important}
 .set-opt{flex:1;padding:7px 10px;border-radius:9px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;
   background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#dcecff}
 .set-opt.sel{background:linear-gradient(135deg,#1fa2ff,#12d8fa);color:#04263a;border-color:transparent}
+/* ---- AYARLAR: kaydırıcı değeri + alt ekran düğmeleri ---- */
+#subBody .menu-btn{width:100%}          /* Mağaza düğmeleriyle aynı görünüm, tam genişlik */
+.set-t{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.set-val{font-size:12px;font-weight:900;color:#7ef0b0;font-variant-numeric:tabular-nums}
 .ctrl-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;background:rgba(6,20,36,.42);border:1px solid rgba(255,255,255,.1)}
 .ctrl-key{min-width:150px;font-size:12px;font-weight:800;color:#ffd24a}
 .ctrl-desc{font-size:12.5px;color:#dcecff;opacity:.9}
@@ -743,3 +747,48 @@ body.in-menu .hud{display:none!important}
   font-variant-numeric:tabular-nums;font-feature-settings:"tnum";white-space:nowrap}
 #fpsRow b{color:#7ef0b0}
 #fpsRow span{opacity:.7;font-weight:600;font-size:11px}
+
+/* ---- GEMİ İSTATİSTİKLERİ (gemi mağazası → önizlemenin altında) ---- */
+#shipStats{position:absolute;left:50%;bottom:18px;transform:translate(-50%,14px);z-index:52;pointer-events:none;
+  width:min(520px,46vw);padding:11px 14px 10px;border-radius:14px;display:flex;flex-direction:column;gap:5px;
+  background:linear-gradient(160deg,rgba(8,26,44,.88),rgba(4,12,22,.92));border:1px solid rgba(143,216,255,.3);
+  box-shadow:0 14px 34px rgba(0,0,0,.45);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+  opacity:0;transition:opacity .3s,transform .3s}
+#shipStats.show{opacity:1;transform:translate(-50%,0)}
+#shipStats .ss-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#shipStats .ss-name{font-size:15px;font-weight:800;color:#eaf6ff}
+#shipStats .ss-price{font-size:12.5px;font-weight:800;color:#ffd24a;white-space:nowrap}
+#shipStats .ss-desc{font-size:11.5px;color:#bcd6ea;opacity:.9}
+#shipStats .ss-row{display:flex;align-items:center;gap:8px}
+#shipStats .ss-k{width:86px;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8fd8ff}
+#shipStats .ss-bar{flex:1;height:7px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
+#shipStats .ss-bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#37d5ff,#1a6dff)}
+#shipStats .ss-v{width:96px;text-align:right;font-size:11.5px;font-weight:700;color:#dcecff;font-variant-numeric:tabular-nums}
+#shipStats .ss-foot{font-size:11px;color:#9fb8cd;margin-top:1px}
+@media (max-width:900px){#shipStats{width:calc(100vw - 40px);bottom:12px}}
+
+/* ---- ANA MENÜ BORSA EKRANI + ÇİZGİ GRAFİĞİ ---- */
+.borsa-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+.borsa-chip{padding:6px 11px;border-radius:999px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;
+  color:#dcecff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);white-space:nowrap}
+.borsa-chip:hover{background:rgba(31,162,255,.2)}
+.borsa-chip.sel{background:linear-gradient(135deg,#1fa2ff,#12d8fa);color:#04263a;border-color:transparent}
+.borsa-card{display:flex;flex-direction:column;padding:10px 12px 6px;border-radius:14px;
+  background:linear-gradient(170deg,rgba(8,26,44,.72),rgba(4,12,22,.78));border:1px solid rgba(143,216,255,.24)}
+.bm-chart{position:relative;margin-top:8px;height:172px;border-radius:12px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(0,0,0,.34),rgba(0,0,0,.14));border:1px solid rgba(255,255,255,.09)}
+.bm-chart canvas{display:block;width:100%;height:100%}
+.borsa-mrows{display:flex;flex-direction:column;gap:5px;margin-top:2px}
+.borsa-mrow{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:10px;font-family:inherit;
+  cursor:pointer;text-align:left;color:#e8f3ff;background:rgba(6,20,36,.5);border:1px solid rgba(255,255,255,.12)}
+.borsa-mrow:hover{background:rgba(31,162,255,.16)}
+.borsa-mrow.sel{border-color:#1fa2ff;background:rgba(31,162,255,.22)}
+.borsa-mrow.off{opacity:.45}
+.borsa-mrow .bm-ico{width:20px;text-align:center;flex-shrink:0}
+.borsa-mrow .bm-n{flex:1;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.borsa-mrow .bm-p{font-size:12.5px;font-weight:800;color:#ffd24a;white-space:nowrap;font-variant-numeric:tabular-nums}
+.borsa-mrow .bm-d{font-size:11.5px;font-weight:800;width:86px;text-align:right;white-space:nowrap}
+.borsa-mrow .bm-d.up{color:#3ce6b0}
+.borsa-mrow .bm-d.down{color:#ff6b6b}
+.borsa-mrow .bm-d.flat{color:#9fb2c4}
+#bmMood{font-size:12px;font-weight:800;white-space:nowrap}

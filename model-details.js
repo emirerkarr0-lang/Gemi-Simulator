@@ -30,6 +30,66 @@ export function surfaceTexture(kind) {
   tex.repeat.set(kind === 'deck' ? 0.3 : 1, kind === 'deck' ? 0.16 : 1);
   tex.anisotropy = 4; textures.set(kind, tex); return tex;
 }
+/* ------------------------------------------------------------
+   EK DOKULAR — adalar, limanlar, eşyalar ve yükseltme parçaları için.
+   Hepsı canvas ile yerel üretilir; ağ isteği/dosya gerekmez. Tür başına
+   bir kez üretilip önbelleğe alınır (repeat ayarı türe bağlıdır).
+------------------------------------------------------------ */
+const detailTex = new Map();
+// küçük yardımcılar
+function fillBase(x, col) { x.fillStyle = col; x.fillRect(0, 0, 256, 256); }
+function speckle(x, col, alpha, n, size) {
+  x.globalAlpha = alpha; x.fillStyle = col;
+  for (let i = 0; i < n; i++) { const s = size * (0.5 + Math.random()); x.fillRect(Math.random() * 256, Math.random() * 256, s, s); }
+  x.globalAlpha = 1;
+}
+function grainLines(x, col, alpha, n, vertical) {
+  x.globalAlpha = alpha; x.strokeStyle = col; x.lineWidth = 1;
+  for (let i = 0; i < n; i++) {
+    const p = Math.random() * 256;
+    x.beginPath();
+    if (vertical) { x.moveTo(p, 0); x.lineTo(p + (Math.random() * 6 - 3), 256); }
+    else { x.moveTo(0, p); x.lineTo(256, p + (Math.random() * 6 - 3)); }
+    x.stroke();
+  }
+  x.globalAlpha = 1;
+}
+const DETAIL_SPEC = {
+  // arazi üzerine çarpan ince tanecik (vertex renkleri korunur → açık gri taban)
+  grain:    { repeat: [72, 72], draw: x => { fillBase(x, '#ffffff'); speckle(x, '#7d8a72', 0.10, 520, 1.6); speckle(x, '#fffdf0', 0.10, 320, 1.4); grainLines(x, '#8b9a86', 0.05, 40, false); } },
+  plank:    { repeat: [1, 1],    draw: x => { fillBase(x, '#a9743c'); for (let i = 0; i < 5; i++) { const w = 51; x.fillStyle = '#8a5a2b'; x.fillRect(0, i * w, 256, 3); x.fillStyle = 'rgba(255,225,180,.10)'; x.fillRect(0, i * w + 3, 256, 2); } grainLines(x, '#6d4620', 0.22, 90, true); speckle(x, '#5c3a18', 0.16, 120, 1.8); } },
+  plaster:  { repeat: [2, 2],    draw: x => { fillBase(x, '#e9e3d6'); speckle(x, '#b9b0a0', 0.16, 420, 2.2); speckle(x, '#ffffff', 0.16, 260, 2); grainLines(x, '#c9c0b0', 0.07, 26, false); } },
+  roof:     { repeat: [3, 3],    draw: x => { fillBase(x, '#8d4a34'); for (let r = 0; r < 8; r++) { const y = r * 32; for (let c2 = 0; c2 < 8; c2++) { const off = (r % 2) * 16; x.fillStyle = (c2 + r) % 2 ? '#7c4030' : '#98553c'; x.fillRect(c2 * 32 + off, y, 30, 29); } x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(0, y + 29, 256, 3); } } },
+  stone:    { repeat: [2, 2],    draw: x => { fillBase(x, '#9c9c94'); speckle(x, '#7e7e78', 0.22, 520, 2.4); speckle(x, '#c2c2b8', 0.16, 320, 2); grainLines(x, '#6f6f69', 0.12, 34, false); } },
+  rock:     { repeat: [2, 2],    draw: x => { fillBase(x, '#78766f'); speckle(x, '#565550', 0.3, 620, 2.6); speckle(x, '#a8a69e', 0.2, 300, 2.2); grainLines(x, '#4a4944', 0.16, 30, false); } },
+  metal:    { repeat: [2, 1],    draw: x => { fillBase(x, '#b9c0c6'); grainLines(x, '#8f979e', 0.22, 150, true); grainLines(x, '#e6ecf0', 0.14, 90, true); speckle(x, '#6f767c', 0.08, 90, 1.6); } },
+  bark:     { repeat: [1, 3],    draw: x => { fillBase(x, '#6f5133'); grainLines(x, '#4e3620', 0.3, 120, true); grainLines(x, '#8f6b45', 0.2, 60, true); speckle(x, '#3d2a17', 0.18, 180, 1.8); } },
+  leather:  { repeat: [1, 1],    draw: x => { fillBase(x, '#2f3134'); for (let y = 0; y < 256; y += 22) { x.fillStyle = '#23252700'; x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(0, y, 256, 3); x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, y + 18, 256, 4); } speckle(x, '#4a4d52', 0.14, 200, 2); } },
+  carbon:   { repeat: [2, 2],    draw: x => { fillBase(x, '#24282e'); x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = 2; for (let i = -256; i < 256; i += 8) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 256, 256); x.stroke(); } x.strokeStyle = 'rgba(0,0,0,.5)'; for (let i = -256; i < 256; i += 8) { x.beginPath(); x.moveTo(i + 4, 0); x.lineTo(i + 260, 256); x.stroke(); } } },
+  paper:    { repeat: [1, 1],    draw: x => { fillBase(x, '#e3d3a8'); speckle(x, '#c8b78c', 0.22, 420, 3); speckle(x, '#f4ecd2', 0.2, 260, 2.6); grainLines(x, '#b9a679', 0.1, 24, false); } },
+  scale:    { repeat: [4, 4],    draw: x => { fillBase(x, '#dfe6ea'); for (let r = 0; r < 16; r++) for (let c2 = 0; c2 < 16; c2++) { const off = (r % 2) * 8; x.strokeStyle = 'rgba(70,90,105,.25)'; x.beginPath(); x.arc(c2 * 16 + off, r * 16, 8, 0, Math.PI); x.stroke(); } speckle(x, '#ffffff', 0.12, 160, 1.6); } },
+  rope:     { repeat: [3, 3],    draw: x => { fillBase(x, '#b8a57d'); x.strokeStyle = 'rgba(120,100,70,.45)'; x.lineWidth = 3; for (let i = -256; i < 256; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 256, 256); x.stroke(); } x.strokeStyle = 'rgba(255,240,210,.25)'; x.lineWidth = 2; for (let i = -256; i < 256; i += 12) { x.beginPath(); x.moveTo(i + 6, 0); x.lineTo(i + 262, 256); x.stroke(); } } }
+};
+export function detailTexture(kind) {
+  if (detailTex.has(kind)) return detailTex.get(kind);
+  const spec = DETAIL_SPEC[kind] || DETAIL_SPEC.stone;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  spec.draw(cv.getContext('2d'));
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(spec.repeat[0], spec.repeat[1]); t.anisotropy = 4;
+  detailTex.set(kind, t);
+  return t;
+}
+// Malzemeye doku uygular (varsa atlar) — kod kısa kalsın diye yardımcı.
+export function withTexture(mat, kind, x = 1, y = null) {
+  if (!mat || mat.map) return mat;
+  const t = detailTexture(kind);
+  if (x !== 1 || y !== null) { const c = t.clone(); c.needsUpdate = true; c.repeat.set(x, y == null ? x : y); mat.map = c; }
+  else mat.map = t;
+  mat.needsUpdate = true;
+  return mat;
+}
 const material = (color, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return m;
@@ -63,11 +123,15 @@ function batchDetails(group) {
 export function improveShip(model, index) {
   const { group, L, B, dY } = model, details = new THREE.Group();
   details.name = 'Denizcilik detayları';
-  const metal = material(index === 0 ? 0xb69654 : 0xb2c3cd, 0.32, 0.72);
-  const rope = material(0xb8a57d, 0.95), white = material(0xe7e7dc, 0.72), dark = material(0x1d3444, 0.25, 0.3);
+  const metal = withTexture(material(index === 0 ? 0xb69654 : 0xb2c3cd, 0.32, 0.72), 'metal', 3, 1);
+  const rope = withTexture(material(0xb8a57d, 0.95), 'rope', 4, 4), white = material(0xe7e7dc, 0.72), dark = material(0x1d3444, 0.25, 0.3);
   const widthAt = z => {
     const s = z / (L / 2);
-    return B / 2 * (1 - Math.pow(Math.max(s, 0), [2, 1.5, 2.2, 2.4, 1.7, 2.6][index])) * (1 - 0.3 * Math.max(-s, 0) ** 2);
+    // Gemi başına incelme katsayısı. Yeni gemiler eklendiğinde tabloda boşluk olursa
+    // NaN üretmemesi için güvenli varsayılana (2) düşer.
+    const TAPER = [2, 1.5, 2.2, 2.4, 1.7, 2.6, 1.85, 1.65, 2.0, 2.1];
+    const taper = (TAPER[index] !== undefined) ? TAPER[index] : 2;
+    return B / 2 * (1 - Math.pow(Math.max(s, 0), taper)) * (1 - 0.3 * Math.max(-s, 0) ** 2);
   };
   for (const side of [-1, 1]) {
     const rails = [];
@@ -122,6 +186,88 @@ export function improveShip(model, index) {
       const pillow = box(0.78, 0.14, 0.6, white, side * 0.64, dY + 0.48, 3); pillow.rotation.x = -0.2; details.add(pillow);
     }
     details.add(sphere(0.32, white, 0.72, dY + 3.2, -3.8));
+  } else if (index === 6) {
+    // Balıkçı teknesi: bordadan sarkıtılan balık ağı + mantar şamandıralar + ağ serpme kolu
+    const xr = -B * 0.46;
+    for (let r = 0; r < 6; r++) {                              // ağ (yatık gözler)
+      const y = dY - 0.02 - r * 0.15, zc = L * 0.16 - r * 0.06;
+      details.add(tube([[xr, y, zc - 0.95], [xr * 1.14, y + 0.04, zc + 0.95]], 0.012, rope));
+    }
+    for (let c2 = 0; c2 < 5; c2++) {                            // ağ (dikey gözler)
+      const zc = -L * 0.03 + c2 * 0.44;
+      details.add(tube([[xr, dY, zc], [xr * 1.14, dY - 0.82, zc]], 0.012, rope));
+    }
+    for (let m = 0; m < 4; m++)                                 // üst yakada mantar şamandıralar
+      details.add(sphere(0.075, white, xr * 1.05, dY + 0.03, -L * 0.03 + m * 0.44));
+    const boom = cylinder(0.05, 0.06, 2.2, metal, -B * 0.3, dY + 1.9, L * 0.16);
+    boom.rotation.z = -0.9; details.add(boom);                  // ağ serpme kolu
+    details.add(tube([[-B * 0.3, dY + 1.9, L * 0.16], [xr * 1.1, dY + 0.1, L * 0.18]], 0.01, rope));
+  } else if (index === 7) {
+    // Buharlı vapur: yolcu güvertesi korkulukları + can simitleri + baca halatları
+    const decks = [
+      { y: dY + 1.76, hx: B * 0.36, z0: -L * 0.28, z1: L * 0.16 },
+      { y: dY + 3.24, hx: B * 0.27, z0: -L * 0.19, z1: L * 0.06 }
+    ];
+    for (const dk of decks) for (const side of [-1, 1]) {
+      const pts = [];
+      for (let n = 0; n <= 12; n++) {
+        const z = dk.z0 + n / 12 * (dk.z1 - dk.z0);
+        pts.push([side * dk.hx, dk.y + 0.5, z]);
+      }
+      details.add(tube(pts, 0.03, metal), tube(pts.map(([x, y, z]) => [x, y - 0.28, z]), 0.022, metal));
+      for (let n = 0; n <= 12; n += 3) {
+        const z = dk.z0 + n / 12 * (dk.z1 - dk.z0);
+        details.add(cylinder(0.022, 0.026, 0.5, metal, side * dk.hx, dk.y + 0.25, z));
+      }
+    }
+    for (const z of [-L * 0.24, -L * 0.04, L * 0.12]) for (const side of [-1, 1]) {
+      const lb = mesh(new THREE.TorusGeometry(0.19, 0.055, 6, 18), white, side * B * 0.37, dY + 1.15, z);
+      lb.rotation.y = Math.PI / 2; details.add(lb);             // can simidi (borda üstü)
+    }
+    for (const side of [-1, 1])
+      details.add(tube([[side * 0.5, dY + 6.85, -1.2], [side * B * 0.36, dY + 1.9, -1.2]], 0.012, rope));
+  } else if (index === 8) {
+    // Yarış teknesi: krom baş tutunma borusu + babalar + kuyruk kanadı
+    for (const side of [-1, 1]) {
+      const pts = [];
+      for (let n = 0; n <= 8; n++) {
+        const t = n / 8, x = side * B * 0.42 * (1 - t * 0.72), y = dY + 0.6 + t * 0.2, z = -0.2 + t * L * 0.44;
+        pts.push([x, y, z]);
+        if (n % 4 === 0) details.add(cylinder(0.024, 0.028, Math.max(0.2, y - dY + 0.02), metal, x, (dY + y) / 2, z));
+      }
+      details.add(tube(pts, 0.03, metal));
+      const cleat = cylinder(0.035, 0.035, 0.44, metal, side * B * 0.36, dY + 0.34, -L * 0.32);
+      cleat.rotation.x = Math.PI / 2; details.add(cleat);       // bağlama babası
+      details.add(box(0.06, 0.06, 0.12, metal, side * B * 0.36, dY + 0.3, -L * 0.32));
+    }
+    const fin = box(B * 0.82, 0.05, 0.34, dark, 0, dY + 1.0, -L * 0.42);
+    fin.rotation.x = -0.38; details.add(fin);                   // kuyruk kanadı
+    for (const side of [-1, 1]) details.add(cylinder(0.04, 0.05, 0.5, metal, side * B * 0.34, dY + 0.66, -L * 0.42));
+  } else if (index === 9) {
+    // Firkateyn: borda kuşağı + halat babaları + güverte ızgaraları + ırgat
+    for (const side of [-1, 1]) {
+      const pts = [];
+      for (let n = 0; n <= 16; n++) {
+        const z = -L * 0.46 + n / 16 * L * 0.92;
+        pts.push([side * widthAt(z) * 0.99, dY + 0.14, z]);
+      }
+      details.add(tube(pts, 0.05, dark));                       // siyah borda kuşağı
+      for (let n = 0; n < 5; n++) {
+        const z = -L * 0.34 + n * L * 0.17, x = side * widthAt(z) * 0.9;
+        details.add(cylinder(0.06, 0.075, 0.32, metal, x, dY + 0.16, z));
+        details.add(box(0.42, 0.08, 0.1, metal, x, dY + 0.3, z));   // halat babası
+      }
+    }
+    for (const gz of [L * 0.22, -L * 0.16]) {                   // güverte ızgaraları (lumbuz kapakları)
+      details.add(box(1.5, 0.04, 1.1, dark, 0, dY + 0.03, gz));
+      for (let n = 0; n < 5; n++) details.add(box(1.5, 0.035, 0.05, metal, 0, dY + 0.06, gz - 0.42 + n * 0.21));
+    }
+    details.add(cylinder(0.32, 0.4, 0.5, dark, 0, dY + 0.25, L * 0.36));    // ırgat tamburu
+    for (let n = 0; n < 8; n++) {                               // ırgat kolları (yıldız)
+      const a = n / 8 * 6.283;
+      const bar = box(0.86, 0.055, 0.055, metal, Math.cos(a) * 0.42, dY + 0.44, L * 0.36 + Math.sin(a) * 0.42);
+      bar.rotation.y = -a; details.add(bar);
+    }
   }
   group.add(details); batchDetails(details);
   model.sails.forEach(s => { s.material.map = surfaceTexture('canvas'); s.material.needsUpdate = true; });
@@ -155,7 +301,7 @@ export function gullWingGeometry() {
 export function detailedChest() {
   const g = new THREE.Group(), lid = new THREE.Group();
   const wood = material(0x92613b, 0.8); wood.map = surfaceTexture('wood');
-  const inside = material(0x302117, 0.95), gold = material(0xd5ad58, 0.3, 0.72), iron = material(0x30383d, 0.48, 0.65);
+  const inside = material(0x302117, 0.95), gold = withTexture(material(0xd5ad58, 0.3, 0.72), 'metal', 2, 2), iron = withTexture(material(0x30383d, 0.48, 0.65), 'metal', 3, 3);
   // Gerçek boş iç hacim: kapak açıldığında ahşap blok görünmez.
   g.add(box(1.48, 0.1, 1.04, wood, 0, -0.35, 0), box(1.28, 0.02, 0.84, inside, 0, -0.29, 0));
   for (const s of [-1, 1]) {
@@ -195,8 +341,9 @@ export function detailedChest() {
 export function detailedRod(i) {
   const g = new THREE.Group(), rod = new THREE.Group(); rod.rotation.z = 0.5; g.add(rod);
   const length = [4.6, 5.2, 5.8, 6.4][i], colors = [0xa77f48, 0x27313c, 0x295f89, 0x624083];
-  const shaft = material(colors[i], i ? 0.4 : 0.85, i ? 0.25 : 0);
-  const metal = material(i > 1 ? 0xc9a550 : 0x9ba8af, 0.3, 0.75), grip = material(i === 0 ? 0x88623f : 0x282c30, 0.95);
+  const shaft = withTexture(material(colors[i], i ? 0.4 : 0.85, i ? 0.25 : 0), i === 0 ? 'plank' : 'carbon', i === 0 ? 1 : 3, i === 0 ? 4 : 3);
+  const metal = withTexture(material(i > 1 ? 0xc9a550 : 0x9ba8af, 0.3, 0.75), 'metal', 2, 2),
+        grip = withTexture(material(i === 0 ? 0x88623f : 0x282c30, 0.95), 'leather', 1, 2);
   rod.add(cylinder(0.012, 0.045, length, shaft, 0, length / 2, 0), cylinder(0.055, 0.06, 0.8, grip, 0, 0.1, 0));
   for (let k = 0; k < 9; k++) rod.add(cylinder(0.057, 0.057, 0.014, metal, 0, -0.22 + k * 0.08, 0));
   for (let k = 1; k <= 5; k++) {

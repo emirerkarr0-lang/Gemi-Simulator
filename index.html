@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=23">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -128,7 +128,7 @@
       <div id="borsaChartWrap"><canvas id="borsaChart"></canvas></div>
       <div class="borsa-caption"><span id="borsaLow">—</span><span id="borsaHigh">—</span></div>
       <div id="borsaList"></div>
-      <div class="borsa-foot">Sütunlar fiyat geçmişini gösterir<br>Yeşil: yükseldi · Kırmızı: düştü</div>
+      <div class="borsa-foot">Çizgi grafiği fiyat geçmişini gösterir<br>Yeşil: yükseldi · Kırmızı: düştü</div>
     </aside>
 
     <!-- SAĞ: 3D model + sat -->
@@ -206,6 +206,7 @@
       <button class="menu-btn" data-shop="Dünyalar">Dünyalar</button>
       <button id="btnShop" class="menu-btn">Mağaza</button>
       <button class="menu-btn" data-shop="Görevler">Görevler</button>
+      <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button class="menu-btn" data-shop="Başarımlar">Başarımlar</button>
       <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
@@ -234,12 +235,14 @@
       <div id="subBody"></div>
     </div>
   </div>
+  <!-- GEMİ İSTATİSTİKLERİ — gemi mağazasında önizlemenin altında görünür -->
+  <div id="shipStats"></div>
   <div id="actionBar">
     <button id="buyBtn">🛒 Satın Al</button>
   </div>
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=19"></script>
+<script type="module" src="script.js?v=23"></script>
 </body>
 </html>
