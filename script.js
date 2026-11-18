@@ -47,7 +47,7 @@ function makeRenderer(aa) {
 let renderer = makeRenderer(false);
 // Kalite ön ayarlarının türettiği çalışma zamanı limitleri (döngüde sıkça okunur).
 const GFX = { low: false, rain: 6000, fish: 150, gulls: 14, dolphins: 3, wakeRate: 1, seaDet: 1,
-  sailN: 1, waterGeo: '110x160' };
+  waterGeo: '110x160' };
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xaaccee, 0.0012);
@@ -185,11 +185,12 @@ vec3 skyBase(vec3 d){
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
   uniforms: { ...U, uMoonDir:{value:new THREE.Vector3(0,-1,0)}, uStars:{value:0}, uFlash:{value:0},
+    uMeteor:{value:new THREE.Vector4(0,0,0,0)},
     uCloudLight:{value:new THREE.Color(1,1,1)}, uCloudDark:{value:new THREE.Color(.5,.5,.55)}, uCloudOff:{value:new THREE.Vector2()} },
   vertexShader: `varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
   varying vec3 vDir;
-  uniform vec3 uMoonDir; uniform float uStars; uniform float uFlash; uniform vec3 uCloudLight; uniform vec3 uCloudDark; uniform vec2 uCloudOff;
+  uniform vec3 uMoonDir; uniform float uStars; uniform float uFlash; uniform vec4 uMeteor; uniform vec3 uCloudLight; uniform vec3 uCloudDark; uniform vec2 uCloudOff;
   ${GL_NOISE}${GL_SKY}
   void main(){
     vec3 d=normalize(vDir);
@@ -204,6 +205,22 @@ const skyMat = new THREE.ShaderMaterial({
       if(h>0.982){ vec2 f=fract(sp)-0.5-(vec2(hash(id+1.3),hash(id+7.9))-0.5)*0.6;
         float b=smoothstep(0.13,0.0,length(f))*(0.5+0.5*sin(h*400.0));
         col+=vec3(1.0,0.95,0.9)*b*uStars*smoothstep(0.0,0.25,d.y); }
+    }
+    // Kayan yıldız (meteor): A→B büyük çember yayı üzerinde ilerleyen ince iz.
+    // uMeteor = (ilerleme 0..1, 0, tohum, güç). uStars ile çarpılır → yalnız gece/açık havada görünür.
+    if(uMeteor.w>0.001){
+      float ma=uMeteor.z*6.2831853;
+      float mh=0.30+0.50*fract(uMeteor.z*3.137);
+      vec3 mA=normalize(vec3(cos(ma),mh,sin(ma)));
+      vec3 mB=normalize(vec3(cos(ma+0.85),mh-0.38,sin(ma+0.85)));
+      vec3 mAB=mB-mA;
+      float mt=clamp(dot(d-mA,mAB)/max(dot(mAB,mAB),1e-5),0.0,1.0);
+      float md2=length(d-(mA+mAB*mt));
+      float mAlive=step(mt,uMeteor.x);
+      float mTail=smoothstep(uMeteor.x-0.5,uMeteor.x,mt);
+      float mCore=1.0-smoothstep(0.0,0.009,md2);
+      float mHalo=(1.0-smoothstep(0.0,0.045,md2))*0.30;
+      col+=vec3(0.82,0.90,1.0)*(mCore+mHalo)*mAlive*mTail*uMeteor.w*uStars*2.4*smoothstep(0.0,0.12,d.y);
     }
     if(d.y>0.0){
       vec2 uv=d.xz/(d.y+0.14)*1.1+uCloudOff;
@@ -501,6 +518,9 @@ class PS {
   constructor(max, color, o = {}) {
     this.max = max; this.i = 0; this.o = o;
     this.alive = 0;   // canlı parçacık sayısı → 0 ise update döngüsü tamamen atlanır
+    // Seyrek canlı indeks listesi: update döngüsü max yerine yalnız CANLI parçacıklar
+    // üzerinde döner (boş slotlar her karede taranmaz → CPU kazancı).
+    this.live = new Int32Array(max); this.liveN = 0;
     this.pos = new Float32Array(max*3); this.vel = new Float32Array(max*3);
     this.life = new Float32Array(max); this.ml = new Float32Array(max).fill(1);
     this.s0 = new Float32Array(max); this.s1 = new Float32Array(max); this.a0 = new Float32Array(max);
@@ -529,19 +549,24 @@ class PS {
   }
   spawn(x,y,z,vx,vy,vz,life,s0,s1,a) {
     const i = this.i; this.i = (i+1) % this.max; const k = i*3;
-    if (this.life[i] <= 0) this.alive++;
+    if (this.life[i] <= 0) { this.alive++; if (this.liveN < this.max) this.live[this.liveN++] = i; }
     this.pos[k]=x; this.pos[k+1]=y; this.pos[k+2]=z;
     this.vel[k]=vx; this.vel[k+1]=vy; this.vel[k+2]=vz;
     this.life[i]=life; this.ml[i]=life; this.s0[i]=s0; this.s1[i]=s1; this.a0[i]=a;
   }
   update(dt, t) {
-    if (this.alive <= 0) return;   // canlı parçacık yok → dizi döngüsü ve buffer yüklemesi yapılmaz
+    if (this.liveN <= 0) return;   // canlı parçacık yok → döngü ve buffer yüklemesi yapılmaz
     const o = this.o, d = Math.exp(-(o.drag||0)*dt), grav = o.grav||0;
-    for (let i = 0; i < this.max; i++) {
-      if (this.life[i] <= 0) { this.alpha[i] = 0; continue; }
+    // Yalnız CANLI parçacıklar gezilir (O(max) yerine O(canlı)); ölen kayıt listeden çıkarılır.
+    for (let n = 0; n < this.liveN; ) {
+      const i = this.live[n], k = i*3;
+      if (this.life[i] <= 0) { this.live[n] = this.live[--this.liveN]; continue; }
       this.life[i] -= dt;
-      const k = i*3;
-      if (this.life[i] <= 0) { this.alpha[i] = 0; this.pos[k+1] = -9999; this.alive--; continue; }
+      if (this.life[i] <= 0) {
+        this.alpha[i] = 0; this.pos[k+1] = -9999;
+        this.live[n] = this.live[--this.liveN];
+        continue;
+      }
       const f = 1 - this.life[i]/this.ml[i];
       this.vel[k+1] += grav*dt; this.vel[k] *= d; this.vel[k+2] *= d;
       if (o.surface) this.vel[k+1] = 0; 
@@ -549,7 +574,9 @@ class PS {
       if (o.surface) this.pos[k+1] = waveH(this.pos[k], this.pos[k+2], t) + 0.14;
       this.size[i] = lerp(this.s0[i], this.s1[i], f);
       this.alpha[i] = this.a0[i] * (1-f) * Math.min(1, f*8 + 0.15);
+      n++;
     }
+    this.alive = this.liveN;
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.aSize.needsUpdate = true;
     this.geo.attributes.aAlpha.needsUpdate = true;
@@ -1503,7 +1530,10 @@ function fishPos(sc, f, t, out, cx, cz) {
 }
 const fp0 = [0,0,0], fp1 = [0,0,0];
 const fishZeroM = new THREE.Matrix4().makeScale(0, 0, 0);   // görünmeyen sürü örneklerini sıfırla
+let fishUpdT = -1;
 function updateFish(t) {
+  if (t - fishUpdT < 1/30) return;      // 30 Hz: balık hareketi yavaş → görsel fark yok, CPU ↓
+  fishUpdT = t;
   // Kalite ayarına göre çizilecek balık sayısı (düşükte %40) → CPU/GPU yükü düşer.
   const maxFish = GFX.fish;
   fishMesh.count = Math.min(FISH_N, maxFish);
@@ -1715,9 +1745,13 @@ const rainGeo = new THREE.BufferGeometry();
 rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos,3).setUsage(THREE.DynamicDrawUsage));
 const rainMat = new THREE.LineBasicMaterial({ color:0xb8c8dc, transparent:true, opacity:0.4, depthWrite:false, fog:false });
 const rain = new THREE.LineSegments(rainGeo, rainMat); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+let rainT = 0;
 function updateRain(dt) {
   // Kalite ayarına göre parçacık üst sınırı (düşük 1600 / orta 3600 / yüksek 6000)
-  const n = Math.min(GFX.rain, Math.floor(cur.rain*RAIN_N)); rain.visible = n > 0; if (!n) return;
+  const n = Math.min(GFX.rain, Math.floor(cur.rain*RAIN_N)); rain.visible = n > 0; if (!n) { rainT = 0; return; }
+  // 6000 çizgi taneciği → güncelleme 30 Hz'de bir (yağmur hızlı, görsel fark yok)
+  rainT += dt; if (rainT < 1/30) return;
+  dt = rainT; rainT = 0;
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
   const wx = Math.cos(windAng)*cur.wind*0.06, wz = Math.sin(windAng)*cur.wind*0.06;
   for (let i = 0; i < n; i++) {
@@ -1747,6 +1781,29 @@ function strike() {
   flash = 1; boltT = 0.28; bolt.visible = true;
   setTimeout(() => { flash = 0.9; }, 110);
   setTimeout(() => thunder(dist), dist/340*1000);
+}
+
+/* ---- KAYAN YILDIZ (meteor) ----
+   Gökyüzü shader'ındaki ince izi sürer. 16-38 saniyede bir, yalnızca gece ve
+   görece açık havada tetiklenir (yıldızların göründüğü koşullar). Hesaplama
+   updateEnvironment içinde 30 Hz'de yapılır → kare başına maliyet yok. */
+const METEOR_DUR = 1.15;                 // izin toplam süresi (sn)
+let meteorT = -1, meteorSeed = 0, meteorNext = 16;
+const meteorU = skyMat.uniforms.uMeteor.value;
+function updateMeteor(dt) {
+  if (meteorT < 0) {
+    meteorU.w = 0;
+    if (!(nightF > 0.25 && cur.cloud < 0.75)) return;   // gündüz/fırtınada sayaç işlemez
+    meteorNext -= dt;
+    if (meteorNext > 0) return;
+    meteorT = 0; meteorSeed = Math.random(); meteorNext = rnd(16, 38);
+    return;
+  }
+  meteorT += dt;
+  const p = meteorT / METEOR_DUR;
+  if (p >= 1) { meteorT = -1; meteorU.w = 0; return; }
+  meteorU.x = p; meteorU.z = meteorSeed;
+  meteorU.w = Math.sin(p * Math.PI);        // yumuşak giriş/çıkış
 }
 
 /* ============================================================
@@ -1866,12 +1923,19 @@ function setWeather(n) {
 }
 const C = (r,g,b) => new THREE.Color(r,g,b);
 const dayZ = C(0.12,0.32,0.8), dayH = C(0.55,0.72,0.9), sunsetH = C(1.0,0.42,0.18), sunsetZ = C(0.2,0.24,0.5),
-  nightZ = C(0.002,0.004,0.016), nightH = C(0.012,0.022,0.055), fogGray = C(0.55,0.58,0.6), tmpC = new THREE.Color(), gz = new THREE.Color(), gh = new THREE.Color();
+  nightZ = C(0.002,0.004,0.016), nightH = C(0.012,0.022,0.055), fogGray = C(0.55,0.58,0.6), tmpC = new THREE.Color(), gz = new THREE.Color(), gh = new THREE.Color(),
+  // Kare başına renk TAHSİSİ olmaması için önceden ayrılmış sabitler (GC baskısı ↓)
+  cSunset = C(1.0,0.4,0.12), cDeepStorm = C(0.02,0.045,0.055), cShallowStorm = C(0.04,0.12,0.13), cWhite = C(1,1,1);
 const sunDir = new THREE.Vector3();
 let nightF = 0, dayF = 1;
 let lastTodH = -1, lastTodM = -1, lastDayHud = -1;   // HUD saat/gün yazımı yalnız değişince yapılır
 
+let envT = 0;
 function updateEnvironment(dt) {
+  // Işık / sis / renk uniformları 30 Hz'de güncellenir: görsel fark yok, CPU ↓.
+  envT += dt;
+  if (envT < 1/30) return;
+  dt = envT; envT = 0;              // aşağıdaki hesaplar biriken gerçek süreyi kullanır
   const k = 1 - Math.exp(-dt*0.5);
   for (const key of ['cloud','rain','fogD','amp','wind','storm']) cur[key] += (tgt[key]-cur[key])*k;
   waveAmp = cur.amp;
@@ -1903,7 +1967,7 @@ function updateEnvironment(dt) {
   tmpC.copy(fogGray).multiplyScalar(0.1+0.9*dayF); hor.lerp(tmpC,fogMix*0.9); zen.lerp(tmpC,fogMix*0.55);
   U.uFogColor.value.copy(hor); scene.fog.color.copy(hor); scene.fog.density = cur.fogD; U.uFogDensity.value = cur.fogD;
   U.uSunDir.value.copy(sunDir); skyMat.uniforms.uMoonDir.value.copy(sunDir).negate();
-  U.uSunColor.value.setRGB(1.0,0.92,0.78).lerp(C(1.0,0.4,0.12),1-smooth(0.0,0.35,elev));
+  U.uSunColor.value.setRGB(1.0,0.92,0.78).lerp(cSunset,1-smooth(0.0,0.35,elev));
   U.uCloud.value = cur.cloud; U.uStorm.value = cur.storm; U.uAmp.value = waveAmp;
   skyMat.uniforms.uStars.value = nightF*(1-cur.cloud*0.9)*(1-fogMix);
   const lightLvl = (0.08 + 0.92*dayF)*(1 - cur.cloud*0.45);
@@ -1914,13 +1978,13 @@ function updateEnvironment(dt) {
   cloudOff.x += Math.cos(windAng)*(0.002+cur.wind*0.0004)*dt*10; cloudOff.y += Math.sin(windAng)*(0.002+cur.wind*0.0004)*dt*10;
   skyMat.uniforms.uCloudOff.value.copy(cloudOff);
   // su rengi
-  waterMat.uniforms.uDeep.value.setRGB(0.015,0.1,0.17).lerp(C(0.02,0.045,0.055),cur.storm*0.8+cur.cloud*0.15);
-  waterMat.uniforms.uShallow.value.setRGB(0.04,0.3,0.36).lerp(C(0.04,0.12,0.13),cur.storm*0.7+cur.cloud*0.2);
+  waterMat.uniforms.uDeep.value.setRGB(0.015,0.1,0.17).lerp(cDeepStorm,cur.storm*0.8+cur.cloud*0.15);
+  waterMat.uniforms.uShallow.value.setRGB(0.04,0.3,0.36).lerp(cShallowStorm,cur.storm*0.7+cur.cloud*0.2);
   // ışıklar
   sunLight.color.copy(U.uSunColor.value);
   sunLight.intensity = smooth(0.0,0.2,elev)*3.2*(1-cur.cloud*0.7);
   moonLight.intensity = (1-smooth(-0.1,0.1,elev))*0.5*(1-cur.cloud*0.5)*(1-fogMix*0.5);
-  hemi.color.copy(hor).lerp(zen,0.4).lerp(C(1,1,1),0.15);
+  hemi.color.copy(hor).lerp(zen,0.4).lerp(cWhite,0.15);
   hemi.groundColor.setRGB(0.08,0.14,0.16).multiplyScalar(0.3+0.7*dayF);
   hemi.intensity = (0.3 + 1.0*dayF)*(1-cur.cloud*0.25) + flash*2.5 + 0.12;
   renderer.toneMappingExposure = 1.05;
@@ -1937,6 +2001,7 @@ function updateEnvironment(dt) {
   if (cur.storm > 0.6) { nextStrike -= dt; if (nextStrike <= 0) { strike(); nextStrike = rnd(3,10); } }
   flash *= Math.exp(-dt*7);
   if (boltT > 0) { boltT -= dt; bolt.material.opacity = clamp(boltT*5,0,1); if (boltT <= 0) bolt.visible = false; }
+  updateMeteor(dt);
   // ses
   if (AC) {
     const m = muted ? 0 : 1, t = AC.currentTime;
@@ -2045,6 +2110,7 @@ function damageHull(amount, reason) {
   }
 }
 let hullWarnT = 0;   // düşük gövde uyarı sesi sayacı (Uyarı Sesleri kanalı)
+let sailT = 0, sailN = 0;   // yelken deformasyon (30 Hz) / normal (~10 Hz) sayaçları
 function updateShip(dt) {
   const m = ship.model, sail = m.kind === 'sail', L = m.L, B = m.B;
   ship.collT = Math.max(0, (ship.collT || 0) - dt);
@@ -2107,7 +2173,9 @@ function updateShip(dt) {
   const c = Math.cos(ship.th), s = Math.sin(ship.th);
   const hs = (lx,lz) => waveH(ship.x+lx*c+lz*s, ship.z-lx*s+lz*c, T);
   const hb = hs(0,L*0.38), hst = hs(0,-L*0.38), hp = hs(B*0.4,0), hsb = hs(-B*0.4,0), hc = hs(0,0);
-  const ty = (hb+hst+hp+hsb+2*hc)/6 - 0.12;
+  // Gövde hasarı arttıkça gemi suya biraz gömülür (görsel geri bildirim)
+  const dmgSink = (1 - clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1)) * 0.38;
+  const ty = (hb+hst+hp+hsb+2*hc)/6 - 0.12 - dmgSink;
   const tp = -Math.atan2(hb-hst,L*0.76)*0.92 - clamp(ship.v*0.0018,0,0.04);
   let tr = Math.atan2(hp-hsb,B*0.8)*0.92;
   // yan rüzgâr yatması + dönüş yatması
@@ -2124,16 +2192,24 @@ function updateShip(dt) {
   const mag = 0.1*clamp(0.5+ws/12,0.4,1.6);
   const sqf = clamp(wlz/ws,-1,1), fas = Math.tanh(wlx/ws*3);
   const trim = Math.sqrt(clamp(ship.thr,0,1));
+  // Yelken vertex deformasyonu 30 Hz'de bir (görsel fark yok) → kare başına CPU ↓.
+  // Normaller daha seyrek (~10 Hz) hesaplanır; yelken şekli zaten yavaş değişiyor.
+  sailT += dt;
+  const doSail = sailT >= 1/30;
+  if (doSail) { sailT = 0; sailN++; }
+  const doNorm = doSail && (sailN % 3 === 0);
   for (const sl of m.sails) {
     const { us, vs, size, kind } = sl.userData, p = sl.geometry.attributes.position;
-    const amt = kind === 'sq' ? (0.2+0.8*sqf)*mag : fas*mag;
-    for (let i = 0; i < p.count; i++) {
-      const u = us[i], v = vs[i];
-      const bulge = Math.sin(Math.PI*u)*(0.35+0.65*Math.sin(Math.PI*clamp(v,0,1)));
-      p.setZ(i, amt*size*bulge + Math.sin(T*(5+ws*0.15)+u*9+v*7)*0.04*(0.5+ws*0.05)*size*0.2);
+    if (doSail) {
+      const amt = kind === 'sq' ? (0.2+0.8*sqf)*mag : fas*mag;
+      for (let i = 0; i < p.count; i++) {
+        const u = us[i], v = vs[i];
+        const bulge = Math.sin(Math.PI*u)*(0.35+0.65*Math.sin(Math.PI*clamp(v,0,1)));
+        p.setZ(i, amt*size*bulge + Math.sin(T*(5+ws*0.15)+u*9+v*7)*0.04*(0.5+ws*0.05)*size*0.2);
+      }
+      p.needsUpdate = true;
+      if (doNorm) sl.geometry.computeVertexNormals();
     }
-    // Yelken normalleri her karede yeniden hesaplanır; düşük kalitede seyrek (GFX.sailN) → CPU tasarrufu
-    p.needsUpdate = true; if (frameNo % GFX.sailN === 0) sl.geometry.computeVertexNormals();
     if (!sl.userData.fixedScale) sl.scale.y = 0.12 + 0.88*trim;
   }
   const wang = Math.atan2(-wlz, wlx);
@@ -2157,9 +2233,14 @@ function updateShip(dt) {
    İZ, KÖPÜK, DUMAN
 ============================================================ */
 let wakeAcc = 0, sprayAcc = 0, smokeAcc = 0;
+// loc() önceden ayrılmış çifti döndürür → spawn başına yeni dizi/closure tahsisi yok (GC ↓)
+let _wkC = 1, _wkS = 0;
+const _wkP = [0, 0];
+function wakeLoc(lx, lz) { _wkP[0] = ship.x + lx*_wkC + lz*_wkS; _wkP[1] = ship.z - lx*_wkS + lz*_wkC; return _wkP; }
 function updateWake(dt) {
   const m = ship.model, L = m.L, B = m.B, v = Math.abs(ship.v), c = Math.cos(ship.th), s = Math.sin(ship.th);
-  const loc = (lx,lz) => [ship.x+lx*c+lz*s, ship.z-lx*s+lz*c];
+  _wkC = c; _wkS = s;
+  const loc = wakeLoc;
   const vx = Math.sin(ship.th)*ship.v, vz = Math.cos(ship.th)*ship.v;
   wakeAcc += dt*(3 + v*5)*GFX.wakeRate;   // düşük kalitede daha az iz parçacığı
   while (wakeAcc > 1) {
@@ -2191,6 +2272,38 @@ function updateWake(dt) {
       smokeAcc--;
       const [x,z] = loc(m.smoke.x, m.smoke.z), wxv = Math.cos(windAng)*cur.wind*0.5, wzv = Math.sin(windAng)*cur.wind*0.5;
       smokePS.spawn(x,ship.y+m.smoke.y,z, vx*0.4+wxv+rnd(-0.4,0.4), rnd(2.5,4), vz*0.4+wzv+rnd(-0.4,0.4), rnd(4,6.5), 1.0, 7.5, 0.5);
+    }
+  }
+}
+
+/* ---- GÖVDE HASARI GÖRSELİ ----
+   %50 altında: bacadan/güverteden sürekli duman,
+   %25 altında: ek olarak kıvılcım (goldPS, additive) — tehlike hissi.
+   Hasar yoksa sayaç sıfırlanır; sağlam gemide kare başına ek maliyet yoktur. */
+let dmgAcc = 0, sparkAcc = 0;
+function updateDamage(dt) {
+  if (!ship.model) return;
+  const hp = ship.hull / Math.max(1, ship.hullMax);
+  const sev = hp > 0.5 ? 0 : (hp > 0.25 ? 1 : 2.2);
+  if (!sev) { dmgAcc = 0; sparkAcc = 0; return; }
+  const m = ship.model;
+  const src = m.smoke || { x: 0, y: (m.dY || 1.6) * 0.8, z: 0 };   // baca varsa oradan, yoksa güverteden
+  const c = Math.cos(ship.th), s = Math.sin(ship.th);
+  const wx = ship.x + src.x * c + src.z * s, wz = ship.z - src.x * s + src.z * c;
+  const windX = Math.cos(windAng) * cur.wind * 0.35, windZ = Math.sin(windAng) * cur.wind * 0.35;
+  dmgAcc += dt * 9 * sev;
+  while (dmgAcc >= 1) {
+    dmgAcc--;
+    smokePS.spawn(wx + rnd(-0.45,0.45), ship.y + src.y, wz + rnd(-0.45,0.45),
+      windX + rnd(-0.4,0.4), rnd(1.4,3.0), windZ + rnd(-0.4,0.4),
+      rnd(2.4,4.2), 0.55, 4.6, 0.4);
+  }
+  if (sev > 1.5) {
+    sparkAcc += dt * 9;
+    while (sparkAcc >= 1) {
+      sparkAcc--;
+      goldPS.spawn(wx + rnd(-0.3,0.3), ship.y + src.y * 0.6, wz + rnd(-0.3,0.3),
+        rnd(-1.6,1.6), rnd(1.5,4.5), rnd(-1.6,1.6), rnd(0.45,0.9), 0.18, 0.4, 0.9);
     }
   }
 }
@@ -2449,9 +2562,31 @@ function drawMini() {
   c.strokeStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.arc(W/2,W/2,W/2-1,0,7); c.stroke();
   c.save(); c.translate(W/2,W/2); c.rotate(Math.atan2(Math.sin(ship.th),-Math.cos(ship.th))); c.beginPath(); c.moveTo(0,-8); c.lineTo(5,6); c.lineTo(0,3); c.lineTo(-5,6); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.restore();
 }
-let hudT = 0, achT = 0;
+let hudT = 0, achT = 0, hudSlowT = 0, hudTick = 0;
 let lastFishCount = -1;
 let lastRegionIdx = -1;
+let lastInvLen = -1;
+/* HUD eleman referansları + son yazılan değerler: $() her karede çağrılmaz,
+   aynı değer DOM'a tekrar yazılmaz (layout/paint maliyeti ↓). */
+const HUD_EL = {}, HUD_VAL = {};
+const hudEl = id => (HUD_EL[id] || (HUD_EL[id] = $(id)));
+function hudText(id, v) {
+  if (HUD_VAL[id] === v) return;
+  HUD_VAL[id] = v;
+  const el = hudEl(id); if (el) el.textContent = v;
+}
+function hudCss(id, prop, v) {
+  const k = id + '.' + prop;
+  if (HUD_VAL[k] === v) return;
+  HUD_VAL[k] = v;
+  const el = hudEl(id); if (el) el.style[prop] = v;
+}
+/* Menü açılırken bayat «yanaş» istemi kalmasın (menüde HUD güncellenmez). */
+function hudHideDockPrompt() {
+  const dp = hudEl('dockPrompt');
+  if (dp) { dp.classList.remove('show'); dp.innerHTML = ''; }
+  HUD_VAL.dock = '';
+}
 /* ---- FPS SAYACI ---- */
 const fpsSamples = [];
 let fpsAcc = 0, fpsFrames = 0, fpsShownT = 0;
@@ -2471,34 +2606,34 @@ function updateFPS(dt) {
 }
 const regionsSeen = new Set();
 function updateHUD(dt) {
-  // HUD metinleri/pusula/minimap güncelleme SIKLIĞI grafik kalitesine bağlıdır:
-  // yüksek/orta → 60 Hz (her kare), düşük → 15 Hz (zayıf CPU'larda DOM+Canvas yükü ↓).
+  // HUD SIKLIĞI: 20 Hz (düşükte 10 Hz). Önceden her karede (60 Hz) iki canvas yeniden
+  // çiziliyor ve ~12 DOM yazımı yapılıyordu → CPU'nun en büyük kalemiydi.
+  const hz = GFX.low ? 10 : 20;
   hudT += dt;
-  if (hudT < (GFX.low ? 1/15 : 1/60)) return;
-  hudT = 0;
-  $('speedTxt').textContent = Math.abs(ship.v*1.944).toFixed(1);
+  if (hudT < 1/hz) return;
+  hudT = 0; hudTick++;
+  hudText('speedTxt', Math.abs(ship.v*1.944).toFixed(1));
   const bearing = Math.atan2(Math.sin(ship.th),-Math.cos(ship.th));
-  $('hdgTxt').textContent = String(Math.round(((bearing*180/Math.PI)%360+360)%360)).padStart(3,'0') + '°';
+  hudText('hdgTxt', String(Math.round(((bearing*180/Math.PI)%360+360)%360)).padStart(3,'0') + '°');
   const th = (ship.thr - ship.model.minThr)/(1 - ship.model.minThr);
-  $('thrFill').style.width = (th*100).toFixed(0) + '%';
+  hudCss('thrFill', 'width', (th*100).toFixed(0) + '%');
   const windTo = Math.atan2(Math.cos(windAng), -Math.sin(windAng));
-  $('windTxt').textContent = (cur.wind*1.944).toFixed(0) + ' knot · ' + WEATHER[wxName].name;
-  $('waveTxt').textContent = (waveAmp*1.8*1.4).toFixed(1) + ' m';
-  // Gövde sağlığı
+  hudText('windTxt', (cur.wind*1.944).toFixed(0) + ' knot · ' + WEATHER[wxName].name);
+  hudText('waveTxt', (waveAmp*1.8*1.4).toFixed(1) + ' m');
+  // Gövde sağlığı (renk yalnız eşik değişince yazılır)
   const hpPct = clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1);
-  const hf = $('hullFill');
-  if (hf) {
-    hf.style.width = (hpPct*100).toFixed(0) + '%';
-    hf.style.background = hpPct > 0.55 ? 'linear-gradient(90deg,#3ce6b0,#0f9e6e)'
+  if (hudEl('hullFill')) {
+    hudCss('hullFill', 'width', (hpPct*100).toFixed(0) + '%');
+    hudCss('hullFill', 'background', hpPct > 0.55 ? 'linear-gradient(90deg,#3ce6b0,#0f9e6e)'
       : hpPct > 0.25 ? 'linear-gradient(90deg,#ffd24a,#ff8c1a)'
-      : 'linear-gradient(90deg,#ff5a5a,#c81e1e)';
+      : 'linear-gradient(90deg,#ff5a5a,#c81e1e)');
   }
-  const ht = $('hullTxt'); if (ht) ht.textContent = Math.ceil(ship.hull) + ' / ' + ship.hullMax;
+  hudText('hullTxt', Math.ceil(ship.hull) + ' / ' + ship.hullMax);
   // Bölge
   const ri = regionIndexAt(ship.x, ship.z);
   if (ri !== lastRegionIdx) {
     lastRegionIdx = ri;
-    const reg = REGIONS[ri], rEl = $('regionTxt');
+    const reg = REGIONS[ri], rEl = hudEl('regionTxt');
     if (rEl) { rEl.textContent = reg.name; rEl.style.color = reg.col; }
     if (started && !regionsSeen.has(reg.id)) {
       regionsSeen.add(reg.id);
@@ -2506,49 +2641,110 @@ function updateHUD(dt) {
       saveGame();
     }
   }
-  // Limana yanaşma istemi
-  const dp = $('dockPrompt');
-  if (dp) {
-    const nh = nearestHarbor();
-    if (started && !menuOpen && !harborOpen && nh.I && nh.d < (nh.I.dock.r + 6)) {
-      const slow = knotsOf(ship.v) < 3.2;
-      dp.classList.add('show');
-      dp.innerHTML = slow ? '⚓ <b>E</b> — ' + esc(nh.I.harborName) + ' limanına yanaş'
-        : '⚠️ Limana yanaşmak için yavaşla (' + knotsOf(ship.v).toFixed(1) + ' knot)';
-    } else dp.classList.remove('show');
+  /* Yavaş işler (4 Hz): liman/hazine/harita/sürü taraması + «yanaş» istemi.
+     Bu taramalar önceden her karede yapılıyordu. */
+  hudSlowT += 1/hz;
+  if (hudSlowT >= 0.25) {
+    hudSlowT = 0;
+    const dp = hudEl('dockPrompt');
+    if (dp) {
+      const nh = nearestHarbor();
+      let txt = '';
+      if (started && !menuOpen && !harborOpen && nh.I && nh.d < (nh.I.dock.r + 6)) {
+        const slow = knotsOf(ship.v) < 3.2;
+        txt = slow ? '⚓ <b>E</b> — ' + esc(nh.I.harborName) + ' limanına yanaş'
+          : '⚠️ Limana yanaşmak için yavaşla (' + knotsOf(ship.v).toFixed(1) + ' knot)';
+        dp.classList.add('show');
+      } else dp.classList.remove('show');
+      if (HUD_VAL.dock !== txt) { HUD_VAL.dock = txt; dp.innerHTML = txt; }   // HTML yalnız değişince
+    }
+    // Olta durumu + yakın hazine / X işareti / sürü ipucu
+    let ftxt;
+    if (fishing) ftxt = '🎣 Olta suda — ' + Math.max(0, Math.ceil(fishing.need - fishing.t)) + ' sn' + (bait > 0 ? ' 🪱' : '');
+    else {
+      ftxt = '🎣 [F] Olta at';
+      let nearTr = null, ntd = 1e9;
+      if (started && !menuOpen && !digG && !cutscene) for (const t of treasures) { if (t.got) continue; const d = Math.hypot(t.x-ship.x, t.z-ship.z); if (d < ntd) { ntd = d; nearTr = t; } }
+      const nearMap = nearestMapMark();
+      if (nearTr && ntd < 45) ftxt = '📦 ' + TREASURE_R[nearTr.q || 0] + ' hazine yakında — üstüne git, kürekle kaz!';
+      else if (nearMap && nearMap.d < 70) ftxt = '🗺️ X işareti çok yakın! Sandığı bulmak için yaklaş.';
+      else if (mapMarks.length) ftxt = '🗺️ Hazine haritası: en yakın X ' + Math.round(nearMap.d) + ' m — haritadan takip et';
+      else if (knotsOf(ship.v) > MAX_FISH_KNOT) ftxt = '⚠️ Yavaşla (' + MAX_FISH_KNOT + ' knot altı) — balık tutabilirsin';
+      else if (nearestSchool().d <= 45) ftxt = '🎣 [F] Olta at — sürü burada!';
+      else ftxt = '🐟 Balık sürüsü / 📦 hazine ara (harita / minimap)';
+    }
+    hudText('fishTxt', ftxt);
   }
-  // Toplanan balık sayısı
-  const fc = inv.reduce((n, x) => n + (x.t === 'fish' ? 1 : 0), 0);
-  if (fc !== lastFishCount) { lastFishCount = fc; const el = $('fishCountTxt'); if (el) el.textContent = fc; }
-  drawCompass(bearing, windTo);
-  drawMini();
-  // Başarım kontrolü 60 Hz'de gereksiz sık olur → ~0.4 sn'de bir (başarım listesi taranır)
-  achT += dt; if (achT >= 0.4) { achT = 0; checkAchievements(); }
-  $('fishTxt').textContent = fishing
-    ? '🎣 Olta suda — ' + Math.max(0, Math.ceil(fishing.need - fishing.t)) + ' sn' + (bait > 0 ? ' 🪱' : '')
-    : '🎣 [F] Olta at';
-  if (!fishing) {
-    let nearTr = null, ntd = 1e9;
-    if (started && !menuOpen && !digG && !cutscene) for (const t of treasures) { if (t.got) continue; const d = Math.hypot(t.x-ship.x, t.z-ship.z); if (d < ntd) { ntd = d; nearTr = t; } }
-    const nearMap = nearestMapMark();
-    if (nearTr && ntd < 45) $('fishTxt').textContent = '📦 ' + TREASURE_R[nearTr.q || 0] + ' hazine yakında — üstüne git, kürekle kaz!';
-    else if (nearMap && nearMap.d < 70) $('fishTxt').textContent = '🗺️ X işareti çok yakın! Sandığı bulmak için yaklaş.';
-    else if (mapMarks.length) $('fishTxt').textContent = '🗺️ Hazine haritası: en yakın X ' + Math.round(nearMap.d) + ' m — haritadan takip et';
-    else if (knotsOf(ship.v) > MAX_FISH_KNOT) $('fishTxt').textContent = '⚠️ Yavaşla (' + MAX_FISH_KNOT + ' knot altı) — balık tutabilirsin';
-    else if (nearestSchool().d <= 45) $('fishTxt').textContent = '🎣 [F] Olta at — sürü burada!';
-    else $('fishTxt').textContent = '🐟 Balık sürüsü / 📦 hazine ara (harita / minimap)';
+  // Toplanan balık sayısı: envanter uzunluğu değişmedikçe reduce() yapılmaz
+  if (inv.length !== lastInvLen) {
+    lastInvLen = inv.length;
+    const fc = inv.reduce((n, x) => n + (x.t === 'fish' ? 1 : 0), 0);
+    if (fc !== lastFishCount) { lastFishCount = fc; hudText('fishCountTxt', fc); }
   }
+  // Pusula yalnız yön/rüzgâr değişince, minimap 10 Hz'de yeniden çizilir
+  const csig = bearing.toFixed(2) + '|' + windTo.toFixed(2);
+  if (HUD_VAL.compass !== csig) { HUD_VAL.compass = csig; drawCompass(bearing, windTo); }
+  if ((hudTick & 1) === 0) drawMini();
+  // Başarım kontrolü ~0.4 sn'de bir (başarım listesi taranır)
+  achT += 1/hz; if (achT >= 0.4) { achT = 0; checkAchievements(); }
 }
-let toastTimer = 0, lastToastMsg = '', lastToastAt = 0;
-// Sadece UYARI / olumsuz mesajlar gösterilir — gereksiz bilgilendirmeler kaldırıldı
-const TOAST_KEEP = /Yeterli paran yok|⚠️|💔|🔒|💥|🚧|⛔|Haritan yok|sürüsü yok|kırıldı|kaçtı|Kullanılabilir oltan|Mağazadan|kaydedildi|satıldı|alındı|aldın|onar|Liman|liman|bölge|Bölge|harita|Harita|gövde|Gövde|Gün|yanaş|X işareti|stok|keşfedildi|kondu|dolu|çöktü|durdu|Fanus|fanus|yem|Radyo|radyo|borsa|Borsa|kapasite|Görev|görev|ödül|Ödül|Dünya|dünya|Başarım|başarım/;
-function toast(msg) {
-  if (!TOAST_KEEP.test(msg)) return;
+/* ============================================================
+   BİLDİRİM (TOAST) KUYRUĞU
+   Eskiden tek bir #toast elemanı vardı ve TOAST_KEEP regex'i listede
+   olmayan mesajları sessizce yutuyordu. Artık en fazla TOAST_MAX bildirim
+   üst üste gösterilir; tip (info / warn / success) renk, kenarlık ve kısa
+   bir tık sesi belirler. Tip verilmezse mesajdan tahmin edilir → mevcut
+   toast('…') çağrıları değişmeden çalışır.
+============================================================ */
+const TOAST_MAX = 3, TOAST_MS = 2800;
+let toastLastMsg = '', toastLastAt = 0, toastSfxT = 0;
+const toastEls = [];
+function toastKind(msg, type) {
+  if (type) return type;
+  if (/⛔|⚠️|💔|🔒|💥|🚧|yok!|Yeterli paran|kaçtı|kırıldı|başarısız/.test(msg)) return 'warn';
+  if (/✅|🎉|🏆|kaydedildi|alındı|satıldı|tamamlandı|keşfedildi/.test(msg)) return 'success';
+  return 'info';
+}
+// Uyarı/başarı bildirimlerinde çok kısık tık sesi (UI kanalı, 240 ms kırpma ile)
+function toastSfx(kind) {
+  if (!AC || muted || kind === 'info') return;
   const now = performance.now();
-  if (msg === lastToastMsg && now - lastToastAt < 2500) return;   // aynı mesaj spam olmasın
-  lastToastMsg = msg; lastToastAt = now;
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  if (now - toastSfxT < 240) return;
+  toastSfxT = now;
+  try {
+    const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(kind === 'warn' ? 420 : 900, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.035, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    o.connect(g).connect(audio.uiBus || audio.master);
+    o.start(t); o.stop(t + 0.12);
+  } catch (_) {}
+}
+function removeToastEl(el) {
+  if (!el || !el.parentNode) return;
+  const i = toastEls.indexOf(el);
+  if (i >= 0) toastEls.splice(i, 1);
+  el.classList.add('out');                        // çıkış animasyonu
+  setTimeout(() => el.remove(), 340);
+}
+function toast(msg, type) {
+  if (!msg) return;
+  const now = performance.now();
+  if (msg === toastLastMsg && now - toastLastAt < 1500) return;   // aynı mesaj spam olmasın
+  toastLastMsg = msg; toastLastAt = now;
+  const wrap = $('toastWrap');
+  if (!wrap) return;
+  const kind = toastKind(msg, type);
+  const el = document.createElement('div');
+  el.className = 'toast-item ' + kind;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  toastEls.push(el);
+  while (toastEls.length > TOAST_MAX) removeToastEl(toastEls[0]);   // en eskiyi hemen kapat
+  setTimeout(() => removeToastEl(el), TOAST_MS);
+  toastSfx(kind);
 }
 
 /* ============================================================
@@ -2561,11 +2757,58 @@ const LASTW_KEY = 'acikdeniz_lastworld_v1';
 const MAX_WORLDS = 5;
 let money = 500;
 const fmt = n => n.toLocaleString('tr-TR');
-function updateMoney() {
+/* ---- PARA GÖSTERGESİ ----
+   moneyShown : ekranda o an çizilen (animasyonlu) değer
+   moneyKnown : bir önceki gerçek kasa değeri → fark = rozet miktarı
+   Para değişince updateMoney() sayacı başlatır; animate() içindeki
+   updateMoneyAnim() değeri hedefe yumuşakça çeker ve kasa üzerinde
+   "+250 ₺" / "−250 ₺" rozeti uçar (moneyPop). */
+let moneyShown = 500, moneyKnown = null, moneyPainted = '';
+function paintMoney(v) {
+  const t = sandbox ? '∞' : fmt(v);
+  if (t === moneyPainted) return;                 // aynı metin tekrar yazılmaz
+  moneyPainted = t;
   const a = $('moneyTxt'), b = $('moneyHud');
-  const v = sandbox ? '∞' : fmt(money);
-  if (a) a.textContent = v;
-  if (b) b.textContent = v + ' ₺';
+  if (a) a.textContent = t;
+  if (b) b.textContent = t + ' ₺';
+}
+function updateMoney(animate = true) {
+  if (moneyKnown === null) { moneyKnown = money; moneyShown = money; }
+  else if (money !== moneyKnown) {
+    if (animate) { moneyPop(money - moneyKnown); moneyShown = moneyKnown; }
+    else moneyShown = money;                      // dünya/mod yüklemesi → sayaç atlar
+    moneyKnown = money;
+  }
+  paintMoney(Math.round(moneyShown));
+}
+/* Sayaç animasyonu — animate() içinde her karede çağrılır (menüde de akar) */
+function updateMoneyAnim(dt) {
+  if (moneyShown === money) return;
+  moneyShown += (money - moneyShown) * Math.min(1, dt * 9);
+  if (Math.abs(money - moneyShown) < 0.6) moneyShown = money;
+  paintMoney(Math.round(moneyShown));
+}
+/* Uçan para rozeti — aynı anda en fazla 6 tanesi görünür */
+const moneyPops = [];
+function moneyPop(delta) {
+  delta = Math.round(delta);
+  if (!delta || sandbox) return;
+  const host = $('moneyHud');
+  if (!host) return;
+  const r = host.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'money-pop ' + (delta > 0 ? 'plus' : 'minus');
+  el.textContent = (delta > 0 ? '+' : '−') + fmt(Math.abs(delta)) + ' ₺';
+  el.style.left = (r.left - 10) + 'px';
+  el.style.top = (r.top + r.height / 2) + 'px';
+  document.body.appendChild(el);
+  moneyPops.push(el);
+  while (moneyPops.length > 6) moneyPops.shift().remove();
+  setTimeout(() => {
+    const i = moneyPops.indexOf(el);
+    if (i >= 0) moneyPops.splice(i, 1);
+    el.remove();
+  }, 1250);
 }
 
 const RODS = [
@@ -2894,7 +3137,7 @@ function applyWorldMode(mode) {
   gameMode = 'normal';
   if (mode === 'sandbox') { sandbox = true; gameMode = 'sandbox'; moneyBS = money; money = 999999999; }
   else if (mode === 'hunt')   { gameMode = 'hunt';   startHunt(); }
-  updateMoney();
+  updateMoney(false);            // yüklemede sayaç animasyonu/rozet olmasın
 }
 // Bir dünyayı yükler: kayıt + ada düzeni + mod
 function applyWorld(w) {
@@ -3064,6 +3307,7 @@ function applyUpgrades() {
 function pauseGame() {
   started = false; menuOpen = true;
   document.body.classList.add('in-menu');
+  hudHideDockPrompt();          // menüde bayat «yanaş» istemi kalmasın
   // Ses aniden kesilmesin: yumuşakça kısıp sonra askıya al
   if (AC && AC.state === 'running') { fadeMaster(0, 0.5); setTimeout(() => { if (!started && AC && AC.state === 'running') AC.suspend(); }, 580); }
   saveGame();
@@ -3849,7 +4093,7 @@ const hunt = { on:false, t:0, need:90, target:8, got:0 };
 
 function clearMode() {
   hunt.on = false;
-  if (sandbox) { money = moneyBS; sandbox = false; updateMoney(); }
+  if (sandbox) { money = moneyBS; sandbox = false; updateMoney(false); }
   gameMode = 'normal';
   camMode = 0;
   const bh = $('modeHud'); if (bh) bh.style.display = 'none';
@@ -3938,6 +4182,7 @@ function renderAch(body) {
    AYARLAR
 ============================================================ */
 const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 'high', fps: false,
+  fpsCap: 60,          // kare hızı sınırı (0 = sınırsız) → yüksek Hz ekranlarda CPU tasarrufu
   // ---- Ses Seviyeleri (Ayarlar > Ses Ayarları) ----
   volMaster: 0.8,      // ana ses
   volAmbient: 0.8,     // deniz + hava durumu (rüzgâr/yağmur)
@@ -3972,6 +4217,17 @@ function applySettings() {
   const shadows = q === 'high';
   renderer.shadowMap.enabled = shadows;
   if (sunLight) sunLight.castShadow = shadows;
+  if (sunLight) {
+    // Harita boyutu: çözünürlük ölçeği düşükse 512 yeterli (GPU + örnekleme kazancı).
+    const want = (!shadows || SETTINGS.scale < 1) ? 512 : 1024;
+    if (sunLight.shadow.mapSize.x !== want) {
+      sunLight.shadow.mapSize.set(want, want);
+      if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+    }
+    // Ana döngü shadow pass'i 2 karede bir tazeler (animate → shadow.needsUpdate).
+    sunLight.shadow.autoUpdate = false;
+    sunLight.shadow.needsUpdate = true;
+  }
   // 3) Detay limitleri (parçacık sayısı, bitki/balık/martı adedi, dalga detayı)
   GFX.low = q === 'low';
   GFX.rain = q === 'low' ? 1600 : q === 'mid' ? 3600 : 6000;
@@ -3979,7 +4235,7 @@ function applySettings() {
   GFX.gulls = q === 'low' ? 5 : q === 'mid' ? 9 : 14;
   GFX.dolphins = q === 'low' ? 1 : q === 'mid' ? 2 : 3;
   GFX.wakeRate = q === 'low' ? 0.45 : q === 'mid' ? 0.75 : 1;
-  GFX.sailN = q === 'low' ? 2 : 1;                       // yelken normalleri düşük kalitede 2 karede bir
+  // (Yelken deformasyonu artık zaman tabanlı: 30 Hz, normaller ~10 Hz → updateShip)
   GFX.seaDet = SETTINGS.water === 'low' ? 0 : 1;
   // Deniz örgüsü yoğunluğu: tepe noktası shader'ı 6 dalga döngüsü çalıştırır → düşük kalitede azaltılır
   if (q === 'low') setWaterGeo(70, 96); else if (q === 'mid') setWaterGeo(90, 128); else setWaterGeo(110, 160);
@@ -4079,7 +4335,7 @@ function renderSettingsMenu(body) {
   body.appendChild(saveBtn);
   const note = document.createElement('div'); note.className = 'shop-coming';
   note.textContent = 'Ayarlar tarayıcıya (localStorage) kaydedilir ve seçim anında uygulanır. '
-    + 'İlerleme ayrıca her 20 saniyede bir, dünya değiştirirken ve oyunu kapatırken otomatik kaydedilir.';
+    + 'İlerleme ayrıca her 60 saniyede bir, dünya değiştirirken ve oyunu kapatırken otomatik kaydedilir.';
   body.appendChild(note);
 }
 /* ---- AYARLAR: GRAFİKLER ---- */
@@ -4094,10 +4350,12 @@ function renderSettingsGfx(body) {
   setOptRow(body, 'Deniz Detayı', [['high','Yüksek'],['low','Düşük']], SETTINGS.water, v => { SETTINGS.water = v; }, redraw);
   setOptRow(body, 'Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; }, redraw);
   setOptRow(body, 'FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; }, redraw);
+  setOptRow(body, 'FPS Sınırı', [[30,'30'],[60,'60'],[120,'120'],[0,'Sınırsız']], SETTINGS.fpsCap, v => { SETTINGS.fpsCap = v; }, redraw);
   // (Ses ayarları artık «Ses Ayarları» ekranında — ana ses + 3 kanal ayrı ayrı)
   const hint = document.createElement('div'); hint.className = 'shop-coming';
   hint.textContent = 'Zayıf / ekran kartsız bilgisayarlar için: Grafik Kalitesi «Düşük», Ölçek «50%», AA «Kapalı», Deniz Detayı «Düşük», Görüş Mesafesi «Yakın». '
     + 'Grafik Kalitesi; gölge, yağmur, balık/martı/yunus sayısı, iz parçacıkları, gemi süs detayları ve deniz örgüsünü birlikte ayarlar. '
+    + 'FPS Sınırı «60» (veya «30») işlemci yükünü belirgin biçimde düşürür; menüde ve sekme arkadayken simülasyon kendiliğinden durur. '
     + 'FPS Sayacı’nı «Göster» yaparsan ayarın etkisini anında görürsün (sayaç menü açıkken de görünür).';
   body.appendChild(hint);
 }
@@ -6507,7 +6765,6 @@ function doCreateWorld() {
 /* ============================================================
    ANA DÖNGÜ
 ============================================================ */
-const clock = new THREE.Clock();
 let frameNo = 0;   // kare sayacı (seyrek güncellenen işler için: yelken normalleri vb.)
 loadWorlds();
 loadSettings();
@@ -6536,41 +6793,65 @@ $('menu').classList.remove('hide', 'shop', 'sub');
 document.body.classList.add('in-menu');
 if (everStarted) $('menuStart').textContent = 'Devam Et';
 onFov(); updateMoney(); applyItems();
+let lastUpd = -1;   // son simüle edilen karenin zaman damgası (performance.now, ms)
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const now = performance.now();
+  if (document.hidden) { lastUpd = now; return; }     // sekme arkada → simülasyon/render durur
+  /* Kare hızı sınırı (Ayarlar → Grafik → FPS Sınırı). dt HER ZAMAN gerçek geçen süredir;
+     kare atlamak simülasyon hızını değiştirmez, yalnız gereksiz kareleri eler. */
+  const fpsCap = SETTINGS.fpsCap | 0;
+  const stepMs = fpsCap > 0 ? 1000 / fpsCap : 0;
+  if (lastUpd < 0) lastUpd = now - 16.7;              // ilk kare: 60 Hz varsayımı
+  const elapsed = now - lastUpd;
+  // Tolerans adımın %6'sı: 60 Hz ekranda (jitter) kare atlanmaz, yüksek cap'ler de saygı görür.
+  if (stepMs && elapsed < stepMs - stepMs * 0.06) return;
+  const dt = Math.min(elapsed / 1000, 0.05);
+  lastUpd = now;
   frameNo++;
   T += dt; U.uTime.value = T;
+  updateMoneyAnim(dt);                                // kasa sayacı (menüde de akar)
   if (SETTINGS.fps) updateFPS(dt);
   updateEnvironment(dt);
   updateShip(dt);
+  const paused = menuOpen;                            // ana menü / duraklatma
   if (menuOpen || miniG || digG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);
   water.position.set(camera.position.x, 0, camera.position.z);
   sky.position.copy(camera.position);
   // güneş / ay ışık konumu
   sunLight.position.set(ship.x+sunDir.x*120, sunDir.y*120, ship.z+sunDir.z*120); sunLight.target.position.set(ship.x,0,ship.z);
   moonLight.position.set(ship.x-sunDir.x*120, -sunDir.y*120, ship.z-sunDir.z*120); moonLight.target.position.set(ship.x,0,ship.z);
-  updateWake(dt);
+  // Gölge haritası 2 karede bir tazelenir (shadow pass tüm gemi meshlerini 2. kez çizer).
+  if (sunLight && sunLight.shadow) sunLight.shadow.needsUpdate = (frameNo & 1) === 0;
+  if (!paused) updateWake(dt);                        // menüde yeni iz/köpük doğmaz
+  if (!paused) updateDamage(dt);                      // gövde hasarı: duman + kıvılcım
   wakePS.update(dt,T); sprayPS.update(dt,T); smokePS.update(dt,T); goldPS.update(dt,T);
   /* GÖRÜNÜRLÜK (VOID): kamera matrisleri güncellenir ve kameranın görmediği
      TÜM dünya nesneleri (ada, hazine, yunus, martı…) tek geçişte gizlenir.
      Kamera arkasında kalan nesneler ne çizilir ne de animasyon hesabı yapar. */
   camera.updateMatrixWorld();
   CULL.update();
-  updateFish(T); updateDolphins(dt,T); updateGulls(dt,T); updateTreasures(dt,T);
+  if (!paused) updateFish(T);                         // menüde balık matrisleri hesaplanmaz
+  updateDolphins(dt,T); updateGulls(dt,T);            // menüde de canlı kalsın (maliyeti düşük)
+  if (!paused) updateTreasures(dt,T);
   for (const o of islandObjs) {
     // nokta ışıklar pahalı: yalnız gece, görünür ve gemiye yakın adalarda açık
     const lon = o.g.visible && nightF > 0.05 && Math.hypot(o.x - ship.x, o.z - ship.z) < o.R + 160;
     for (const l of o.lights) l.visible = lon;
   }
-  updateRain(dt);
-  updateFishing(dt, T);
-  if (castG.active) updateCastGame(dt);
-  updateHunt(dt);
+  if (!paused) {
+    updateRain(dt);
+    updateFishing(dt, T);
+    if (castG.active) updateCastGame(dt);
+    updateHunt(dt);
+  } else if (rain.visible) rain.visible = false;      // menüde donuk yağmur çizgileri kalmasın
   updateFanus(dt);
   if (curSub === 'Fanus') {
     const ft = $('fanusNext');
-    if (ft) ft.textContent = Math.max(0, Math.ceil(FANUS_CYCLE - fanus.t)) + ' sn';
+    if (ft) {
+      const rem = Math.max(0, Math.ceil(FANUS_CYCLE - fanus.t)) + ' sn';
+      if (ft.textContent !== rem) ft.textContent = rem;   // her karede DOM yazımı yok
+    }
   }
   if (miniG) updateMini(dt);
   if (digG) updateDig(dt);
@@ -6591,9 +6872,11 @@ function animate() {
   }
   if (mapOpen) { mapT += dt; if (mapT > 0.4) { mapT = 0; drawBigMap(); } }
   if (marketDirty) { marketDirty = false; if (harborOpen) renderHarbor(); renderRadio(); }
-  updateHUD(dt);
-  checkActiveQuest();
-  updateQuestTrack();
+  if (!paused) {                                     // menüde HUD/görev taraması yapılmaz
+    updateHUD(dt);
+    checkActiveQuest();
+    updateQuestTrack();
+  }
   renderer.render(scene, camera);
   // 3D önizleme — AYRI sahne, tam ekran çizilir. Arka plan düzleminin sol kenarı
   // şeffaflaşarak menüye yumuşak geçiş yapar (keskin kesişme olmaz) ve model/platform
@@ -6611,5 +6894,7 @@ function animate() {
   }
 }
 animate();
-// Otomatik kayıt: oyun sırasında 20 sn'de bir
-setInterval(() => { if (started) saveGame(); }, 20000);
+// Otomatik kayıt: oyun sırasında 60 sn'de bir. JSON.stringify ana iş parçacığını meşgul
+// etmesin diye boşta (idle) zamanda çalışır → oyun akıcı kalır.
+const onIdle = window.requestIdleCallback ? cb => requestIdleCallback(cb, { timeout: 2000 }) : cb => setTimeout(cb, 0);
+setInterval(() => { if (started) onIdle(() => { if (started) saveGame(); }); }, 60000);

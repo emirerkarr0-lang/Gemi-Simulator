@@ -70,6 +70,13 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
   - **Uyarı Sesleri** (`volAlert`) korna, gök gürültüsü, çarpışma ve düşük gövde uyarıları (`warnSfx`).
   - Kaydırıcı oynatılırken ses motoru kurulur/açılır ve ayar anında duyulur; «Sessize Al» düğmesi M tuşuyla aynı işi yapar.
 
+## Bildirimler, kasa animasyonu ve atmosfer efektleri
+
+- **Bildirim kuyruğu** (`toast(msg, type)`): tek `#toast` elemanı yerine `#toastWrap` içinde en fazla **3** bildirim üst üste gösterilir; dördüncüsü gelince en eski çıkış animasyonuyla kapanır. `toastKind()` tipi mesajdan tahmin eder (`warn` / `success` / `info`) veya ikinci parametreyle açıkça verilir; tip yalnız kenarlık/rengi değil `toastSfx()` ile çalınan çok kısık UI tıkını da belirler (240 ms kırpma, yalnız uyarı/başarı). Eski `TOAST_KEEP` regex'i kaldırıldı → daha önce sessizce yutulan bilgilendirmeler artık görünür.
+- **Kasa sayacı** (`updateMoney` / `updateMoneyAnim` / `paintMoney`): para değişince değer animasyonla hedefe akar ve `#moneyHud` hizasında `+250 ₺` / `−250 ₺` rozeti uçar (`moneyPop`, en fazla 6 rozet üst üste). Dünya/mod yüklemesinde sayaç atlar (`updateMoney(false)`) → sahte fark rozeti oluşmaz; aynı metin DOM'a tekrar yazılmaz.
+- **Gövde hasarı görseli** (`updateDamage`): gövde %50'nin altında geminin bacasından/güvertesinden sürekli duman (`smokePS`), %25'in altında ek kıvılcım (`goldPS`) çıkar; hasar arttıkça gemi suya biraz daha gömülür (`dmgSink`, en çok 0.38 m). Hasar yoksa sayaç sıfırlanır → sağlam gemide kare başına ek maliyet yoktur.
+- **Kayan yıldız** (`updateMeteor` + `skyMat.uniforms.uMeteor`): gökyüzü shader'ında büyük çember yayı üzerinde ilerleyen ince iz; yalnızca gece ve bulut oranı %75'in altındayken 16–38 saniyede bir tetiklenir. `uStars` ile çarpıldığı için gündüz/fırtınada görünmez; hesaplama `updateEnvironment` içinde 30 Hz'de yapılır.
+
 ## Kontrol
 
 Node.js kuruluysa proje kökünde `node --check script.js` ve `node --check model-details.js` komutları sözdizimini kontrol eder. Görsel kontrol için oyunu HTTP üzerinden açıp gemi/ekipman mağazasındaki önizlemeleri, boya değişimini ve sandık açılmasını inceleyin.
@@ -83,9 +90,19 @@ Menü → **Ayarlar → Grafikler** bölümündeki ayarlar `localStorage`'a (`ac
 - **Kenar Yumuşatma (AA)**: antialias yalnızca WebGL bağlamı kurulurken verilebildiği için renderer yeniden kurulur; tuval olayları yeni tuvale yeniden bağlanır, eski bağlam `forceContextLoss()` ile bırakılır.
 - **Deniz Detayı**: su shader'ındaki `uDetail` üniformu (dalga/dalgalanma detay katmanı) açık/kapalı.
 - **Görüş Mesafesi**: `RENDER_DIST` + sis yoğunluğu (ada ve hazine görünürlüğü bu değere bağlı).
+- **FPS Sınırı** (30 / 60 / 120 / Sınırsız): kare hızı üst sınırı; 120–144 Hz ekranlarda simülasyonun 2× çalışmasını engeller (SETTINGS.fpsCap; ana döngüde biriken gerçek süre ile fazla kareler atlanır). Ayrıca **sekme arka plandayken** (document.hidden) simülasyon ve render tamamen durur.
 - **FPS Sayacı**: HUD'un alt-orta kısmında küçük bir rozet açar (menü açıkken de görünür → ayarın etkisi anında izlenir). Rozet ayrıca kare süresini ve `çizilen/kayıtlı` nesne sayısını yazar → culling'in (void sistemi) etkisi anlık izlenebilir.
 
-Kare başına CPU maliyeti düşük tutulur: HUD/pusula/minimap **grafik kalitesine göre 60 Hz (yüksek/orta) veya 15 Hz (düşük)** güncellenir, başarım kontrolü ~0.4 sn'de bir çalışır, saat yalnız dakika değişince yazılır, boş parçacık sistemleri döngüyü atlar. Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açıkken 4 saniye boyunca görünür (`flashItemHud`).
+Kare başına CPU maliyeti düşük tutulur:
+
+- **HUD** 20 Hz (düşükte 10 Hz) güncellenir; DOM'a yalnız **değer değişince** yazılır (hudText / hudCss önbelleği), minimap 10 Hz, pusula yalnız yön/rüzgâr değişince çizilir, liman/hazine/harita taraması 4 Hz'de yapılır, envanter balık sayısı yalnız envanter uzunluğu değişince hesaplanır.
+- **Menü / duraklatma** (menuOpen) sırasında HUD, iz-köpük doğurma, balık matrisleri, hazine animasyonu, yağmur, balıkçılık, av modu ve görev taraması atlanır; ortam, gemi salınımı, martı/yunus ve önizleme çalışmaya devam eder.
+- **Yelken** vertex deformasyonu 30 Hz (normalleri ~10 Hz); **yağmur** (6000 çizgi) ve **balık sürüleri** 30 Hz; ışık/sis/renk üniformaları 30 Hz güncellenir.
+- **Parçacık sistemleri** yalnız canlı indeksler üzerinde döner (O(canlı); boş slotlar taranmaz) ve ölen kayıtlar listeden çıkarılır.
+- **Gölge haritası** 2 karede bir tazelenir (sunLight.shadow.autoUpdate = false); çözünürlük ölçeği %100'ün altındaysa 512'lik harita kullanılır.
+- Başarım kontrolü ~0.4 sn'de bir, saat yalnız dakika değişince yazılır; otomatik kayıt 60 sn'de bir **boşta** (requestIdleCallback) çalışır → kare takılması olmaz.
+
+Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açıkken 4 saniye boyunca görünür (`flashItemHud`).
 
 ### Görünürlük (void) sistemi — `CULL`
 
