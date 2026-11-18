@@ -83,6 +83,27 @@ Menü → **Ayarlar → Grafikler** bölümündeki ayarlar `localStorage`'a (`ac
 - **Kenar Yumuşatma (AA)**: antialias yalnızca WebGL bağlamı kurulurken verilebildiği için renderer yeniden kurulur; tuval olayları yeni tuvale yeniden bağlanır, eski bağlam `forceContextLoss()` ile bırakılır.
 - **Deniz Detayı**: su shader'ındaki `uDetail` üniformu (dalga/dalgalanma detay katmanı) açık/kapalı.
 - **Görüş Mesafesi**: `RENDER_DIST` + sis yoğunluğu (ada ve hazine görünürlüğü bu değere bağlı).
-- **FPS Sayacı**: HUD'un alt-orta kısmında küçük bir rozet açar (menü açıkken de görünür → ayarın etkisi anında izlenir).
+- **FPS Sayacı**: HUD'un alt-orta kısmında küçük bir rozet açar (menü açıkken de görünür → ayarın etkisi anında izlenir). Rozet ayrıca kare süresini ve `çizilen/kayıtlı` nesne sayısını yazar → culling'in (void sistemi) etkisi anlık izlenebilir.
 
-Kare başına CPU maliyeti düşük tutulur: HUD/pusula/minimap **grafik kalitesine göre 60 Hz (yüksek/orta) veya 15 Hz (düşük)** güncellenir, başarım kontrolü ~0.4 sn'de bir çalışır, saat yalnız dakika değişince yazılır, boş parçacık sistemleri döngüyü atlar, uzak adalar frustum + mesafe ile gizlenir. Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açıkken 4 saniye boyunca görünür (`flashItemHud`).
+Kare başına CPU maliyeti düşük tutulur: HUD/pusula/minimap **grafik kalitesine göre 60 Hz (yüksek/orta) veya 15 Hz (düşük)** güncellenir, başarım kontrolü ~0.4 sn'de bir çalışır, saat yalnız dakika değişince yazılır, boş parçacık sistemleri döngüyü atlar. Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açıkken 4 saniye boyunca görünür (`flashItemHud`).
+
+### Görünürlük (void) sistemi — `CULL`
+
+Adalar, hazineler, yunuslar, martılar ve balık sürüleri **tek bir görünürlük kayıt defterinden** geçer. Her karede yalnızca **bir** frustum hesabı yapılır ve her nesne için sırayla şu üç eleme uygulanır:
+
+1. **Kamera arkası** — nesnenin kapsül küresi tamamen kameranın arkasında kalıyorsa (void),
+2. **Görüş konisi** — küre frustum ile kesişmiyorsa,
+3. **Mesafe** — `RENDER_DIST` (harita hazineleri için 170 m) dışındaysa.
+
+Görünmeyen nesne `visible = false` olur; three.js alt ağacı hiç ziyaret etmez (draw call + matris maliyeti sıfır), ayrıca hazine salınımı, martı kanat çırpma, balık matrisleri gibi kare başına animasyon hesapları da atlanır. Balık sürüleri `InstancedMesh` olduğu için görünmeyen sürülerin örnekleri sıfır ölçeğe çekilir; hiç görünür sürü yoksa mesh tümden çizilmez.
+
+Yeni bir dünya nesnesi eklerken:
+
+```js
+CULL.add(obj, { cy: 8, r: 12, range: () => RENDER_DIST * 0.7, tag: 'treasure' }); // kaydet
+CULL.enable(obj, false);   // oyun içi koşul (hava durumu, kalite limiti)
+CULL.hide(obj);            // kalıcı gizle (toplanan hazine)
+CULL.drop(obj);            // sahneden kalkan nesneyi kayıttan düşür
+```
+
+`cy` = nesne konumuna göre dikey merkez kayması, `r` = kapsül yarıçapı, `range` = kameraya maksimum yatay uzaklık. Değerler `script.js` içindeki `CULL` bloğunda tanımlıdır.

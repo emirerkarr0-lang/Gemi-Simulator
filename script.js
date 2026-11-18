@@ -65,6 +65,93 @@ const U = {
 const ptScale = { value: 1 };
 
 /* ============================================================
+   GÖRÜNÜRLÜK YÖNETİMİ (CULL)
+   Kameranın önünde olmayan hiçbir dünya nesnesi çizilmez; ada,
+   hazine, yunus, martı, balık sürüsü… hepsi AYNI kayıt defterinden
+   geçer. Her nesne için üç eleme birlikte uygulanır:
+     1) kamera arkası → nesne tamamen arkada kalıyorsa (void),
+     2) görüş konisi  → frustum, nesnenin kapsül küresiyle kesişmiyorsa,
+     3) mesafe        → RENDER_DIST sınırının dışındaysa.
+   Görünmeyen nesnenin alt ağacı three.js tarafından hiç ziyaret
+   edilmez → draw call + matris güncellemesi sıfırlanır.
+============================================================ */
+const CULL = (() => {
+  const items = [];
+  const _sph = new THREE.Sphere(), _ctr = new THREE.Vector3(), _dir = new THREE.Vector3();
+  const _frustum = new THREE.Frustum(), _mat = new THREE.Matrix4();
+  let visibleN = 0;
+
+  /* Yeni bir dünya nesnesini görünürlük sistemine kaydeder.
+       cy    : nesne konumuna göre dikey merkez kayması (m)
+       r     : kapsül yarıçapı (m) — nesnenin en geniş ölçüsünü kapsamalı
+       range : max mesafe (sayı) veya dinamik değer için () => max mesafe (m)
+       tag   : hata ayıklama etiketi                                          */
+  function add(obj, opt) {
+    if (!obj) return null;
+    const o = opt || {};
+    const it = { obj, cy: o.cy || 0, r: o.r || 8, range: o.range || null,
+                 enabled: true, off: false, visible: false, tag: o.tag || '' };
+    obj.userData.cull = it;
+    items.push(it);
+    return it;
+  }
+  function itemOf(obj) { return (obj && obj.userData && obj.userData.cull) || null; }
+  // Sahneden kalkan nesneyi kayıttan düşürür (dünya yeniden kurulurken…).
+  function drop(obj) {
+    const it = itemOf(obj); if (!it) return null;
+    const i = items.indexOf(it); if (i >= 0) items.splice(i, 1);
+    delete obj.userData.cull;
+    return it;
+  }
+  // Kalıcı gizle / tekrar aday yap (ör. toplanmış hazine sandığı).
+  function hide(obj) { const it = itemOf(obj); if (it) { it.off = true; obj.visible = false; } }
+  function show(obj) { const it = itemOf(obj); if (it) it.off = false; }
+  // Oyun içi koşul (hava durumu, kalite limiti…) — false ise hiç çizilmez.
+  function enable(obj, v) { const it = itemOf(obj); if (it) it.enabled = !!v; }
+
+  // Kamera matrislerinden frustum + ileri vektörünü yeniler.
+  function refresh() {
+    _mat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _frustum.setFromProjectionMatrix(_mat);
+    camera.getWorldDirection(_dir);
+  }
+  /* Tek bir kürenin görüş konisinde olup olmadığı (balık sürüleri, kümeler…).
+     DİKKAT: son refresh()/update() çağrısındaki frustum'u kullanır → ana
+     döngüde CULL.update() çağrıldıktan SONRA kullanılmalıdır. */
+  function sphereVisible(cx, cy, cz, r) {
+    const dx = cx - camera.position.x, dy = cy - camera.position.y, dz = cz - camera.position.z;
+    if (dx * _dir.x + dy * _dir.y + dz * _dir.z < -r) return false;    // tamamen arkamızda
+    _sph.center.set(cx, cy, cz); _sph.radius = r;
+    return _frustum.intersectsSphere(_sph);
+  }
+  // Kayıtlı tüm nesneleri tek geçişte günceller — kare başına 1 kez.
+  function update() {
+    refresh();
+    const cp = camera.position, fx = _dir.x, fy = _dir.y, fz = _dir.z;
+    let n = 0;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], o = it.obj;
+      let vis = !it.off && it.enabled;
+      if (vis) {
+        _ctr.set(o.position.x, o.position.y + it.cy, o.position.z);
+        const dx = _ctr.x - cp.x, dy = _ctr.y - cp.y, dz = _ctr.z - cp.z;
+        const rg = it.range;
+        const md = rg ? (typeof rg === 'function' ? rg() : rg) : 0;
+        if (md > 0 && dx * dx + dz * dz > md * md) vis = false;                     // uzaklık
+        else if (dx * fx + dy * fy + dz * fz < -it.r) vis = false;                  // arkamızda → void
+        else { _sph.center.copy(_ctr); _sph.radius = it.r; vis = _frustum.intersectsSphere(_sph); }
+      }
+      o.visible = vis; it.visible = vis; if (vis) n++;
+    }
+    visibleN = n;
+    return n;
+  }
+  return { add, drop, hide, show, enable, update, sphereVisible, items,
+           get visibleCount() { return visibleN; },
+           get count() { return items.length; } };
+})();
+
+/* ============================================================
    DALGALAR  (JS ve GLSL aynı fonksiyonu kullanır)
 ============================================================ */
 const WAVES = [[0.30,60,0.90],[0.90,31,0.45],[-0.20,18,0.25],[1.50,9,0.12],[-0.90,5,0.06],[2.20,2.8,0.03]]
@@ -1067,7 +1154,11 @@ function buildIsland(I) {
   mergeIslandStatics(G, lighthouseBeam);
   const lights = []; G.traverse(o => { if (o.isLight) lights.push(o); });
   scene.add(G);
-  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R, H:I.H, lights });
+  // Ada tek bir görünürlük kaydı olarak yönetilir: kamera arkasında, görüş konisi
+  // dışında veya RENDER_DIST'ten uzaksa grubun tamamı (tüm çocuklarıyla) çizilmez.
+  const item = CULL.add(G, { cy: I.H * 0.4, r: I.R * 1.15 + I.H,
+    range: () => RENDER_DIST + I.R + 140, tag: 'island' });
+  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R, H:I.H, lights, item });
 }
 const lampMat = new THREE.MeshStandardMaterial({ color:0x332200, emissive:0xffdd88, emissiveIntensity:0.5 });
 let lighthouseBeam = null, lighthouseLight = null, beamMat = null;
@@ -1405,27 +1496,40 @@ const dummy = new THREE.Object3D();
 function schoolCenter(sc, t) {
   return [sc.ax + Math.cos(t*sc.sp+sc.ph)*sc.rad, sc.az + Math.sin(t*sc.sp*1.3+sc.ph)*sc.rad*0.8];
 }
-function fishPos(sc, f, t, out) {
-  const [cx,cz] = schoolCenter(sc,t);
+function fishPos(sc, f, t, out, cx, cz) {
   const a = f.a + t*f.sp;
   out[0] = cx + Math.cos(a)*f.r; out[2] = cz + Math.sin(a)*f.r;
   out[1] = -sc.depth + f.y + Math.sin(t*0.8+f.ph)*0.5;
 }
 const fp0 = [0,0,0], fp1 = [0,0,0];
+const fishZeroM = new THREE.Matrix4().makeScale(0, 0, 0);   // görünmeyen sürü örneklerini sıfırla
 function updateFish(t) {
   // Kalite ayarına göre çizilecek balık sayısı (düşükte %40) → CPU/GPU yükü düşer.
   const maxFish = GFX.fish;
   fishMesh.count = Math.min(FISH_N, maxFish);
+  let anyVis = false;
   for (let s = 0; s < FISH_SCHOOLS; s++) {
     const sc = schools[s];
     const sd = Math.hypot(sc.ax-ship.x, sc.az-ship.z);
     if (sd > 700) { const a = rnd(0,6.28), d = rnd(150,450); sc.ax = ship.x+Math.cos(a)*d; sc.az = ship.z+Math.sin(a)*d; }
-    if (sd > 520) continue;                       // uzak sürülerin matrisleri hesaplanmaz
+    const c0 = sc.ax + Math.cos(t*sc.sp+sc.ph)*sc.rad;
+    const c1 = sc.az + Math.sin(t*sc.sp*1.3+sc.ph)*sc.rad*0.8;
+    // Sürü merkezi kameranın arkasında / görüş konisi dışındaysa hiçbir balığı
+    // çizmeyiz: matris hesabı atlanır, örnekler sıfır ölçeğe çekilir (tek sefer).
+    const vis = s*PER < fishMesh.count && sd <= 520 && CULL.sphereVisible(c0, -sc.depth, c1, sc.rad*1.4 + 8);
+    if (!vis) {
+      if (sc.drawn !== false) {
+        for (let i = 0; i < PER; i++) fishMesh.setMatrixAt(s*PER+i, fishZeroM);
+        sc.drawn = false;
+      }
+      continue;
+    }
+    sc.drawn = true; anyVis = true;
     for (let i = 0; i < PER; i++) {
       const gi = s*PER+i;
       if (gi >= fishMesh.count) break;
       const f = sc.fish[i];
-      fishPos(sc,f,t,fp0); fishPos(sc,f,t+0.1,fp1);
+      fishPos(sc,f,t,fp0,c0,c1); fishPos(sc,f,t+0.1,fp1,c0,c1);
       const dx = fp1[0]-fp0[0], dz = fp1[2]-fp0[2], dy = fp1[1]-fp0[1];
       dummy.position.set(fp0[0],fp0[1],fp0[2]);
       dummy.rotation.set(-Math.atan2(dy,Math.hypot(dx,dz)), Math.atan2(dx,dz), 0, 'YXZ');
@@ -1434,6 +1538,7 @@ function updateFish(t) {
     }
   }
   fishMesh.instanceMatrix.needsUpdate = true;
+  fishMesh.visible = anyVis;      // hiç görünür sürü yoksa mesh tümden çizilmez
 }
 
 /* ============================================================
@@ -1463,7 +1568,8 @@ function makeDolphin() {
 const dolphins = [];
 for (let i = 0; i < 3; i++) {
   const g = makeDolphin(); scene.add(g);
-  dolphins.push({ g, pos:new THREE.Vector3(30+i*12,-1,45), vel:new THREE.Vector3(0,0,6), state:'swim', timer:3+i*2.5, tail:g.userData.tail, off:i });
+  const item = CULL.add(g, { cy: 0, r: 2.8, tag: 'dolphin' });
+  dolphins.push({ g, item, pos:new THREE.Vector3(30+i*12,-1,45), vel:new THREE.Vector3(0,0,6), state:'swim', timer:3+i*2.5, tail:g.userData.tail, off:i });
 }
 
 /* ============================================================
@@ -1481,7 +1587,7 @@ function makeGull() {
   return g;
 }
 const gulls = [];
-for (let i = 0; i < 14; i++) { const g = makeGull(); scene.add(g); gulls.push({ g, r:rnd(20,70), ang:rnd(0,6.28), sp:rnd(0.15,0.4)*(Math.random()<0.5?1:-1), alt:rnd(12,40), ph:rnd(0,6.28), fl:rnd(6,10) }); }
+for (let i = 0; i < 14; i++) { const g = makeGull(); scene.add(g); const item = CULL.add(g, { cy: 0, r: 2.6, tag: 'gull' }); gulls.push({ g, item, r:rnd(20,70), ang:rnd(0,6.28), sp:rnd(0.15,0.4)*(Math.random()<0.5?1:-1), alt:rnd(12,40), ph:rnd(0,6.28), fl:rnd(6,10) }); }
 
 /* ============================================================
    HAZİNELER
@@ -1518,10 +1624,13 @@ function makeTreasure(x,z,q,isMap) {
   bm.color.set(TREASURE_BEAM[qq]); bm.opacity = 0.15 + qq * 0.075;
   const b = new THREE.Mesh(beamGeo, bm); b.position.y = 30; g.add(b);
   g.position.set(x,0,z); scene.add(g);
+  // Sandık + ışın sütunu (y=0…60) tek kayıt: mesafe (harita sandığı 170 m) +
+  // frustum + kamera arkası testi buradan yönetilir.
+  CULL.add(g, { cy: 9, r: 13, range: () => (isMap ? 170 : RENDER_DIST * 0.7), tag: 'treasure' });
   return { g, x, z, got:false, ph:wr(0,6.28), q:qq, cool:0, map:!!isMap };
 }
 function placeTreasures() {
-  treasures.forEach(t => scene.remove(t.g)); treasures.length = 0;
+  treasures.forEach(t => { CULL.drop(t.g); scene.remove(t.g); }); treasures.length = 0;
   for (let i = 0; i < TOTAL_TREASURE; i++) {
     let x, z, tries = 0;
     do {
@@ -1540,11 +1649,11 @@ function applyTreasureState(flags) {
   let got = 0;
   for (let i = 0; i < treasures.length; i++) {
     if (!flags[i]) continue;
-    treasures[i].got = true; treasures[i].g.visible = false; got++;
+    treasures[i].got = true; treasures[i].g.visible = false; CULL.hide(treasures[i].g); got++;
   }
   if (got >= TOTAL_TREASURE && treasures.length <= TOTAL_TREASURE) {
     // Bu dünyada tüm hazineler toplanmıştı → temiz bir hazine turu başlasın
-    treasures.forEach(t => scene.remove(t.g)); treasures.length = 0;
+    treasures.forEach(t => { CULL.drop(t.g); scene.remove(t.g); }); treasures.length = 0;
     placeTreasures(); score = 0;
   } else score = got;
   const el = $('scoreTxt'); if (el) el.textContent = score + ' / ' + TOTAL_TREASURE;
@@ -2093,8 +2202,10 @@ function updateDolphins(dt, t) {
   const sp = Math.max(ship.v,0);
   for (let di = 0; di < dolphins.length; di++) {
     const d = dolphins[di];
-    if (di >= GFX.dolphins) { d.g.visible = false; continue; }   // düşük kalitede daha az yunus
-    d.g.visible = cur.storm < 0.7;
+    // Kalite limiti / fırtına CULL'a bildirilir; frustum + kamera arkası testini
+    // CULL.update() yapar → kameranın görmediği yunus çizilmez.
+    if (di >= GFX.dolphins) { CULL.enable(d.g, false); d.g.visible = false; continue; }   // düşük kalitede daha az yunus
+    CULL.enable(d.g, cur.storm < 0.7);
     const ang = t*0.12 + d.off*2.1, rad = 20 + d.off*6;
     const tx = ship.x + Math.sin(ship.th)*sp*3 + Math.cos(ang)*rad, tz = ship.z + Math.cos(ship.th)*sp*3 + Math.sin(ang)*rad;
     const wh = waveH(d.pos.x,d.pos.z,t);
@@ -2122,8 +2233,10 @@ function updateGulls(dt, t) {
   const lim = Math.min(gulls.length, GFX.gulls);    // kaliteye göre martı sayısı (her martı 7 mesh → çizim çağrısı)
   for (let gi = 0; gi < gulls.length; gi++) {
     const g = gulls[gi];
-    if (gi >= lim) { g.g.visible = false; continue; }
-    g.g.visible = vis; if (!vis) continue;
+    // Hava durumu + kalite limiti CULL'a bildirilir; frustum / kamera arkası
+    // testini CULL.update() yapar → görünmeyen martı çizilmez.
+    if (gi >= lim || !vis) { CULL.enable(g.g, false); g.g.visible = false; continue; }
+    CULL.enable(g.g, true);
     g.ang += g.sp*dt;
     const dir = Math.sign(g.sp), cx = ship.x, cz = ship.z;
     g.g.position.set(cx + Math.cos(g.ang)*g.r, g.alt + Math.sin(t*0.5+g.ph)*2.5, cz + Math.sin(g.ang)*g.r);
@@ -2135,7 +2248,7 @@ function updateGulls(dt, t) {
 // Kazma başarıyla bitince sandığı envantere ekler (eski otomatik toplama mantığı)
 function collectTreasure(tr, h) {
   if (tr.got) return;
-  tr.got = true; tr.g.visible = false;
+  tr.got = true; tr.g.visible = false; CULL.hide(tr.g);
   if (!tr.map) score++;
   beep();
   for (let i = 0; i < 40; i++) { const a = rnd(0,6.28), sp = rnd(2,7); goldPS.spawn(tr.x,h+1,tr.z,Math.cos(a)*sp,rnd(3,9),Math.sin(a)*sp,rnd(0.8,1.6),0.5,1.4,1); }
@@ -2158,20 +2271,23 @@ function updateTreasures(dt, t) {
   for (const tr of treasures) {
     if (tr.got) continue; left++;
     if (tr.cool > 0) tr.cool -= dt;                 // başarısız kazmadan sonra kısa bekleme
-    // mesafe bazlı görünürlük: uzaktaki hazineler renderlanmaz (sis gizler)
     const dd = Math.hypot(tr.x-ship.x, tr.z-ship.z);
-    tr.g.visible = dd < RENDER_DIST * 0.7 && (!tr.map || dd < 170);
-    if (!tr.g.visible) continue;
-    const h = waveH(tr.x,tr.z,t);
-    tr.g.position.y = h + 0.3 + Math.sin(t*1.5+tr.ph)*0.12; tr.g.rotation.y += dt*0.5; tr.g.rotation.z = Math.sin(t+tr.ph)*0.08;
+    // Kazma tetiği görünürlükten BAĞIMSIZ çalışır: sandık kameranın arkasında
+    // kalsa bile yaklaşınca mini oyun açılır.
     if (started && !menuOpen && dd < 8 + ship.model.L*0.2 && tr.cool <= 0 && !miniG && !digG && !cutscene && !castG.active) {
       startDig(tr);                                  // otomatik toplama yerine kürek mini oyunu
     }
+    // Görünürlük CULL tarafından yönetilir (mesafe + frustum + kamera arkası).
+    // Animasyon yalnızca kameranın gerçekten gördüğü sandıklar için hesaplanır.
+    if (!tr.g.visible) continue;
+    const h = waveH(tr.x,tr.z,t);
+    tr.g.position.y = h + 0.3 + Math.sin(t*1.5+tr.ph)*0.12; tr.g.rotation.y += dt*0.5; tr.g.rotation.z = Math.sin(t+tr.ph)*0.08;
   }
   if (!left && treasures.length) {
     toast('🏆 Tüm hazineler toplandı! Yeni hazineler geliyor…');
     const keep = mapMarks.slice();
-    treasures.length = 0; setTimeout(() => { placeTreasures(); restoreMapMarks(keep); score = 0; const sc = $('scoreTxt'); if (sc) sc.textContent = '0 / ' + TOTAL_TREASURE; }, 6000);
+    treasures.forEach(t => CULL.drop(t.g)); treasures.length = 0;
+    setTimeout(() => { placeTreasures(); restoreMapMarks(keep); score = 0; const sc = $('scoreTxt'); if (sc) sc.textContent = '0 / ' + TOTAL_TREASURE; }, 6000);
   }
 }
 
@@ -2350,7 +2466,8 @@ function updateFPS(dt) {
   const fps = sum / fpsSamples.length;
   const t = $('fpsTxt'), ms = $('fpsMs');
   if (t) { t.textContent = fps.toFixed(0); t.style.color = fps >= 50 ? '#7ef0b0' : fps >= 30 ? '#ffd24a' : '#ff6b6b'; }
-  if (ms) ms.textContent = fps > 0 ? '(' + (1000 / fps).toFixed(1) + ' ms)' : '';
+  if (ms) ms.textContent = (fps > 0 ? '(' + (1000 / fps).toFixed(1) + ' ms)' : '') +
+    ' · çizilen ' + CULL.visibleCount + '/' + CULL.count;   // culling: görünür / kayıtlı nesne
 }
 const regionsSeen = new Set();
 function updateHUD(dt) {
@@ -2758,6 +2875,7 @@ function resetRun() {
 function generateWorld(seed) {
   seedWorldRng(seed);
   islandObjs.forEach(o => {
+    CULL.drop(o.g);
     scene.remove(o.g);
     o.g.traverse(x => { if (x.isMesh && x.geometry) x.geometry.dispose(); });
   });
@@ -6391,7 +6509,6 @@ function doCreateWorld() {
 ============================================================ */
 const clock = new THREE.Clock();
 let frameNo = 0;   // kare sayacı (seyrek güncellenen işler için: yelken normalleri vb.)
-const frustum = new THREE.Frustum(), frustumM = new THREE.Matrix4(), cullSph = new THREE.Sphere();
 loadWorlds();
 loadSettings();
 applySettings();
@@ -6435,18 +6552,15 @@ function animate() {
   moonLight.position.set(ship.x-sunDir.x*120, -sunDir.y*120, ship.z-sunDir.z*120); moonLight.target.position.set(ship.x,0,ship.z);
   updateWake(dt);
   wakePS.update(dt,T); sprayPS.update(dt,T); smokePS.update(dt,T); goldPS.update(dt,T);
-  updateFish(T); updateDolphins(dt,T); updateGulls(dt,T); updateTreasures(dt,T);
-  // Uzak adaları tümden gizle (sis zaten örtüyor) → performans
-  // + kamera görüş alanı (frustum) dışındaki adalar da çizilmez
+  /* GÖRÜNÜRLÜK (VOID): kamera matrisleri güncellenir ve kameranın görmediği
+     TÜM dünya nesneleri (ada, hazine, yunus, martı…) tek geçişte gizlenir.
+     Kamera arkasında kalan nesneler ne çizilir ne de animasyon hesabı yapar. */
   camera.updateMatrixWorld();
-  frustumM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-  frustum.setFromProjectionMatrix(frustumM);
+  CULL.update();
+  updateFish(T); updateDolphins(dt,T); updateGulls(dt,T); updateTreasures(dt,T);
   for (const o of islandObjs) {
-    let vis = Math.hypot(o.x - ship.x, o.z - ship.z) < RENDER_DIST + o.R;
-    if (vis) { cullSph.center.set(o.x, o.H * 0.4, o.z); cullSph.radius = o.R * 1.15 + o.H; vis = frustum.intersectsSphere(cullSph); }
-    o.g.visible = vis;
-    // nokta ışıklar pahalı: yalnız gece ve gemiye yakın adalarda açık
-    const lon = vis && nightF > 0.05 && Math.hypot(o.x - ship.x, o.z - ship.z) < o.R + 160;
+    // nokta ışıklar pahalı: yalnız gece, görünür ve gemiye yakın adalarda açık
+    const lon = o.g.visible && nightF > 0.05 && Math.hypot(o.x - ship.x, o.z - ship.z) < o.R + 160;
     for (const l of o.lights) l.visible = lon;
   }
   updateRain(dt);
