@@ -459,6 +459,12 @@ const waterMat = new THREE.ShaderMaterial({
     vec3 col=mix(body,refl,fr);
     float sp=pow(max(dot(R,uSunDir),0.0),450.0)*3.5+pow(max(dot(R,uSunDir),0.0),35.0)*0.18;
     col+=uSunColor*sp*(1.0-uCloud*0.85)*smoothstep(-0.02,0.1,uSunDir.y);
+    // AY YOLU: gece su yüzeyinde ince, mavi-beyaz parıltı (güneş specular'ının ay karşılığı)
+    vec3 moonD=-uSunDir;
+    float nightW=clamp(1.0-uLight*1.45,0.0,1.0);
+    float mdp=max(dot(R,moonD),0.0);
+    float msp=pow(mdp,420.0)*2.4+pow(mdp,28.0)*0.09;
+    col+=vec3(0.70,0.80,1.0)*msp*nightW*smoothstep(0.0,0.14,moonD.y)*(1.0-uCloud*0.75);
     float fo=noise(p*1.5+t*0.3)*0.6+noise(p*4.0-t*0.2)*0.4;
     float crest=smoothstep(0.36-0.1*uStorm,0.7,hn)*smoothstep(0.25,0.7,fo)*clamp(uAmp,0.0,1.6)*0.9;
     float foam=clamp(crest+foamL*smoothstep(0.2,0.6,fo+0.2*sin(t*1.4+p.x*0.1)),0.0,1.0);
@@ -477,6 +483,33 @@ const waterMat = new THREE.ShaderMaterial({
 const water = new THREE.Mesh(polarGeo(110, 160, 2, 5500), waterMat);
 water.frustumCulled = false; water.renderOrder = 1;
 scene.add(water);
+/* ============================================================
+   SABAH PUSU — su üstü yatay sis katmanı
+   Kamera ile birlikte gezen tek düzlem (1 draw call). Yoğunluk
+   updateEnvironment içinde tod değerine göre hesaplanır; gündüz ve
+   gece tamamen gizlenir → görünmezken maliyeti yoktur.
+============================================================ */
+const mistMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+  uniforms: { uTime:{value:0}, uAmt:{value:0}, uColor:{value:new THREE.Color(0.72,0.78,0.84)} },
+  vertexShader: `varying vec2 vP; void main(){ vP=(modelMatrix*vec4(position,1.0)).xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform float uTime; uniform float uAmt; uniform vec3 uColor; varying vec2 vP;
+    ${GL_NOISE}
+    void main(){
+      vec2 p=vP*0.018;
+      float n=fbm(p+vec2(uTime*0.010,-uTime*0.007))*0.7+fbm(p*2.4-vec2(uTime*0.018,0.0))*0.3;
+      float a=uAmt*smoothstep(0.30,0.74,n);
+      if(a<0.004) discard;
+      gl_FragColor=vec4(uColor,a*0.5);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+const mist = new THREE.Mesh(new THREE.PlaneGeometry(2600,2600,1,1), mistMat);
+mist.rotation.x = -Math.PI/2; mist.position.y = 2.2;
+mist.frustumCulled = false; mist.renderOrder = 2; mist.visible = false;
+scene.add(mist);
 /* Deniz örgüsü yoğunluğu kalite ayarına göre değiştirilebilir. Tepe noktası (vertex)
    shader'ı her kare 6 dalga döngüsü çalıştırdığı için düşük kalitede daha az
    vertex = doğrudan GPU kazancı (görsel fark denizde neredeyse yok). */
@@ -586,6 +619,7 @@ const wakePS  = new PS(700, [0.95,0.98,1.0], { surface:true, drag:0.9 });
 const sprayPS = new PS(500, [0.95,0.98,1.0], { grav:-9.8, drag:0.3 });
 const smokePS = new PS(300, [0.22,0.22,0.24], { grav:0.5, drag:0.35 });
 const goldPS  = new PS(200, [1.0,0.8,0.25], { grav:-4, drag:0.5, additive:true });
+const bubblePS = new PS(160, [0.86,0.94,1.0], { grav:2.6, drag:0.9 });   // su altı kabarcıkları (yükselir)
 
 function splash(x, y, z, s = 1) {
   for (let i = 0; i < 28*s; i++) {
@@ -1178,6 +1212,7 @@ function buildIsland(I) {
   buildIslandProps(G, { palm, pine, rock: rockArr, crystal, ice, dead }, prop);
   if (I.harbor) buildHarbor(I, G);
   if (I.lighthouse) buildLighthouse(I, G);
+  I.fx = buildIslandFx(I, G);        // volkan bacası + şelale (görseller G'ye eklenir)
   mergeIslandStatics(G, lighthouseBeam);
   const lights = []; G.traverse(o => { if (o.isLight) lights.push(o); });
   scene.add(G);
@@ -1185,7 +1220,59 @@ function buildIsland(I) {
   // dışında veya RENDER_DIST'ten uzaksa grubun tamamı (tüm çocuklarıyla) çizilmez.
   const item = CULL.add(G, { cy: I.H * 0.4, r: I.R * 1.15 + I.H,
     range: () => RENDER_DIST + I.R + 140, tag: 'island' });
-  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R, H:I.H, lights, item });
+  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R, H:I.H, lights, item, fx: I.fx || null });
+}
+/* ---- ADA EFEKTLERİ: volkan bacası + şelale ----
+   Yalnızca görsel parçalar üretir (G'ye eklenir → adanın CULL kaydıyla
+   birlikte gizlenir). Duman/köpük parçacıkları updateIslandFx içinde
+   yalnızca kamera yakınındaki adalar için doğar. */
+function buildIslandFx(I, G) {
+  const bio = I.biome || BIOMES[0], fx = {};
+  // En yüksek nokta: hem krater hem şelale kaynağı için kullanılır
+  let peak = null;
+  for (let a = 0; a < 6.283; a += 0.4) {
+    for (let rr = 0; rr <= 0.3; rr += 0.1) {
+      const lx = Math.cos(a) * I.R * rr, lz = Math.sin(a) * I.R * rr;
+      const h = islandH(I, lx, lz);
+      if (!peak || h > peak.h) peak = { lx, lz, h };
+    }
+  }
+  if (!peak) return fx;
+  // Volkanik biyom: krater ağzı + sürekli duman kaynağı
+  if (bio.id === 'volcanic' && peak.h > I.H * 0.55) {
+    const crater = mcyl(I.R * 0.09, I.R * 0.13, 1.4, withTexture(M(0x33241f, 0.95), 'rock', 3, 3),
+      peak.lx, peak.h - 0.5, peak.lz, 14);
+    G.add(crater);
+    fx.volcano = { x: I.x + peak.lx, y: peak.h + 0.5, z: I.z + peak.lz };
+  }
+  // Şelale: yüksek ve dik bir kıyı noktası bul (kışla biyomunda buzlanma olur → atla)
+  if (peak.h > 9 && bio.id !== 'arctic') {
+    let best = null;
+    for (let a = 0; a < 6.283; a += 0.22) {
+      for (let rr = 0.42; rr <= 0.8; rr += 0.06) {
+        const lx = Math.cos(a) * I.R * rr, lz = Math.sin(a) * I.R * rr;
+        const h = islandH(I, lx, lz);
+        const hOut = islandH(I, Math.cos(a) * I.R * (rr + 0.14), Math.sin(a) * I.R * (rr + 0.14));
+        const drop = h - hOut;
+        if (h > 5 && (!best || drop > best.drop)) best = { lx, lz, h, drop, a };
+      }
+    }
+    if (best && best.drop > 2.2) {
+      const hh = Math.min(best.h, 16);
+      const outX = Math.cos(best.a), outZ = Math.sin(best.a);
+      const fall = new THREE.Mesh(new THREE.PlaneGeometry(I.R * 0.05 + 1.1, hh + 1.2),
+        new THREE.MeshBasicMaterial({ color:0xd8ecff, transparent:true, opacity:0.5, depthWrite:false, side:THREE.DoubleSide }));
+      fall.position.set(best.lx + outX * 0.55, best.h - hh * 0.5 + 0.4, best.lz + outZ * 0.55);
+      fall.rotation.y = Math.atan2(outX, outZ);
+      G.add(fall);
+      const foam = msph(1.4, new THREE.MeshBasicMaterial({ color:0xe8f6ff, transparent:true, opacity:0.42, depthWrite:false }));
+      foam.scale.set(1.5, 0.22, 1.5);
+      foam.position.set(best.lx + outX * 1.5, 0.4, best.lz + outZ * 1.5);
+      G.add(foam);
+      fx.fall = { x: I.x + best.lx + outX * 1.5, y: 0.5, z: I.z + best.lz + outZ * 1.5 };
+    }
+  }
+  return fx;
 }
 const lampMat = new THREE.MeshStandardMaterial({ color:0x332200, emissive:0xffdd88, emissiveIntensity:0.5 });
 let lighthouseBeam = null, lighthouseLight = null, beamMat = null;
@@ -1596,7 +1683,7 @@ function makeDolphin() {
   return g;
 }
 const dolphins = [];
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < 2; i++) {
   const g = makeDolphin(); scene.add(g);
   const item = CULL.add(g, { cy: 0, r: 2.8, tag: 'dolphin' });
   dolphins.push({ g, item, pos:new THREE.Vector3(30+i*12,-1,45), vel:new THREE.Vector3(0,0,6), state:'swim', timer:3+i*2.5, tail:g.userData.tail, off:i });
@@ -1618,6 +1705,86 @@ function makeGull() {
 }
 const gulls = [];
 for (let i = 0; i < 14; i++) { const g = makeGull(); scene.add(g); const item = CULL.add(g, { cy: 0, r: 2.6, tag: 'gull' }); gulls.push({ g, item, r:rnd(20,70), ang:rnd(0,6.28), sp:rnd(0.15,0.4)*(Math.random()<0.5?1:-1), alt:rnd(12,40), ph:rnd(0,6.28), fl:rnd(6,10) }); }
+
+/* ============================================================
+   DENİZ CANLILARI: KAPLUMBAĞA / VATOZ / UÇAN BALIK
+   Yunus ve martılarla aynı kalıp: her nesne CULL'a kaydedilir;
+   yalnız kameranın gördüğü canlılar animasyon hesaplar.
+============================================================ */
+function makeTurtle() {
+  const g = new THREE.Group();
+  const shellM = M(0x3f6b45, 0.8), skin = M(0x577a4e, 0.85), dark = M(0x24361f, 0.8);
+  const sh = msph(0.62, shellM); sh.scale.set(1, 0.52, 1.25); g.add(sh);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.055, 6, 14), dark);
+  rim.rotation.x = Math.PI/2; rim.scale.set(1, 1.25, 1); g.add(rim);
+  g.add(msph(0.2, skin, 0, 0.04, 0.7));
+  const fl = [];
+  [-1, 1].forEach(s => {
+    const f = mbox(0.72, 0.08, 0.3, skin, s*0.62, 0.02, 0.26); f.rotation.y = s*0.5; g.add(f); fl.push(f);
+    const b = mbox(0.42, 0.07, 0.22, skin, s*0.5, 0.02, -0.5); b.rotation.y = -s*0.4; g.add(b);
+  });
+  g.userData.fl = fl;
+  g.scale.setScalar(1.35);
+  return g;
+}
+function makeRay() {
+  const g = new THREE.Group();
+  const m = M(0x333f4c, 0.85), m2 = M(0x50606e, 0.8);
+  const wg = new THREE.CircleGeometry(1, 4);
+  wg.rotateX(-Math.PI/2); wg.rotateY(Math.PI/4); wg.scale(1.5, 1, 1);
+  g.add(new THREE.Mesh(wg, m));
+  const body = msph(0.26, m2); body.scale.set(0.75, 0.35, 1.35); g.add(body);
+  const tail = mcyl(0.02, 0.09, 1.7, m, 0, 0, -1.45, 5); tail.rotation.x = Math.PI/2; g.add(tail);
+  [-1, 1].forEach(s => g.add(msph(0.055, M(0x0d1419, 0.4), s*0.15, 0.12, 0.2)));
+  g.userData.tail = tail;
+  g.scale.setScalar(1.4);
+  return g;
+}
+function makeFlyFish() {
+  const g = new THREE.Group();
+  const body = msph(0.15, M(0x86aec6, 0.5, 0.2)); body.scale.set(0.65, 0.65, 2.0); g.add(body);
+  const wm = new THREE.MeshStandardMaterial({ color:0xc6e6f5, roughness:0.4, transparent:true, opacity:0.85, side:THREE.DoubleSide });
+  const wingGeo = new THREE.PlaneGeometry(0.72, 0.26); wingGeo.rotateX(-Math.PI/2);
+  const wl = new THREE.Mesh(wingGeo, wm), wr = new THREE.Mesh(wingGeo, wm);
+  wl.position.x = -0.34; wr.position.x = 0.34; g.add(wl, wr);
+  g.userData.w = [wl, wr];
+  return g;
+}
+const turtles = [], rays = [], flyFish = [];
+for (let i = 0; i < 3; i++) {
+  const g = makeTurtle(); scene.add(g);
+  turtles.push({ g, item: CULL.add(g, { cy: 0, r: 2.4, tag: 'turtle' }),
+    pos: new THREE.Vector3(rnd(-40,40), 0, rnd(-40,40)), a: rnd(0,6.28), rad: rnd(5,9),
+    sp: rnd(0.12,0.20)*(Math.random()<0.5?1:-1), ph: rnd(0,6.28),
+    on:false, wait: rnd(3,12), stay: 0 });       // ziyaret döngüsü (yalnız olta sudayken)
+}
+for (let i = 0; i < 2; i++) {
+  const g = makeRay(); scene.add(g);
+  rays.push({ g, item: CULL.add(g, { cy: 0, r: 2.6, tag: 'ray' }),
+    a: rnd(0,6.28), rad: rnd(4,7), sp: rnd(0.18,0.30)*(Math.random()<0.5?1:-1), ph: rnd(0,6.28),
+    on:false, wait: rnd(4,14), stay: 0 });
+}
+for (let i = 0; i < 6; i++) {
+  const g = makeFlyFish(); scene.add(g);
+  const it = CULL.add(g, { cy: 0, r: 1.6, tag: 'flyfish' });
+  CULL.enable(g, false); g.visible = false;
+  flyFish.push({ g, item: it, st: 'idle', t: rnd(0,6), p: new THREE.Vector3(), v: new THREE.Vector3(), ph: rnd(0,6.28) });
+}
+/* ---- LİMAN MARTILARI: liman adalarının üzerinde dönen küçük sürü ----
+   Dünya yeniden kurulduğunda placeHarborGulls() eskileri temizler. */
+const harborGulls = [];
+function placeHarborGulls() {
+  harborGulls.forEach(h => { CULL.drop(h.g); scene.remove(h.g); });
+  harborGulls.length = 0;
+  for (const I of harborIslands) {
+    for (let i = 0; i < 6; i++) {
+      const g = makeGull(); scene.add(g);
+      harborGulls.push({ g, item: CULL.add(g, { cy: 0, r: 2.6, tag: 'harbor-gull' }),
+        cx: I.x, cz: I.z, rad: rnd(16,32), ang: rnd(0,6.28),
+        sp: rnd(0.25,0.5)*(Math.random()<0.5?1:-1), alt: rnd(9,20), ph: rnd(0,6.28), fl: rnd(7,11) });
+    }
+  }
+}
 
 /* ============================================================
    HAZİNELER
@@ -1745,7 +1912,7 @@ const rainGeo = new THREE.BufferGeometry();
 rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos,3).setUsage(THREE.DynamicDrawUsage));
 const rainMat = new THREE.LineBasicMaterial({ color:0xb8c8dc, transparent:true, opacity:0.4, depthWrite:false, fog:false });
 const rain = new THREE.LineSegments(rainGeo, rainMat); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
-let rainT = 0;
+let rainT = 0, rainSplashAcc = 0;
 function updateRain(dt) {
   // Kalite ayarına göre parçacık üst sınırı (düşük 1600 / orta 3600 / yüksek 6000)
   const n = Math.min(GFX.rain, Math.floor(cur.rain*RAIN_N)); rain.visible = n > 0; if (!n) { rainT = 0; return; }
@@ -1767,6 +1934,17 @@ function updateRain(dt) {
   }
   rainGeo.setDrawRange(0,n*2); rainGeo.attributes.position.needsUpdate = true;
   rainMat.opacity = 0.18 + cur.rain*0.25;
+  // Su sıçramaları: gemi çevresinde sekme damlaları (mevcut sprey havuzu, 30 Hz)
+  if (cur.rain > 0.22) {
+    rainSplashAcc += dt * cur.rain * 26 * GFX.wakeRate;
+    while (rainSplashAcc >= 1) {
+      rainSplashAcc--;
+      const a = Math.random()*6.283, d = Math.sqrt(Math.random())*26;
+      const sx = ship.x + Math.cos(a)*d, sz = ship.z + Math.sin(a)*d;
+      sprayPS.spawn(sx, waveH(sx,sz,T)+0.04, sz, rnd(-0.5,0.5), rnd(1.2,2.6), rnd(-0.5,0.5),
+        rnd(0.25,0.5), 0.16, 0.42, 0.5);
+    }
+  } else rainSplashAcc = 0;
 }
 const boltArr = new Float32Array(30*3);
 const boltGeo = new THREE.BufferGeometry(); boltGeo.setAttribute('position', new THREE.BufferAttribute(boltArr,3));
@@ -1931,6 +2109,12 @@ let nightF = 0, dayF = 1;
 let lastTodH = -1, lastTodM = -1, lastDayHud = -1;   // HUD saat/gün yazımı yalnız değişince yapılır
 
 let envT = 0;
+let underF = 0;                                     // su altı karışım oranı (0..1)
+const uwCol = new THREE.Color(0.05,0.14,0.22);      // su altı sis rengi
+const rainLensEl = $('rainLens');                   // yağmur damlaları (CSS katman)
+let rainLensOp = '';
+const uwEl = $('uwTint');                           // su altı mavi tint (CSS katman)
+let uwOp = '';
 function updateEnvironment(dt) {
   // Işık / sis / renk uniformları 30 Hz'de güncellenir: görsel fark yok, CPU ↓.
   envT += dt;
@@ -2009,6 +2193,21 @@ function updateEnvironment(dt) {
     audio.wind.gain.setTargetAtTime(m*(0.01+cur.wind*0.0035),t,0.3);
     audio.rain.gain.setTargetAtTime(m*cur.rain*0.07,t,0.3);
   }
+  /* ---- SABAH/AKŞAM PUSU + YAĞMUR LENSI + SU ALTI (30 Hz) ---- */
+  const dawnM = smooth(4.2,6.2,tod) * (1 - smooth(7.6,10.0,tod));
+  const duskM = smooth(18.2,20.0,tod) * (1 - smooth(21.4,23.5,tod)) * 0.7;
+  const mistAmt = Math.max(dawnM, duskM) * (1 - cur.storm*0.65) * (1 - smooth(0.004,0.02,cur.fogD)*0.6);
+  mistMat.uniforms.uAmt.value = mistAmt;
+  mistMat.uniforms.uTime.value = T;
+  mistMat.uniforms.uColor.value.setRGB(0.72,0.78,0.84).multiplyScalar(0.16 + 0.84*dayF);
+  mist.visible = mistAmt > 0.01;
+  if (rainLensEl) { const ro = (cur.rain*0.5).toFixed(2); if (ro !== rainLensOp) { rainLensOp = ro; rainLensEl.style.opacity = ro; } }
+  if (underF > 0.01) {                       // su altı: sis yoğunluğu + renk
+    scene.fog.density = cur.fogD + underF*0.085;
+    U.uFogDensity.value = scene.fog.density;
+    scene.fog.color.lerp(uwCol, underF*0.85);
+    U.uFogColor.value.copy(scene.fog.color);
+  }
   // HUD
   const hh = Math.floor(tod), mm = Math.floor((tod-hh)*60);
   if (hh !== lastTodH || mm !== lastTodM) {       // DOM yazımı yalnız dakika değişince (CPU tasarrufu)
@@ -2022,7 +2221,7 @@ function updateEnvironment(dt) {
    OYUNCU GEMİSİ & FİZİK
 ============================================================ */
 const ship = { x:0, z:0, th:0.2, v:0, yaw:0, thr:0, rud:0, y:0, vy:0, pitch:0, vp:0, roll:0, vr:0, idx:0, model:null, shake:0,
-               hull:100, hullMax:100, collT:0, stormAcc:0 };
+               hull:100, hullMax:100, collT:0, stormAcc:0, hitStop:0 };
 let started = false;
 let everStarted = false;
 let menuOpen = true;
@@ -2113,6 +2312,8 @@ let hullWarnT = 0;   // düşük gövde uyarı sesi sayacı (Uyarı Sesleri kana
 let sailT = 0, sailN = 0;   // yelken deformasyon (30 Hz) / normal (~10 Hz) sayaçları
 function updateShip(dt) {
   const m = ship.model, sail = m.kind === 'sail', L = m.L, B = m.B;
+  // HIT-STOP: çarpma anında gemi kısa süre "donar" → darbe hissi (dt ölçeklenir)
+  if (ship.hitStop > 0) { ship.hitStop = Math.max(0, ship.hitStop - dt); dt *= 0.22; }
   ship.collT = Math.max(0, (ship.collT || 0) - dt);
   // Gövde %25'in altına inince 8 saniyede bir uyarı sesi verilir
   hullWarnT = Math.max(0, hullWarnT - dt);
@@ -2152,6 +2353,7 @@ function updateShip(dt) {
           const dmg = clamp((impact - 2.5) * 1.15, 1, 22);
           ship.collT = 1.1;
           ship.shake = Math.min(1, impact/12);
+          ship.hitStop = clamp(impact/30, 0.04, 0.14);   // kısa donma (hit-stop)
           splash(ship.x, waveH(ship.x, ship.z, T), ship.z, 1.2);
           damageHull(dmg, 'collision');
           if (impact > 6) ship.v = -impact * 0.14;      // hafif geri tepme → adadan ayrıl
@@ -2242,14 +2444,21 @@ function updateWake(dt) {
   _wkC = c; _wkS = s;
   const loc = wakeLoc;
   const vx = Math.sin(ship.th)*ship.v, vz = Math.cos(ship.th)*ship.v;
-  wakeAcc += dt*(3 + v*5)*GFX.wakeRate;   // düşük kalitede daha az iz parçacığı
+  // V ŞEKLİNDE İZ: iki kol gövde yanlarından dışa doğru açılır, ortada kısa türbülans kalır.
+  // (Parçacıklar suda kalır; gemi uzaklaştıkça kollar geriye doğru V oluşturur.)
+  wakeAcc += dt*(1.6 + v*3.2)*GFX.wakeRate;   // düşük kalitede daha az iz parçacığı
   while (wakeAcc > 1) {
     wakeAcc--;
-    for (const sd of [-1,0,1]) {
-      const [x,z] = loc(sd*B*0.28, -L*0.46);
-      const lat = sd*(0.4+v*0.06);
-      wakePS.spawn(x+rnd(-0.3,0.3),0,z+rnd(-0.3,0.3), vx*0.1 + c*lat, 0, vz*0.1 - s*lat, rnd(4,6.5), 1.4+v*0.05, 4+v*0.25, sd===0?0.55:0.4);
+    for (const sd of [-1, 1]) {
+      const [x,z] = loc(sd*B*0.42, -L*0.45);
+      const lat = sd*(1.5 + v*0.20);
+      wakePS.spawn(x+rnd(-0.25,0.25), 0, z+rnd(-0.25,0.25),
+        vx*0.12 + c*lat, 0, vz*0.12 - s*lat,
+        rnd(3.8,6), 1.2+v*0.04, 3.6+v*0.20, 0.42);
     }
+    const [mx,mz] = loc(0, -L*0.48);
+    wakePS.spawn(mx+rnd(-0.3,0.3), 0, mz+rnd(-0.3,0.3), vx*0.15, 0, vz*0.15,
+      rnd(3,5), 1.6+v*0.05, 4+v*0.22, 0.5);
   }
   if (v > 1.5) {
     const rate = v*2.5; if (Math.random() < rate*dt) {
@@ -2312,15 +2521,23 @@ function updateDamage(dt) {
    YUNUS / MARTI / HAZİNE GÜNCELLEME
 ============================================================ */
 function updateDolphins(dt, t) {
+  // Yunuslar geminin etrafında sürekli GEZMEZ: yalnızca olta sudayken şamandıranın
+  // çevresinde görünürler (balıkçılık sırasında sürpriz karşılaşma).
+  if (!fishing) {
+    for (let i = 0; i < dolphins.length; i++) { CULL.enable(dolphins[i].g, false); dolphins[i].g.visible = false; }
+    return;
+  }
   const sp = Math.max(ship.v,0);
+  const bx0 = fishing.bobber ? fishing.bobber.position.x : ship.x;
+  const bz0 = fishing.bobber ? fishing.bobber.position.z : ship.z;
   for (let di = 0; di < dolphins.length; di++) {
     const d = dolphins[di];
     // Kalite limiti / fırtına CULL'a bildirilir; frustum + kamera arkası testini
     // CULL.update() yapar → kameranın görmediği yunus çizilmez.
     if (di >= GFX.dolphins) { CULL.enable(d.g, false); d.g.visible = false; continue; }   // düşük kalitede daha az yunus
     CULL.enable(d.g, cur.storm < 0.7);
-    const ang = t*0.12 + d.off*2.1, rad = 20 + d.off*6;
-    const tx = ship.x + Math.sin(ship.th)*sp*3 + Math.cos(ang)*rad, tz = ship.z + Math.cos(ship.th)*sp*3 + Math.sin(ang)*rad;
+    const ang = t*0.16 + d.off*2.1, rad = 7 + d.off*3.5;
+    const tx = bx0 + Math.cos(ang)*rad, tz = bz0 + Math.sin(ang)*rad;
     const wh = waveH(d.pos.x,d.pos.z,t);
     if (d.state === 'swim') {
       const dx = tx-d.pos.x, dz = tz-d.pos.z, dist = Math.hypot(dx,dz)+0.001;
@@ -2334,7 +2551,7 @@ function updateDolphins(dt, t) {
       d.vel.y -= 9.8*dt; d.pos.addScaledVector(d.vel,dt);
       if (d.pos.y < wh-0.3 && d.vel.y < 0) { d.state = 'swim'; d.timer = rnd(4,11); d.pos.y = wh-0.6; splash(d.pos.x,wh,d.pos.z,1.1); d.vel.y = 0; }
     }
-    if (Math.hypot(d.pos.x-ship.x,d.pos.z-ship.z) > 240) { d.pos.set(ship.x+Math.sin(ship.th)*90+rnd(-30,30),-1,ship.z+Math.cos(ship.th)*90+rnd(-30,30)); d.state = 'swim'; }
+    if (Math.hypot(d.pos.x-bx0,d.pos.z-bz0) > 70) { d.pos.set(bx0+rnd(-12,12),-1,bz0+rnd(-12,12)); d.state = 'swim'; }
     const hs = Math.hypot(d.vel.x,d.vel.z);
     d.g.position.copy(d.pos);
     d.g.rotation.set(-Math.atan2(d.vel.y,hs), Math.atan2(d.vel.x,d.vel.z), 0, 'YXZ');
@@ -2356,6 +2573,143 @@ function updateGulls(dt, t) {
     g.g.rotation.set(0, Math.atan2(-Math.sin(g.ang)*dir, Math.cos(g.ang)*dir), -0.3*dir, 'YXZ');
     const fl = Math.sin(t*g.fl+g.ph)*0.5*(Math.sin(t*0.3+g.ph) > 0 ? 1 : 0.15);
     g.g.userData.w[0].rotation.z = fl; g.g.userData.w[1].rotation.z = fl;
+  }
+}
+/* ---- DENİZ CANLILARI GÜNCELLEMESİ ----
+   Kaplumbağa ve vatoz yalnızca olta sudayken şamandıranın çevresine
+   "ziyarete" gelir; uçan balıklar su yüzeyinden fırlayıp kısa bir
+   balistik yay çizer. Hepsi CULL üzerinden gizlenir → kameranın
+   görmediği canlı hesap yapmaz. */
+function updateSeaLife(dt, t) {
+  const tLim = GFX.low ? 1 : turtles.length, rLim = GFX.low ? 1 : rays.length, fLim = GFX.low ? 2 : flyFish.length;
+  const calm = cur.storm < 0.75;
+  // Kaplumbağa ve vatoz da geminin etrafında GEZMEZ: yalnızca olta sudayken
+  // şamandıranın çevresine "ziyarete" gelirler (ziyaret döngüsü: on/wait/stay).
+  const fishOn = !!fishing && calm;
+  const bx = (fishing && fishing.bobber) ? fishing.bobber.position.x : ship.x;
+  const bz = (fishing && fishing.bobber) ? fishing.bobber.position.z : ship.z;
+  for (let i = 0; i < turtles.length; i++) {
+    const o = turtles[i];
+    if (i >= tLim || !fishOn) { o.on = false; CULL.enable(o.g, false); o.g.visible = false; continue; }
+    if (!o.on) {
+      o.wait -= dt;
+      if (o.wait > 0) { CULL.enable(o.g, false); o.g.visible = false; continue; }
+      o.on = true; o.stay = rnd(10, 20);
+      o.pos.set(bx + Math.cos(o.a) * o.rad, 0, bz + Math.sin(o.a) * o.rad);
+    } else if ((o.stay -= dt) <= 0) {
+      o.on = false; o.wait = rnd(12, 30);
+      CULL.enable(o.g, false); o.g.visible = false; continue;
+    }
+    CULL.enable(o.g, true);
+    o.a += o.sp * dt;
+    const tx = bx + Math.cos(o.a) * o.rad, tz = bz + Math.sin(o.a) * o.rad;
+    const k = Math.min(1, dt * 0.9);
+    o.pos.x += (tx - o.pos.x) * k; o.pos.z += (tz - o.pos.z) * k;
+    const wh = waveH(o.pos.x, o.pos.z, t);
+    o.pos.y = wh - 0.28 + Math.sin(t * 1.1 + o.ph) * 0.10;
+    const sgn = Math.sign(o.sp) || 1;
+    o.g.position.copy(o.pos);
+    o.g.rotation.set(Math.sin(t * 0.9 + o.ph) * 0.06,
+      Math.atan2(-Math.sin(o.a) * sgn, Math.cos(o.a) * sgn),
+      Math.sin(t * 1.3 + o.ph) * 0.08, 'YXZ');
+    const flap = Math.sin(t * 1.7 + o.ph) * 0.5;
+    o.g.userData.fl[0].rotation.x = flap; o.g.userData.fl[1].rotation.x = -flap;
+  }
+  for (let i = 0; i < rays.length; i++) {
+    const o = rays[i];
+    if (i >= rLim || !fishOn) { o.on = false; CULL.enable(o.g, false); o.g.visible = false; continue; }
+    if (!o.on) {
+      o.wait -= dt;
+      if (o.wait > 0) { CULL.enable(o.g, false); o.g.visible = false; continue; }
+      o.on = true; o.stay = rnd(9, 18);
+    } else if ((o.stay -= dt) <= 0) {
+      o.on = false; o.wait = rnd(12, 30);
+      CULL.enable(o.g, false); o.g.visible = false; continue;
+    }
+    CULL.enable(o.g, true);
+    o.a += o.sp * dt;
+    const px = bx + Math.cos(o.a) * o.rad, pz = bz + Math.sin(o.a) * o.rad;
+    const wh = waveH(px, pz, t);
+    o.g.position.set(px, wh - 0.75 + Math.sin(t * 0.8 + o.ph) * 0.12, pz);
+    const sgn = Math.sign(o.sp) || 1;
+    o.g.rotation.set(Math.sin(t * 1.2 + o.ph) * 0.10,
+      Math.atan2(-Math.sin(o.a) * sgn, Math.cos(o.a) * sgn),
+      Math.sin(t * 0.9 + o.ph) * 0.14, 'YXZ');
+    o.g.userData.tail.rotation.y = Math.sin(t * 3 + o.ph) * 0.35;
+  }
+  for (let i = 0; i < flyFish.length; i++) {
+    const f = flyFish[i];
+    if (i >= fLim) { f.st = 'idle'; CULL.enable(f.g, false); f.g.visible = false; continue; }
+    if (f.st === 'idle') {
+      CULL.enable(f.g, false); f.g.visible = false;
+      f.t -= dt;
+      if (f.t <= 0 && cur.storm < 0.6 && dayF > 0.15) {
+        const a = rnd(0, 6.283), d = rnd(14, 34);
+        const px = ship.x + Math.cos(a) * d, pz = ship.z + Math.sin(a) * d;
+        f.p.set(px, waveH(px, pz, t) + 0.1, pz);
+        const th = Math.atan2(ship.x - px, ship.z - pz) + rnd(-0.8, 0.8), spd = rnd(7, 12);
+        f.v.set(Math.sin(th) * spd, rnd(4.5, 7.5), Math.cos(th) * spd);
+        f.st = 'fly';
+        f.g.position.copy(f.p);
+        splash(f.p.x, f.p.y, f.p.z, 0.4);
+        CULL.enable(f.g, true);
+      }
+      continue;
+    }
+    f.v.y -= 12 * dt;
+    f.p.addScaledVector(f.v, dt);
+    const wh = waveH(f.p.x, f.p.z, t);
+    if (f.p.y <= wh && f.v.y < 0) {
+      splash(f.p.x, wh, f.p.z, 0.3);
+      f.st = 'idle'; f.t = rnd(2.5, 9);
+      CULL.enable(f.g, false); f.g.visible = false;
+      continue;
+    }
+    CULL.enable(f.g, true);
+    f.g.position.copy(f.p);
+    f.g.rotation.set(-Math.atan2(f.v.y, Math.hypot(f.v.x, f.v.z)) * 0.8, Math.atan2(f.v.x, f.v.z), 0, 'YXZ');
+    const flap = 1 + Math.sin(t * 22 + f.ph) * 0.7;
+    f.g.userData.w[0].rotation.z = flap; f.g.userData.w[1].rotation.z = -flap;
+  }
+}
+/* ---- LİMAN MARTILARI GÜNCELLEMESİ (ada merkezli sürü) ---- */
+function updateHarborGulls(dt, t) {
+  const vis = dayF > 0.25 && cur.storm < 0.6 && cur.fogD < 0.005;
+  const lim = GFX.low ? 0 : Math.min(harborGulls.length, GFX.gulls);
+  for (let i = 0; i < harborGulls.length; i++) {
+    const h = harborGulls[i];
+    if (i >= lim || !vis) { CULL.enable(h.g, false); h.g.visible = false; continue; }
+    CULL.enable(h.g, true);
+    h.ang += h.sp * dt;
+    h.g.position.set(h.cx + Math.cos(h.ang) * h.rad, h.alt + Math.sin(t * 0.5 + h.ph) * 2.2, h.cz + Math.sin(h.ang) * h.rad);
+    const dir = Math.sign(h.sp) || 1;
+    h.g.rotation.set(0, Math.atan2(-Math.sin(h.ang) * dir, Math.cos(h.ang) * dir), -0.3 * dir, 'YXZ');
+    const fl = Math.sin(t * h.fl + h.ph) * 0.5 * (Math.sin(t * 0.3 + h.ph) > 0 ? 1 : 0.15);
+    h.g.userData.w[0].rotation.z = fl; h.g.userData.w[1].rotation.z = fl;
+  }
+}
+/* ---- ADA EFEKTLERİ: volkan dumanı + şelale köpüğü ----
+   5 Hz'de, yalnızca GÖRÜNÜR ve gemiye 460 m'den yakın adalar için. */
+let fxAcc = 0;
+function updateIslandFx(dt) {
+  fxAcc += dt;
+  if (fxAcc < 0.2) return;
+  const step = fxAcc; fxAcc = 0;
+  for (const o of islandObjs) {
+    if (!o.fx || !o.g.visible) continue;
+    if (Math.hypot(o.x - ship.x, o.z - ship.z) > 460) continue;
+    const v = o.fx.volcano;
+    if (v && Math.random() < step * 7) {
+      for (let i = 0; i < 2; i++)
+        smokePS.spawn(v.x + rnd(-1.5,1.5), v.y, v.z + rnd(-1.5,1.5),
+          Math.cos(windAng) * cur.wind * 0.5 + rnd(-0.6,0.6), rnd(2.5,4.5),
+          Math.sin(windAng) * cur.wind * 0.5 + rnd(-0.6,0.6), rnd(5,8), 1.6, 9, 0.5);
+    }
+    const f = o.fx.fall;
+    if (f && Math.random() < step * 10) {
+      sprayPS.spawn(f.x + rnd(-1,1), f.y, f.z + rnd(-1,1),
+        rnd(-1,1), rnd(1.4,3.2), rnd(-1,1), rnd(0.55,1.0), 0.28, 0.8, 0.6);
+    }
   }
 }
 // Kazma başarıyla bitince sandığı envantere ekler (eski otomatik toplama mantığı)
@@ -2429,7 +2783,7 @@ function bindCanvas(canvas) {
     lastDrag = T;
     const sens = SETTINGS.sens || 1;
     camOff -= e.movementX * 0.006 * sens;
-    camPitch = clamp(camPitch + e.movementY * 0.004 * sens * (SETTINGS.invY ? -1 : 1), 0.04, 1.4);
+    camPitch = clamp(camPitch + e.movementY * 0.004 * sens * (SETTINGS.invY ? -1 : 1), -0.16, 1.4);
   });
   cv.addEventListener('wheel', e => { camDist = clamp(camDist*(1+e.deltaY*0.001), 14, 110); e.preventDefault(); }, { passive:false });
 }
@@ -2450,6 +2804,7 @@ function updateCamera(dt) {
     camera.lookAt(camTarget);
     const fov = 72;
     if (Math.abs(camera.fov-fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
+    underF *= Math.exp(-dt*6);          // birinci şahısta su altı tinti kapanır
     return;
   }
   if (SETTINGS.autoCam !== false && T - lastDrag > 2.5 && !dragging) camOff *= Math.exp(-dt*0.8);
@@ -2459,10 +2814,15 @@ function updateCamera(dt) {
   camTarget.set(ship.x + Math.sin(ship.th)*6*sc, ship.y + 3.2*sc + 1, ship.z + Math.cos(ship.th)*6*sc);
   const cx = ship.x + Math.sin(ang)*Math.cos(camPitch)*dist, cz = ship.z + Math.cos(ang)*Math.cos(camPitch)*dist;
   let cy = ship.y + 2 + Math.sin(camPitch)*dist;
-  cy = Math.max(cy, waveH(cx,cz,T) + 1.8);
+  cy = Math.max(cy, waveH(cx,cz,T) - 2.5);      // kamera dalganın altına inebilir (su altı bakışı)
   const sh = ship.shake*0.8 + (cur.storm*0.08);
   camera.position.set(cx + rnd(-sh,sh)*0.5, cy + rnd(-sh,sh)*0.5, cz + rnd(-sh,sh)*0.5);
   camera.lookAt(camTarget);
+  // Dönel sarsıntı: çarpma/fırtına anında kamera hafifçe yatar (konum sarsıntısına ek)
+  if (sh > 0.002) { camera.rotation.z += rnd(-sh, sh) * 0.055; camera.rotation.x += rnd(-sh, sh) * 0.03; }
+  // SU ALTI GEÇİŞİ: kamera dalga yüzeyinin altına indiğinde yumuşak karışım
+  const surfY = waveH(camera.position.x, camera.position.z, T);
+  underF += (clamp((surfY - camera.position.y) / 0.9, 0, 1) - underF) * Math.min(1, dt * 7);
   const fov = 58 + Math.min(Math.abs(ship.v),20)*0.35;
   if (Math.abs(camera.fov-fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
 }
@@ -2835,7 +3195,12 @@ const FISH = [
   { name:'Ton Balığı',   value:160, r:2, col:0x27476e, len:1.4 },
   { name:'Kılıç Balığı', value:240, r:2, col:0x5a6e8e, len:1.6 },
   { name:'Mavi Marlin',  value:550, r:3, col:0x1e5aa8, len:2.0 },
-  { name:'Altın Ringa',  value:900, r:3, col:0xffc244, len:1.2 }
+  { name:'Altın Ringa',  value:900, r:3, col:0xffc244, len:1.2 },
+  // Deniz canlıları: geminin etrafında gezmezler; olta sudayken karşınıza çıkarlar.
+  // sea alanı buildFishModel'in kendi 3D modelini (kaplumbağa/vatoz/yunus) kullanmasını sağlar.
+  { name:'Deniz Kaplumbağası', value:320, r:2, col:0x577a4e, len:1.5, sea:'turtle' },
+  { name:'Vatoz',              value:280, r:2, col:0x50606e, len:1.8, sea:'ray' },
+  { name:'Yunus',              value:820, r:3, col:0x5f7a91, len:2.2, sea:'dolphin' }
 ];
 const RARITY = ['Sıradan','Nadir','Efsanevi','Mitik'];
 const RARITY_COL = ['#b8c4cc','#3fa2ff','#c04aff','#ffcc33'];
@@ -3131,6 +3496,7 @@ function generateWorld(seed) {
   ISLANDS.forEach(buildIsland);
   placeSchools();
   placeTreasures();
+  placeHarborGulls();
   lastFishCount = -1;
 }
 function applyWorldMode(mode) {
@@ -4963,7 +5329,14 @@ function clearPreview() {
 }
 
 /* ---- öğe modelleri ---- */
+/* Deniz canlısı avı: önizleme/envanterde canlının kendi 3D modeli kullanılır. */
+function buildSeaModel(kind) {
+  if (kind === 'turtle') return makeTurtle();
+  if (kind === 'ray') return makeRay();
+  return makeDolphin();
+}
 function buildFishModel(f) {
+  if (f && f.sea) return buildSeaModel(f.sea);
   const g = new THREE.Group(), L = f.len;
   const vi = Math.max(0, FISH.findIndex(x => x.name === f.name));
   const v = vi % 5;                                  // türe göre 5 farklı form
@@ -6815,9 +7188,10 @@ function animate() {
   updateEnvironment(dt);
   updateShip(dt);
   const paused = menuOpen;                            // ana menü / duraklatma
-  if (menuOpen || miniG || digG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);
+  if (menuOpen || miniG || digG || harborOpen) { updateMenuCamera(dt); underF *= Math.exp(-dt*6); } else updateCamera(dt);
   water.position.set(camera.position.x, 0, camera.position.z);
   sky.position.copy(camera.position);
+  mist.position.set(camera.position.x, 2.2 + waveAmp*0.5, camera.position.z);
   // güneş / ay ışık konumu
   sunLight.position.set(ship.x+sunDir.x*120, sunDir.y*120, ship.z+sunDir.z*120); sunLight.target.position.set(ship.x,0,ship.z);
   moonLight.position.set(ship.x-sunDir.x*120, -sunDir.y*120, ship.z-sunDir.z*120); moonLight.target.position.set(ship.x,0,ship.z);
@@ -6825,7 +7199,15 @@ function animate() {
   if (sunLight && sunLight.shadow) sunLight.shadow.needsUpdate = (frameNo & 1) === 0;
   if (!paused) updateWake(dt);                        // menüde yeni iz/köpük doğmaz
   if (!paused) updateDamage(dt);                      // gövde hasarı: duman + kıvılcım
-  wakePS.update(dt,T); sprayPS.update(dt,T); smokePS.update(dt,T); goldPS.update(dt,T);
+  if (!paused) updateIslandFx(dt);                    // volkan dumanı + şelale köpüğü
+  wakePS.update(dt,T); sprayPS.update(dt,T); smokePS.update(dt,T); goldPS.update(dt,T); bubblePS.update(dt,T);
+  // Su altı: kabarcık + mavi tint (yalnız kamera yüzeyin altındayken)
+  if (underF > 0.08) {
+    for (let i = 0; i < 2; i++)
+      bubblePS.spawn(camera.position.x + rnd(-2.2,2.2), camera.position.y + rnd(-1.6,0.8), camera.position.z + rnd(-2.2,2.2),
+        rnd(-0.3,0.3), rnd(0.8,2.0), rnd(-0.3,0.3), rnd(1.2,2.6), 0.12, 0.5, 0.55);
+  }
+  if (uwEl) { const uo = underF.toFixed(2); if (uo !== uwOp) { uwOp = uo; uwEl.style.opacity = uo; } }
   /* GÖRÜNÜRLÜK (VOID): kamera matrisleri güncellenir ve kameranın görmediği
      TÜM dünya nesneleri (ada, hazine, yunus, martı…) tek geçişte gizlenir.
      Kamera arkasında kalan nesneler ne çizilir ne de animasyon hesabı yapar. */
@@ -6833,6 +7215,7 @@ function animate() {
   CULL.update();
   if (!paused) updateFish(T);                         // menüde balık matrisleri hesaplanmaz
   updateDolphins(dt,T); updateGulls(dt,T);            // menüde de canlı kalsın (maliyeti düşük)
+  updateSeaLife(dt,T); updateHarborGulls(dt,T);       // kaplumbağa/vatoz/uçan balık + liman martıları
   if (!paused) updateTreasures(dt,T);
   for (const o of islandObjs) {
     // nokta ışıklar pahalı: yalnız gece, görünür ve gemiye yakın adalarda açık

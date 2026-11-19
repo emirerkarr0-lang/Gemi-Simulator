@@ -70,6 +70,23 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
   - **Uyarı Sesleri** (`volAlert`) korna, gök gürültüsü, çarpışma ve düşük gövde uyarıları (`warnSfx`).
   - Kaydırıcı oynatılırken ses motoru kurulur/açılır ve ayar anında duyulur; «Sessize Al» düğmesi M tuşuyla aynı işi yapar.
 
+## Deniz, hava ve canlı efektleri
+
+- **Ay yolu:** su shader'ı güneş specular'ının yanında **ay** için ikinci bir parıltı hesaplar (`moonD=-uSunDir`); gece su yüzeyinde ince mavi-beyaz bir yol oluşur, gündüz `nightW` sıfıra indiği için kapalıdır. Kıyı köpüğü (ada mesafesinden) ve fırtına tepesi köpükleri aynı shader'da çalışmaya devam eder.
+- **Sabah/akşam pusu** (`mistMat` / `mist`): kamera ile birlikte gezen 2600×2600 tek düzlem; yoğunluk `tod` 4.2–10 ve 18.2–23.5 aralıklarında `smooth` ile açılır, sisli havada (`fogD`) azaltılır. Görünmezken `mist.visible=false` → ek maliyet yok.
+- **Yağmur:** damlalara ek olarak gemi çevresinde **sekme sıçramaları** (`sprayPS` + `rainSplashAcc`) ve ekranda CSS **damla lensi** (`#rainLens`, opacity `cur.rain` ile) bulunur.
+- **Deniz canlıları:** **yunus** (`makeDolphin`), **kaplumbağa** (`makeTurtle`), **vatoz** (`makeRay`) ve **uçan balık** (`makeFlyFish`) — hepsi `CULL`'a kayıtlıdır. Yunus/kaplumbağa/vatoz artık geminin etrafında **gezmez**: yalnızca **olta sudayken** şamandıranın çevresinde görünürler (kaplumbağa/vatoz `on/wait/stay` ziyaret döngüsüyle gelip gider), fırtınada gizlenirler. Uçan balık su yüzeyinden balistik yayla fırlar (`splash` + kanat çırpma). Düşük kalitede sayıları `GFX.low` ile azaltılır.
+- **Avlanabilir deniz canlıları:** `FISH` tablosunda `sea` alanı taşıyan türler (**Deniz Kaplumbağası**, **Vatoz**, **Yunus**) normal oltayla yakalanır; `buildFishModel` bu türler için `makeTurtle` / `makeRay` / `makeDolphin` modelini döndürür → yakalama ekranı ve envanter görseli canlının kendisidir. Ödül değeri diğer balıklarla aynı formülle (`FISH_VALUE_MUL`) hesaplanır ve limanda satılır.
+- **Liman martıları** (`placeHarborGulls` / `updateHarborGulls`): her liman adasının üzerinde 6 martılık sürü; dünya yeniden kurulduğunda temizlenir (`placeHarborGulls` generateWorld içinde çağrılır).
+- **Ada efektleri** (`buildIslandFx` / `updateIslandFx`): volkanik biyomda krater ağzı + yukarı süzülen duman; yüksek ve dik kıyılarda şelale perdesi + dibinde köpük. Parçacıklar 5 Hz'de, yalnız görünür ve gemiye 460 m'den yakın adalar için doğar.
+- **Su altı bakışı:** kamera aşağı eğildiğinde dalga yüzeyinin altına inebilir (`camPitch` alt sınırı -0.16, `cy` clamp'i yüzey − 2.5 m). `underF` yumuşak karışımı sis yoğunluğunu/rengini artırır, `#uwTint` mavi katmanı ve `bubblePS` kabarcıkları devreye girer; birinci şahıs kamerası, menü ve mini oyunlarda otomatik kapanır.
+
+## Gemi hissi: darbe ve iz
+
+- **Hit-stop:** adaya çarpınca `ship.hitStop` (0.04–0.14 sn) devreye girer; `updateShip` bu sürede kendi `dt`'sini 0.22 ile ölçekler → gemi kısa süre "donar", darbe ağırlık kazanır.
+- **Dönel sarsıntı:** kamera konum sarsıntısına ek olarak `camera.rotation.z/x` üzerinde küçük rastgele sapma alır (`sh = ship.shake*0.8 + storm*0.08`); fırtınada sürekli hafif yalpa olur.
+- **V şeklinde iz:** `updateWake` gövde yanlarından (`B*0.42`) dışa doğru açılan iki köpük kolu + kıç ortasında kısa türbülans üretir; kollar suda kalıp gemi uzaklaştıkça V oluşturur ve hızla birlikte açılır.
+
 ## Bildirimler, kasa animasyonu ve atmosfer efektleri
 
 - **Bildirim kuyruğu** (`toast(msg, type)`): tek `#toast` elemanı yerine `#toastWrap` içinde en fazla **3** bildirim üst üste gösterilir; dördüncüsü gelince en eski çıkış animasyonuyla kapanır. `toastKind()` tipi mesajdan tahmin eder (`warn` / `success` / `info`) veya ikinci parametreyle açıkça verilir; tip yalnız kenarlık/rengi değil `toastSfx()` ile çalınan çok kısık UI tıkını da belirler (240 ms kırpma, yalnız uyarı/başarı). Eski `TOAST_KEEP` regex'i kaldırıldı → daha önce sessizce yutulan bilgilendirmeler artık görünür.
