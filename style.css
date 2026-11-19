@@ -41,11 +41,11 @@ input[type=range]{accent-color:#18c6f5;width:100%}
   border-radius:12px;cursor:pointer;transition:all .18s;text-align:left;font-family:inherit}
 .ship-card:hover{background:rgba(31,162,255,.18);transform:translateX(3px)}
 .ship-card.sel{border-color:#1fa2ff;background:rgba(31,162,255,.22)}
-.ship-card img{width:104px;height:60px;border-radius:8px;background:linear-gradient(180deg,#0d2a44,#06121f);object-fit:contain;flex-shrink:0}
+.ship-card img{width:132px;height:82px;border-radius:8px;background:linear-gradient(180deg,#0d2a44,#06121f);object-fit:contain;flex-shrink:0}
 .ship-card-name{font-size:14px;font-weight:700;color:#eaf6ff}
 .ship-card-price{font-size:12px;color:#ffd24a;margin-top:2px}
-/* Mağaza kartı fotoğrafı (tembel yüklenir: lazyPhoto) */
-.shop-photo{width:64px;height:44px;border-radius:9px;object-fit:contain;flex-shrink:0;
+/* Mağaza kartı fotoğrafı (tembel yüklenir: lazyPhoto) — eşya/olta/kürek/yükseltme görselleri */
+.shop-photo{width:110px;height:78px;border-radius:10px;object-fit:contain;flex-shrink:0;
   background:linear-gradient(180deg,#0d2a44,#06121f);border:1px solid rgba(255,255,255,.08)}
 .shop-coming{font-size:14px;color:rgba(255,255,255,.65);padding:12px 4px}
 #buyBtn{position:absolute;right:72px;bottom:44px;display:none;padding:14px 30px;font-size:15px;font-weight:700;letter-spacing:.06em;
@@ -90,9 +90,12 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 #fgProgressWrap{width:100%;height:12px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.2);border-radius:8px;overflow:hidden}
 #fgProgress{height:100%;width:40%;background:linear-gradient(90deg,#14e0a0,#18c6f5)}
 #fgHint{font-size:13px;color:rgba(255,255,255,.7)}
-#bigMap{position:fixed;inset:0;z-index:55;display:none;align-items:center;justify-content:center;background:rgba(2,8,16,.7);backdrop-filter:blur(4px)}
+#bigMap{position:fixed;inset:0;z-index:55;display:none;align-items:center;justify-content:center;background:rgba(2,8,16,.78);backdrop-filter:blur(5px)}
 #bigMap.open{display:flex}
-#bigMapCv{border-radius:16px;border:1px solid rgba(255,255,255,.2)}
+/* Büyük harita artık DİKDÖRTGEN: genişlik/yükseklik JS ile ekrana sığdırılır (fitBigMap) */
+#bigMapCv{width:min(1600px,94vw);height:min(1000px,86vh);border-radius:16px;border:1px solid rgba(143,216,255,.32);
+  box-shadow:0 26px 70px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.05);background:#06182c;
+  max-width:94vw;max-height:86vh}
 .shop-head{display:flex;justify-content:space-between;align-items:center;margin:6px 0 2px;font-size:13px;font-weight:700;color:#eaf6ff}
 .shop-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:rgba(6,20,36,.55);
   border:1px solid rgba(255,255,255,.14);border-radius:10px;font-size:13px;color:#dcecff}
@@ -824,7 +827,7 @@ body.in-menu .hud{display:none!important}
 #shipStats .ss-price{font-size:12.5px;font-weight:800;color:#ffd24a;white-space:nowrap}
 #shipStats .ss-desc{font-size:11.5px;color:#bcd6ea;opacity:.9}
 #shipStats .ss-row{display:flex;align-items:center;gap:8px}
-#shipStats .ss-k{width:86px;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8fd8ff}
+#shipStats .ss-k{width:104px;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8fd8ff}
 #shipStats .ss-bar{flex:1;height:7px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
 #shipStats .ss-bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#37d5ff,#1a6dff)}
 #shipStats .ss-v{width:96px;text-align:right;font-size:11.5px;font-weight:700;color:#dcecff;font-variant-numeric:tabular-nums}
@@ -856,3 +859,131 @@ body.in-menu .hud{display:none!important}
 .borsa-mrow .bm-d.down{color:#ff6b6b}
 .borsa-mrow .bm-d.flat{color:#9fb2c4}
 #bmMood{font-size:12px;font-weight:800;white-space:nowrap}
+
+/* ==================================================================
+   1. SAHIS KAMERA (FPS) — imlec ekran ortasinda kilitli, nisangah
+================================================================== */
+#fpsAim{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:14;display:none;pointer-events:none}
+#fpsAim span{display:block;position:relative;width:18px;height:18px;border-radius:50%;border:2px solid rgba(234,246,255,.85);
+  box-shadow:0 0 0 1px rgba(4,18,32,.55),0 0 10px rgba(31,162,255,.55)}
+#fpsAim span::before{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:50%;
+  transform:translate(-50%,-50%);background:#7ef0ff;box-shadow:0 0 8px rgba(126,240,255,.9)}
+body.fps-mode #fpsAim{display:block}
+body.fps-mode canvas.main{cursor:none}
+body.in-menu #fpsAim{display:none!important}
+
+
+/* ==================================================================
+   FIRTINA UYARISI / TURBO BAR / İŞÇİ PANELİ / BİLDİRİM MERKEZİ
+================================================================== */
+#fishPanel{position:fixed;top:12px;left:12px;width:262px;padding:8px 12px;font-size:13px;color:#dcecff;z-index:10}
+#stormWarn{position:fixed;top:12px;left:12px;width:262px;padding:8px 12px;font-size:12.5px;font-weight:800;
+  z-index:11;display:none;border-color:rgba(255,120,90,.55);
+  background:linear-gradient(160deg,rgba(64,20,16,.92),rgba(20,8,8,.92));color:#ffd9cf;
+  box-shadow:0 8px 26px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);animation:stormPulse 2.4s ease-in-out infinite}
+#stormWarn.safe{border-color:rgba(60,230,176,.55);background:linear-gradient(160deg,rgba(12,48,38,.92),rgba(6,20,18,.92));color:#c9ffe9}
+body.storm-on #fishPanel{top:64px}
+@keyframes stormPulse{0%,100%{box-shadow:0 8px 26px rgba(0,0,0,.45)}50%{box-shadow:0 8px 30px rgba(255,90,60,.32)}}
+
+/* turbo barı (saniye yazısı yok) */
+#boostRow .boost-head{display:flex;justify-content:space-between;font-size:9.5px;font-weight:900;letter-spacing:.1em;
+  color:#8fd8ff;margin-bottom:3px}
+#boostState{color:#7ef0b0}
+#boostRow.cd #boostState{color:#ff8c7a}
+#boostRow.active #boostState{color:#ffd24a}
+.boost-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.14);overflow:hidden}
+.boost-bar>div{height:100%;width:100%;border-radius:6px;transition:width .12s linear;
+  background:linear-gradient(90deg,#3ce6b0,#0f9e6e)}
+#boostRow.active .boost-bar>div{background:linear-gradient(90deg,#ffd24a,#ff8c1a)}
+#boostRow.cd .boost-bar>div{background:linear-gradient(90deg,#ff5a5a,#8a1c1c)}
+
+/* işçi kaptan HUD paneli */
+#workerHud{position:fixed;left:12px;bottom:240px;width:262px;padding:8px 10px;display:none;flex-direction:column;gap:5px;z-index:10}
+#workerHud .wh-head{display:flex;justify-content:space-between;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
+  font-weight:900;color:#8fd8ff}
+#workerHud .wh-row{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#dcecff}
+#workerHud .wh-dot{width:7px;height:7px;border-radius:50%;background:#3ce6b0;flex-shrink:0}
+#workerHud .wh-dot.sailing{background:#ffd24a}
+#workerHud .wh-dot.loading{background:#8fd8ff}
+#workerHud .wh-name{font-weight:800;flex-shrink:0;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#workerHud .wh-st{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.82;font-size:10.5px}
+#workerHud .wh-salary{font-size:9.5px;color:#ffb0a0;white-space:nowrap}
+
+/* bildirim merkezi */
+#logBtn{position:fixed;left:12px;bottom:200px;z-index:12;width:auto;padding:7px 10px;font-size:14px;cursor:pointer;
+  color:#dcecff;line-height:1;display:flex;align-items:center;gap:5px}
+#logBtn:hover{background:rgba(31,162,255,.22)}
+#logBadge{display:none;min-width:16px;height:16px;padding:0 4px;border-radius:9px;font-size:9.5px;font-weight:900;
+  color:#04263a;background:linear-gradient(135deg,#ffd24a,#ff8c1a);align-items:center;justify-content:center}
+#logBadge.on{display:flex}
+
+/* negatif kasa (maaş borcu) */
+#moneyHud.neg{color:#ff5a5a!important;text-shadow:0 0 12px rgba(255,60,60,.55)}
+#moneyMenu.neg{color:#ff5a5a!important;text-shadow:0 0 16px rgba(255,60,60,.6)}
+
+/* harita filtreleri + rota bilgisi */
+#bigMap{position:fixed}
+#mapTools{position:fixed;left:50%;top:calc(50% - min(43vh,500px));transform:translateX(-50%);z-index:56;
+  display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:min(94vw,1100px)}
+#mapTools .map-toolset{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:auto}
+.map-tool{padding:5px 10px;border-radius:999px;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;
+  color:#bfe0f7;background:rgba(6,20,36,.82);border:1px solid rgba(143,216,255,.25);opacity:.55}
+.map-tool.on{opacity:1;color:#04263a;background:linear-gradient(135deg,#83e6ff,#1fa2ff);border-color:transparent}
+#mapRouteInfo{font-size:10.5px;font-weight:700;color:#a9c6dd;background:rgba(6,20,36,.7);padding:3px 10px;border-radius:999px;
+  border:1px solid rgba(143,216,255,.18);pointer-events:none;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+
+/* işçi kaptan mağaza kartları */
+.wcap{display:flex;align-items:center;gap:10px;padding:9px;border-radius:12px;cursor:pointer;text-align:left;font-family:inherit;
+  background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.14);transition:all .16s}
+.wcap:hover{background:rgba(31,162,255,.18);transform:translateX(3px)}
+.wcap.sel{border-color:#1fa2ff;background:rgba(31,162,255,.22)}
+.wcap img{width:96px;height:96px;border-radius:10px;object-fit:contain;flex-shrink:0;
+  background:radial-gradient(120% 120% at 50% 12%,rgba(31,162,255,.18),rgba(6,20,36,.72))}
+.wcap-info{flex:1;min-width:0}
+.wcap-name{font-size:13.5px;font-weight:900;color:#eaf6ff}
+.wcap-meta{font-size:11px;color:#a9c6dd;margin-top:2px}
+.wcap-price{font-size:12px;font-weight:900;color:#ffd24a;margin-top:3px}
+.wcap.locked{opacity:.75}
+.wcap .whired{font-size:9.5px;font-weight:900;color:#3ce6b0}
+.worker-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;font-size:12px;
+  background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.12)}
+.worker-row .wr-name{font-weight:900;color:#eaf6ff;width:110px;flex-shrink:0}
+.worker-row .wr-st{flex:1;min-width:0;color:#a9c6dd;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.worker-row .wr-earn{color:#7ef0b0;font-weight:900;white-space:nowrap}
+.worker-row .wr-fire{padding:5px 9px;border-radius:8px;border:1px solid rgba(255,90,90,.45);background:rgba(120,20,20,.5);
+  color:#ffd7d7;font-family:inherit;font-size:10.5px;font-weight:900;cursor:pointer}
+.worker-row .wr-fire:hover{background:rgba(160,30,30,.6)}
+
+/* bildirim merkezi paneli (event log) aynı kalır; rozet yukarıda */
+
+/* ==================================================================
+   BALIK DEFTERI — ust sekmeler (Baliklar / Madenler) + kart izgarasi
+================================================================== */
+.fb-wrap{display:flex;flex-direction:column;gap:10px}
+.fb-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.fb-title{font-size:17px;font-weight:900;color:#fdf3dd}
+.fb-progress{font-size:12px;font-weight:900;color:#8fd8ff}
+.fb-tabs{display:flex;gap:8px}
+.fb-tab{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-radius:12px;
+  font-family:inherit;font-size:13px;font-weight:900;color:#cfe4f7;cursor:pointer;transition:all .16s;
+  background:rgba(6,20,36,.6);border:1px solid rgba(255,255,255,.14)}
+.fb-tab:hover{background:rgba(31,162,255,.16)}
+.fb-tab.sel{color:#04263a;background:linear-gradient(135deg,#83e6ff,#1fa2ff);border-color:transparent;
+  box-shadow:0 10px 24px rgba(26,109,255,.35)}
+.fb-tab .fb-tab-n{font-size:11px;font-weight:900;opacity:.9;font-variant-numeric:tabular-nums}
+.fb-tab.sel .fb-tab-n{opacity:.78}
+.fb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:9px}
+.fb-card{position:relative;display:flex;flex-direction:column;gap:3px;padding:8px;border-radius:12px;cursor:pointer;text-align:center;
+  transition:all .15s;background:linear-gradient(180deg,rgba(14,34,54,.75),rgba(6,18,30,.75));border:1px solid rgba(255,255,255,.12)}
+.fb-card:hover{transform:translateY(-2px);border-color:rgba(31,162,255,.6);box-shadow:0 10px 22px rgba(0,0,0,.35)}
+.fb-card.locked{opacity:.62;filter:grayscale(.55);cursor:default}
+.fb-card.locked:hover{transform:none;border-color:rgba(255,255,255,.12);box-shadow:none}
+.fb-img{height:74px;border-radius:9px;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(120% 120% at 50% 12%,rgba(31,162,255,.18),rgba(6,20,36,.72))}
+.fb-img img{width:100%;height:100%;object-fit:contain}
+.fb-lock{font-size:28px;opacity:.5}
+.fb-name{font-size:11.5px;font-weight:900;color:#eaf6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-rar{font-size:9.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+.fb-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;color:#a9c6dd}
+.fb-foot b{color:#ffd24a;font-variant-numeric:tabular-nums}
+

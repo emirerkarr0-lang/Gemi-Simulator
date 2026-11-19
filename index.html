@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=26">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -18,6 +18,7 @@
   <div class="flex justify-between items-center mt-1"><span class="lbl">Saat</span><span id="todText" class="font-semibold text-sm">10:00</span></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Gün</span><span id="dayTxt" class="font-semibold text-sm">1</span></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Bölge</span><span id="regionTxt" class="text-xs font-semibold" style="color:#8fd8ff">—</span></div>
+  <div class="flex justify-between items-center mt-1"><span class="lbl">Turnuva</span><span id="tourneyTxt" class="text-xs font-semibold" style="color:#7ef0b0">0 / 5</span></div>
   <div class="lbl mt-3 mb-1">Kargo</div>
   <div class="thr"><div id="cargoFill" style="width:0%"></div></div>
   <div class="text-xs mt-1 opacity-80"><b id="cargoTxt">0 / 0</b></div>
@@ -27,6 +28,13 @@
 </div>
 
 <div class="hud panel z-10" id="fishPanel"><span id="fishTxt">[F] Olta at</span></div>
+<!-- FIRTINA UYARISI — balık panelinin üstünde, toast değil kalıcı uyarı -->
+<div class="hud panel z-10" id="stormWarn"><span id="stormTxt">⛈️ Fırtına</span></div>
+
+<!-- İŞÇİ KAPTANLAR — HUD durum paneli (işçi varsa görünür) -->
+<div class="hud panel z-10" id="workerHud"></div>
+<!-- BİLDİRİM MERKEZİ — olay günlüğünü açar, okunmamış rozeti -->
+<button id="logBtn" class="hud panel" type="button" title="Bildirimler (L)">📜<span id="logBadge">0</span></button>
 
 <div class="hud panel z-10" id="radioPanel">
   <div class="radio-head"><span>📻 Borsa Radyosu</span><span class="radio-live">● YAYIN</span></div>
@@ -51,7 +59,10 @@
     </svg></div>
     <div class="lbl mt-2 mb-1">Yelken / Motor</div>
     <div class="thr"><div id="thrFill" style="width:0%"></div></div>
-    <div class="text-xs mt-2 opacity-80" id="boostRow" style="display:none">⚡ Turbo: <b id="boostTxt">—</b></div>
+    <div class="text-xs mt-2 opacity-80" id="boostRow" style="display:none">
+      <div class="boost-head"><span>⚡ TURBO</span><span id="boostState">HAZIR</span></div>
+      <div class="boost-bar"><div id="boostFill"></div></div>
+    </div>
     <div class="text-xs mt-2 opacity-80">Rota: <b id="hdgTxt">000°</b></div>
     <div class="text-xs opacity-80">Rüzgâr: <b id="windTxt">-</b></div>
     <div class="text-xs opacity-80">Dalga: <b id="waveTxt">-</b></div>
@@ -61,6 +72,8 @@
 <div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px" title="Haritayı aç"></canvas></div>
 
 <div id="toastWrap"></div>
+<!-- 1. ŞAHIS KAMERA NİŞANGÂHI — yalnız FPS modunda görünür (imleç ekran ortasında kilitli) -->
+<div id="fpsAim" aria-hidden="true"><span></span></div>
 <!-- Atmosfer katmanları: yağmur damlaları + su altı tinti (JS yalnız opacity yazar) -->
 <div id="rainLens"></div>
 <div id="uwTint"></div>
@@ -164,7 +177,19 @@
   </div>
 </div>
 
-<div id="bigMap"><canvas id="bigMapCv" width="520" height="520"></canvas></div>
+<div id="bigMap">
+  <canvas id="bigMapCv" width="1600" height="1000"></canvas>
+  <div id="mapTools">
+    <div class="map-toolset">
+      <button class="map-tool on" data-layer="harbor" type="button">⚓ Liman</button>
+      <button class="map-tool on" data-layer="cargo" type="button">📦 Kargo</button>
+      <button class="map-tool on" data-layer="treasure" type="button">💰 Hazine</button>
+      <button class="map-tool on" data-layer="fish" type="button">🐟 Balık</button>
+      <button class="map-tool on" data-layer="worker" type="button">👷 İşçi</button>
+    </div>
+    <div id="mapRouteInfo">Rotayı görmek için haritaya tıkla · sağ tık: temizle</div>
+  </div>
+</div>
 
 <div id="fishGame">
   <div id="fgHead">
@@ -224,7 +249,9 @@
       <div class="menu-logo">⚓ Açık Deniz</div>
       <div id="menuWorldTag" class="menu-worldtag">🌍 Dünya seçilmedi</div>
       <button id="menuStart" class="menu-btn">Oyuna Başla</button>
-      <button class="menu-btn" data-shop="Dünyalar">Dünyalar</button>
+      <button id="menuWorlds" class="menu-btn" data-shop="Dünyalar">Dünyalar</button>
+      <!-- Hiç dünya yokken (ilk giriş) yukarıdaki iki düğme yerine bu görünür -->
+      <button id="menuCreateWorld" class="menu-btn" style="display:none">Dünya Oluştur</button>
       <button id="btnShop" class="menu-btn">Mağaza</button>
       <button class="menu-btn" data-shop="Görevler">Görevler</button>
       <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
@@ -249,6 +276,7 @@
       <button class="menu-btn" data-shop="Kürek Mağazası">Kürek Mağazası</button>
       <button class="menu-btn" data-shop="Gemi Özelleştirme">Gemi Özelleştirme</button>
       <button class="menu-btn" data-shop="Gemi Yükseltmeleri">Gemi Yükseltmeleri</button>
+      <button class="menu-btn" data-shop="İşçi Kaptanlar">👷 İşçi Kaptanlar</button>
       <button class="menu-btn" data-shop="Eşyalar">Eşyalar</button>
     </div>
     <div class="menu-screen" id="menuSub">
@@ -265,6 +293,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=24"></script>
+<script type="module" src="script.js?v=26"></script>
 </body>
 </html>

@@ -122,6 +122,36 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 - **Bildirim kuyruğu** (`toast(msg, type)`): tek `#toast` elemanı yerine `#toastWrap` içinde en fazla **3** bildirim üst üste gösterilir; dördüncüsü gelince en eski çıkış animasyonuyla kapanır. `toastKind()` tipi mesajdan tahmin eder (`warn` / `success` / `info`) veya ikinci parametreyle açıkça verilir; tip yalnız kenarlık/rengi değil `toastSfx()` ile çalınan çok kısık UI tıkını da belirler (240 ms kırpma, yalnız uyarı/başarı). Eski `TOAST_KEEP` regex'i kaldırıldı → daha önce sessizce yutulan bilgilendirmeler artık görünür.
 - **Kasa sayacı** (`updateMoney` / `updateMoneyAnim` / `paintMoney`): para değişince değer animasyonla hedefe akar ve `#moneyHud` hizasında `+250 ₺` / `−250 ₺` rozeti uçar (`moneyPop`, en fazla 6 rozet üst üste). Dünya/mod yüklemesinde sayaç atlar (`updateMoney(false)`) → sahte fark rozeti oluşmaz; aynı metin DOM'a tekrar yazılmaz.
 - **Gövde hasarı görseli** (`updateDamage`): gövde %50'nin altında geminin bacasından/güvertesinden sürekli duman (`smokePS`), %25'in altında ek kıvılcım (`goldPS`) çıkar; hasar arttıkça gemi suya biraz daha gömülür (`dmgSink`, en çok 0.38 m). Hasar yoksa sayaç sıfırlanır → sağlam gemide kare başına ek maliyet yoktur.
+
+## Son güncellemeler (v25)
+
+- **Menüde/limanda gemi durur:** `updateShip` içindeki `hold = menuOpen || harborOpen` koşulu ana menü ve liman ekranı açıkken fizik entegrasyonunu tamamen atlar. Gemi ne hızlanır ne yer değiştirir (dalga salınımı ve yelken animasyonu sürer). Menüden çıkınca hız/gaz korunduğu için kaldığı yerden devam eder.
+- **Limandan ayrılınca geri gitme düzeltildi:** `openHarbor` yanaşma anındaki hız/gazı `ship.resumeV` / `ship.resumeThr` içine saklar, `closeHarbor` bunları geri yükler. Motorlu gemilerin negatif rölanti gazı (`minThr = -0.3`) artık ayrılışta uygulanmaz.
+- **Büyük harita dikdörtgen ve büyük:** tuval 16:10 oranında `fitBigMap()` ile ekrana sığdırılır (`%94` genişlik / `%86` yükseklik). Çizim DPR ölçekli mantıksal pikselde yapıldığı için yazılar/ikonlar net kalır; `mapK`, `mapCanvasPos` ve `mapZoomAt` yeni genişlik/yükseklik ile çalışır.
+- **Mağaza fotoğrafları büyütüldü:** `.shop-photo` 110×78, gemi kartı görseli 132×82; `getPhoto` çıktısı 340×200'e yükseltildi.
+- **Koli kapasitesi:** gemi özellikleri panelinde "Koli Kapasitesi" satırı ve alt bilgide `📦` değeri gösterilir (`cargoCapOf`, kargo sistemiyle aynı formül).
+- **Balık Defteri 2 sekmeli:** üstte **Balıklar** ve **Madenler** sekmeleri, 3D fotoğraflı kart ızgarası, nadirlik rengi ve toplam sayılar. Madenler sandık/varillerden çıktıkça `oreSeen` ile kalıcı olarak kaydedilir.
+
+## v26 — Çarpışma, harita, VIP kargo, işçi kaptanlar ve ekstralar
+
+- **Gerçek kıyı çarpışması:** `bakeIslandShore(I)` her ada için 72 yönde `islandH()≈0.15` kıyı hattını üretir (`I.shore`). Çarpışma artık baş/orta/kıç **3 probe** ile bu eğriye göre itilir; iskele kapsülü `4.5 + B/2` (gemi kirişi) olarak düzeltildi, yanaşma alanında (`dock.r`) devre dışı. Hasar eşiği 5.5 m/s'ye çıkarıldı, teğetsel kayma eklendi → boş suya çarpma/hasar bitti.
+- **Harita büyütüldü:** adalar `520–2720` birime yayıldı; limanlar kademeli (150 / 780–1100 / 1500–2100). `MAP_BASE 7600`, `MAP_LIMIT 4600`, minimap `W/6200`, hazine/balık dağılımı ve `RENDER_DIST` (1700 / 2800) büyütüldü.
+- **VIP kargo + süreli sözleşme:** her limanda %8 (+itibar) VIP iş; tek paket, 2.500–4.500 ₺. Tüm işlerde `⏱ saat` süresi var; zamanında teslim +%25 (VIP +%50), gecikme %40 kesinti.
+- **Liman itibarı:** teslimat sayısına göre Lv 0–3 (`harborRep`); VIP şansı +%2/Lv, ödül +%5/Lv. Liman ekranında gösterilir.
+- **Turbo cooldown + bar:** `BOOST_CD [0,10,9,8]`; saniye yazısı kaldırıldı, altın/kırmızı/yeşil bar (`#boostFill`).
+- **İşçi kaptanlar:** Mağaza → **👷 İşçi Kaptanlar**. 3 kademe (60.000 / 115.000 / 190.000 ₺; maaş 900 / 1.600 / 2.600 ₺/gün; hız %40/55/68). Her kademe için 3D kaptan modeli + özellik paneli. MAX 3. Limanlar arası 1'er paket taşır, haritada 👷. Maaş her gece 00:00'da ödenir; para yetmezse kasa eksiye düşer (kırmızı) ve gelir gelince otomatik kapanır.
+- **Günlük balık turnuvası:** HUD'da `Turnuva 0/5`; hedefe ulaşınca kasa ödülü.
+- **Harita rota + filtreler:** haritaya tıkla → waypoint + mesafe/ETA çizgisi (kargo varsa otomatik kargo rotası); sağ tık temizler. Liman/Kargo/Hazine/Balık/İşçi katman düğmeleri.
+- **Fırtına kuralı:** fırtınada **15 knot altı** seyreden gemi hasar almaz; `#stormWarn` balık panelinin üstünde kalıcı uyarı verir (toast değil). 15 knot üstünde hasar riski yazar.
+- **Dalga etkisi:** dalga/fırtına hızı düşürür (dalgaya karşı daha fazla), kamera sarsıntısı korunur.
+- **Liman ambiyansı:** rıhtıma yaklaşınca sentezlenmiş lap sesi + ara sıra martı çığlığı; ek ses dosyası yok.
+- **İz/köpük:** hıza göre büyüyen V izi + kıç köpük şeridi.
+- **Bildirim merkezi:** sol altta 📜 düğmesi + okunmamış rozeti; gürültülü toast'lar (hava, fener, bölge, fanus, boya, kayıt vb.) artık yalnız günlüğe yazılıyor. "Yeterli paran yok", balık yavaşla/sürü yok, harita yok, yanaşma yavaşla, gövde ağır hasar uyarıları throttle edildi.
+
+- **1. şahıs kamera dümende:** `HELM_POINTS` tablosu her geminin dümen/köprü noktasını (`x`, `z`, göz yüksekliği `e`) tanımlar. FPS modunda imleç `requestPointerLock` ile ekran ortasında kilitlenir (`#fpsAim` nişangâhı), fare doğrudan bakışı döndürür ve görüş açısı 78°'dir. `C` ile açılır/kapanır, ESC kilidi bırakıp 3. şahsa döner.
+- **İlk girişte "Dünya Oluştur":** hiç dünya yokken ana menüde "Oyuna Başla" ve "Dünyalar" gizlenir; yerine tek **🧭 Dünya Oluştur** düğmesi gelir (`syncMenuWorldButtons`).
+
+
 - **Kayan yıldız** (`updateMeteor` + `skyMat.uniforms.uMeteor`): gökyüzü shader'ında büyük çember yayı üzerinde ilerleyen ince iz; yalnızca gece ve bulut oranı %75'in altındayken 16–38 saniyede bir tetiklenir. `uStars` ile çarpıldığı için gündüz/fırtınada görünmez; hesaplama `updateEnvironment` içinde 30 Hz'de yapılır.
 
 ## Kontrol
