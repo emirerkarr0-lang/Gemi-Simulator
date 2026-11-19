@@ -81,14 +81,44 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 - **Ada efektleri** (`buildIslandFx` / `updateIslandFx`): volkanik biyomda krater ağzı + yukarı süzülen duman; yüksek ve dik kıyılarda şelale perdesi + dibinde köpük. Parçacıklar 5 Hz'de, yalnız görünür ve gemiye 460 m'den yakın adalar için doğar.
 - **Su altı bakışı:** kamera aşağı eğildiğinde dalga yüzeyinin altına inebilir (`camPitch` alt sınırı -0.16, `cy` clamp'i yüzey − 2.5 m). `underF` yumuşak karışımı sis yoğunluğunu/rengini artırır, `#uwTint` mavi katmanı ve `bubblePS` kabarcıkları devreye girer; birinci şahıs kamerası, menü ve mini oyunlarda otomatik kapanır.
 
+## Kargo / teslimat (kargoculuk)
+
+- Limanda **📦 Kargo** sekmesi (`data-hview="cargo"`) 3 ilan gösterir: `ensureCargoJobs` ilanları **gün + ada tohumu** ile deterministik üretir (aynı gün aynı ilanlar). Her ilan bir hedef liman, 1–3 paket, paket başına 1–3 ton ve ödül taşır.
+- **Kapasite gemiye göre**: `cargoCap()` = `round(L × B × 0.055)` (2–30) → yük gemisi/firkateyn çok, sloop/yarış teknesi az paket alır. Paket başına hız cezası `speedMul()` içinde uygulanır (%1.2, en fazla %25).
+- **Teslimat MANUEL ve TEK TEK**: kabul edilen paketler `cargo[]` dizisine girer; HUD'da **Kargo** çubuğu ve hedef liman yazar, büyük haritada hedef liman **📦** ile işaretlenir. Hedef limana yanaşınca para OTOMATİK gelmez: **📦 Kargo** sekmesi bu limana ait paketleri satır satır listeler, her satırdaki "Teslim Et +X ₺" düğmesi o paketi verir (`deliverCargoOne`), sağdaki vitrin de "1 Paket Teslim Et" sunar. Sekmeler: **🎒 Satış / 📦 Kargo / 🔧 Onarım** (ESC satışa döner).
+- `cargo`, `caught` (balık defteri) ve `cargoDelivered` kayda dahildir (`collectSave` / `loadFrom`); `resetRun` hepsini sıfırlar.
+
+## Rastgele olaylar
+
+- **Yüzen varil**: 70–150 sn aralıkla gemi çevresinde doğar (`spawnBarrel`), dalgada yüzer, altın parıltı verir. Üzerinden geçince **envantere** `{ t:'barrel', name:'Yüzen Varil' }` olarak girer; Envanter → **Variller** bölümünde "🔓 Aç" ile sandık gibi açılır (`startChestCutscene`, `barrel:true`) ve içinden **tam 1 maden** çıkar. `stats.chest` artmaz, `stats.ore` artar.
+- **Deniz feneri arızası**: ortalama ~7 dakikada bir fener ışını/ışığı söner (`lighthouseOut`), 35–60 sn sonra kendiliğinden yanar.
+- **Madenler** (`ORES`, 16 tür): Bakır/Gümüş/Altın Külçe, Yakut, Zümrüt, Elmas, Kalay Külçe, Demir Cevheri, Obsidyen, Ametist, Safir, **Kurşun Külçe, Nikel Cevheri, Titanyum Külçe, Akuamarin, Turmalin**. `ORE_W` ağırlık tablosu ORES ile **aynı uzunlukta** tutulmalı (şu an 4×16).
+- **Balıklar** (`FISH`, 17 tür): 9 klasik + 3 deniz canlısı (kaplumbağa/vatoz/yunus) + **Mezgit, Kefal, Orkinos, Kırmızı Mercan, Ay Balığı**.
+
+## Balık defteri
+
+- **📖 Balık Defteri** (ana menü → Balık Defteri, `renderFishBook`): `FISH` tablosundaki tüm türler listelenir; yakalananlar 3D görseliyle (`getPhoto` + `buildFishModel`) ve yakalanma sayısıyla görünür, yakalanmayanlar **???** olarak kilitli kalır. Sayaç `caught{}` içinde tutulur ve kayda dahildir.
+
+## Arayüz: gösterge, günlük, konfeti, tembel fotoğraf
+
+- **Hız göstergesi (E1):** HUD'daki hız sayısının altında SVG yarım daire; `#gaugeArc` `stroke-dashoffset` değeri hız/maksimum oranıyla, `#gaugeNeedle` `rotate()` ile döner. Güncelleme `updateHUD` içinde 20 Hz'de ve yalnız değer değişince attribute yazılır.
+- **Olay günlüğü (E3):** Her gösterilen toast `pushLog()` ile `eventLog`'a düşer (son 40). **L** tuşu `#eventLog` panelini açar/kapatır; panel oyun saati + mesajı listeler (son 20).
+- **Başarım konfetisi (E4):** `showAchPop` → `achConfetti()` (18 CSS parçası, `achConf` animasyonu) + `achSfx()` (880/1174/1568 Hz üçlü arpej, uyarı kanalı).
+- **Tembel gemi fotoğrafları (E7):** `renderShips` kartları boş `<img>` ile kurar; `lazyPhoto()` + `IntersectionObserver` kart ekrana girince `getPhoto('ship'+i, …)` ile 3D fotoğrafı üretir. Fotoğraflar korunur, yalnız üretim zamanı ertelenir.
+
 ## Gemi hissi: darbe ve iz
 
 - **Hit-stop:** adaya çarpınca `ship.hitStop` (0.04–0.14 sn) devreye girer; `updateShip` bu sürede kendi `dt`'sini 0.22 ile ölçekler → gemi kısa süre "donar", darbe ağırlık kazanır.
 - **Dönel sarsıntı:** kamera konum sarsıntısına ek olarak `camera.rotation.z/x` üzerinde küçük rastgele sapma alır (`sh = ship.shake*0.8 + storm*0.08`); fırtınada sürekli hafif yalpa olur.
 - **V şeklinde iz:** `updateWake` gövde yanlarından (`B*0.42`) dışa doğru açılan iki köpük kolu + kıç ortasında kısa türbülans üretir; kollar suda kalıp gemi uzaklaştıkça V oluşturur ve hızla birlikte açılır.
+- **Turbo boost (Shift):** yalnız **turbo yükseltmesi** alındıysa çalışır. Süre seviyeye bağlı: **Lv1 5 sn · Lv2 10 sn · Lv3 20 sn**, her seviyede **%30** hız (`BOOST_MUL`). `speedMul()` artık pasif turbo bonusu içermez; boost yalnız `boostT > 0` iken çarpılır. HUD'da `⚡ Turbo` satırı kalan süreyi yazar.
+- **İskele çarpışması:** `buildHarbor` her liman için `I.pier` (iskele ekseni + yarı genişlik) üretir; `updateShip` bu segment ile gemi arasındaki mesafeyi kontrol eder. İskelenin içinden geçilemez; yanaşma noktası iskelenin 12 m yanında olduğu için çarpışma dışında kalır (yanaşma engellenmez).
+- **Limanda büyük ada:** liman adaları (0/3/6) artık **geniş ve alçak** üretilir (`R` 135–210). Hazine kalitesi düşürmesi yalnız `lowReward` işaretli 2 özel adada geçerli.
+- **Mağaza fotoğrafları:** Gemi, Olta, Kürek, Yükseltmeler ve Eşyalar kartlarında `.shop-photo` görseli vardır; hepsi `lazyPhoto` ile **kart ekrana girince** üretilir. Gemi özelleştirme ekranı renk kartlarıyla çalıştığı için fotoğraf içermez.
 
 ## Bildirimler, kasa animasyonu ve atmosfer efektleri
 
+- **Kategoriler — buradan kapat (`TOAST_ON`):** `toast()` üçüncü parametre olarak kategori alır (`toast(msg, 'warn', 'kargo')`); verilmezse `toastCat()` mesajdan tahmin eder. `TOAST_ON` tablosunda bir kategoriyi `false` yapmak o kategorideki **tüm** bildirimleri susturur: `bilgi`, `para`, `kargo`, `balik`, `tehlike`, `gorev`, `sistem`, `atmosfer`.
 - **Bildirim kuyruğu** (`toast(msg, type)`): tek `#toast` elemanı yerine `#toastWrap` içinde en fazla **3** bildirim üst üste gösterilir; dördüncüsü gelince en eski çıkış animasyonuyla kapanır. `toastKind()` tipi mesajdan tahmin eder (`warn` / `success` / `info`) veya ikinci parametreyle açıkça verilir; tip yalnız kenarlık/rengi değil `toastSfx()` ile çalınan çok kısık UI tıkını da belirler (240 ms kırpma, yalnız uyarı/başarı). Eski `TOAST_KEEP` regex'i kaldırıldı → daha önce sessizce yutulan bilgilendirmeler artık görünür.
 - **Kasa sayacı** (`updateMoney` / `updateMoneyAnim` / `paintMoney`): para değişince değer animasyonla hedefe akar ve `#moneyHud` hizasında `+250 ₺` / `−250 ₺` rozeti uçar (`moneyPop`, en fazla 6 rozet üst üste). Dünya/mod yüklemesinde sayaç atlar (`updateMoney(false)`) → sahte fark rozeti oluşmaz; aynı metin DOM'a tekrar yazılmaz.
 - **Gövde hasarı görseli** (`updateDamage`): gövde %50'nin altında geminin bacasından/güvertesinden sürekli duman (`smokePS`), %25'in altında ek kıvılcım (`goldPS`) çıkar; hasar arttıkça gemi suya biraz daha gömülür (`dmgSink`, en çok 0.38 m). Hasar yoksa sayaç sıfırlanır → sağlam gemide kare başına ek maliyet yoktur.

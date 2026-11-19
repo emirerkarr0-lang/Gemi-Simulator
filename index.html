@@ -18,6 +18,9 @@
   <div class="flex justify-between items-center mt-1"><span class="lbl">Saat</span><span id="todText" class="font-semibold text-sm">10:00</span></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Gün</span><span id="dayTxt" class="font-semibold text-sm">1</span></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Bölge</span><span id="regionTxt" class="text-xs font-semibold" style="color:#8fd8ff">—</span></div>
+  <div class="lbl mt-3 mb-1">Kargo</div>
+  <div class="thr"><div id="cargoFill" style="width:0%"></div></div>
+  <div class="text-xs mt-1 opacity-80"><b id="cargoTxt">0 / 0</b></div>
   <div class="lbl mt-3 mb-1">Gövde</div>
   <div class="thr"><div id="hullFill" style="width:100%"></div></div>
   <div class="text-xs mt-1 opacity-80"><b id="hullTxt">100 / 100</b></div>
@@ -35,8 +38,20 @@
   <div style="width:150px">
     <div class="lbl">Hız</div>
     <div class="text-3xl font-bold leading-none"><span id="speedTxt">0.0</span> <span class="text-sm opacity-70">knot</span></div>
+    <div class="gauge"><svg viewBox="0 0 120 66" width="112" height="62" aria-hidden="true">
+      <defs><linearGradient id="gaugeGrad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#37d5ff"/><stop offset="0.6" stop-color="#1fa2ff"/><stop offset="1" stop-color="#ffd24a"/>
+      </linearGradient></defs>
+      <path d="M8 60 A52 52 0 0 1 112 60" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="9" stroke-linecap="round"/>
+      <path id="gaugeArc" d="M8 60 A52 52 0 0 1 112 60" fill="none" stroke="url(#gaugeGrad)" stroke-width="9"
+            stroke-linecap="round" stroke-dasharray="163" stroke-dashoffset="163"/>
+      <line id="gaugeNeedle" x1="60" y1="60" x2="60" y2="16" stroke="#f4fbff" stroke-width="2.4"
+            stroke-linecap="round" transform="rotate(-90 60 60)"/>
+      <circle cx="60" cy="60" r="4" fill="#f4fbff"/>
+    </svg></div>
     <div class="lbl mt-2 mb-1">Yelken / Motor</div>
     <div class="thr"><div id="thrFill" style="width:0%"></div></div>
+    <div class="text-xs mt-2 opacity-80" id="boostRow" style="display:none">⚡ Turbo: <b id="boostTxt">—</b></div>
     <div class="text-xs mt-2 opacity-80">Rota: <b id="hdgTxt">000°</b></div>
     <div class="text-xs opacity-80">Rüzgâr: <b id="windTxt">-</b></div>
     <div class="text-xs opacity-80">Dalga: <b id="waveTxt">-</b></div>
@@ -49,6 +64,7 @@
 <!-- Atmosfer katmanları: yağmur damlaları + su altı tinti (JS yalnız opacity yazar) -->
 <div id="rainLens"></div>
 <div id="uwTint"></div>
+<div id="eventLog"></div>
 <!-- FPS SAYACI — Ayarlar > "FPS Sayacı" ile açılır. Menü açıkken de göründüğü için
      grafik ayarının etkisi anında izlenebilir. -->
 <div id="fpsRow" style="display:none">FPS: <b id="fpsTxt">—</b> <span id="fpsMs"></span></div>
@@ -117,6 +133,8 @@
         <div id="harborRepairBody"></div>
       </div>
       <div class="harbor-nav">
+        <button class="menu-btn" data-hview="sell" type="button">🎒 Satış</button>
+        <button class="menu-btn" data-hview="cargo" type="button">📦 Kargo</button>
         <button class="menu-btn" data-hview="repair" type="button">🔧 Onarım</button>
         <button id="harborBorsaBtn" class="menu-btn" type="button" aria-pressed="false">📈 Borsa</button>
         <button id="harborClose" class="menu-btn harbor-leave" type="button">◀ Ayrıl</button>
@@ -212,6 +230,7 @@
       <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button class="menu-btn" data-shop="Başarımlar">Başarımlar</button>
+      <button class="menu-btn" data-shop="Balık Defteri">Balık Defteri</button>
       <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
       <div class="menu-ship">
         <button id="prevShip" class="menu-arrow">◀</button>

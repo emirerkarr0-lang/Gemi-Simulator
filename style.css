@@ -44,6 +44,9 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 .ship-card img{width:104px;height:60px;border-radius:8px;background:linear-gradient(180deg,#0d2a44,#06121f);object-fit:contain;flex-shrink:0}
 .ship-card-name{font-size:14px;font-weight:700;color:#eaf6ff}
 .ship-card-price{font-size:12px;color:#ffd24a;margin-top:2px}
+/* Mağaza kartı fotoğrafı (tembel yüklenir: lazyPhoto) */
+.shop-photo{width:64px;height:44px;border-radius:9px;object-fit:contain;flex-shrink:0;
+  background:linear-gradient(180deg,#0d2a44,#06121f);border:1px solid rgba(255,255,255,.08)}
 .shop-coming{font-size:14px;color:rgba(255,255,255,.65);padding:12px 4px}
 #buyBtn{position:absolute;right:72px;bottom:44px;display:none;padding:14px 30px;font-size:15px;font-weight:700;letter-spacing:.06em;
   color:#04263a;background:linear-gradient(135deg,#1fa2ff,#12d8fa);border:none;border-radius:12px;cursor:pointer;
@@ -93,6 +96,7 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 .shop-head{display:flex;justify-content:space-between;align-items:center;margin:6px 0 2px;font-size:13px;font-weight:700;color:#eaf6ff}
 .shop-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:rgba(6,20,36,.55);
   border:1px solid rgba(255,255,255,.14);border-radius:10px;font-size:13px;color:#dcecff}
+.shop-row>div{flex:1;min-width:0;text-align:left}
 .shop-row .s-name{font-weight:700;color:#eaf6ff}
 .shop-row .s-sub{font-size:11px;opacity:.7;margin-top:2px}
 .shop-badge{font-size:11px;color:#ffd24a}
@@ -205,6 +209,29 @@ body.in-menu .hud{display:none!important}
   background:linear-gradient(160deg,rgba(74,38,10,.96),rgba(24,10,4,.97))}
 .toast-item.success{border-color:rgba(126,240,176,.6);
   background:linear-gradient(160deg,rgba(10,62,44,.96),rgba(4,20,16,.97))}
+/* ---- HIZ GÖSTERGESİ (E1) ---- */
+.gauge{margin-top:6px;line-height:0;opacity:.95}
+.gauge svg{display:block}
+/* ---- BAŞARIM KONFETİSİ (E4) ---- */
+#achPop{overflow:visible}
+.ach-conf{position:absolute;top:4px;width:7px;height:10px;border-radius:2px;opacity:0;pointer-events:none;
+  animation:achConf 1.25s ease-out forwards}
+@keyframes achConf{
+  0%{opacity:1;transform:translate(0,0) rotate(0deg)}
+  100%{opacity:0;transform:translate(var(--dx),58px) rotate(240deg)}
+}
+/* ---- OLAY GÜNLÜĞÜ (E3) ---- */
+#eventLog{position:fixed;top:76px;left:16px;z-index:34;display:none;width:340px;max-height:52vh;overflow:hidden;
+  padding:10px 12px;border-radius:14px;font-size:12px;
+  background:linear-gradient(160deg,rgba(16,54,88,.96),rgba(5,18,32,.97));color:#eaf6ff;
+  border:1px solid rgba(143,216,255,.42);box-shadow:0 12px 30px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1)}
+#eventLog.open{display:block}
+.log-head{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12.5px;
+  letter-spacing:.04em;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid rgba(143,216,255,.25)}
+.log-head span{font-size:10.5px;font-weight:700;opacity:.65}
+.log-row{display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.06)}
+.log-row:last-child{border-bottom:none}
+.log-t{flex:0 0 74px;color:#8fd8ff;opacity:.85;font-variant-numeric:tabular-nums;font-weight:700}
 /* ---- UÇAN PARA ROZETİ (kasa değişiminde) ---- */
 .money-pop{position:fixed;z-index:97;pointer-events:none;font-weight:900;font-size:14px;
   transform:translate(-100%,-50%);text-shadow:0 2px 6px rgba(0,0,0,.7);
