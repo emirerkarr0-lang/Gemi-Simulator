@@ -145,6 +145,18 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 - **Fırtına kuralı:** fırtınada **15 knot altı** seyreden gemi hasar almaz; `#stormWarn` balık panelinin üstünde kalıcı uyarı verir (toast değil). 15 knot üstünde hasar riski yazar.
 - **Dalga etkisi:** dalga/fırtına hızı düşürür (dalgaya karşı daha fazla), kamera sarsıntısı korunur.
 - **Liman ambiyansı:** rıhtıma yaklaşınca sentezlenmiş lap sesi + ara sıra martı çığlığı; ek ses dosyası yok.
+
+## v27 — Panel düzeni, işçi AI ve kaptan fiyatları
+
+- **Bildirim merkezi** butonu sol üstte **balık panelinin sağına** taşındı (`left:286px; top:12px`). HUD'daki eski işçi paneli tamamen kaldırıldı; işçi durumları artık **ESC menüsünün sağ tarafında** (`#menuWorkerPanel`).
+- **İşçi teslimat bildirimi:** her teslimatta sağ üstten başarım kartı gibi 👷 bildirimi gelir, ~3.3 sn sonra kaybolur (`#workerPop`, `showWorkerPop`).
+- **İşçi AI:**
+  - Adaların gerçek kıyı hattına (`shoreAt`) göre **yönlendirme + sert itme** → adaların üstünden geçmiyor.
+  - Liman kapasitesi: hedef iskelede başka işçi yükleme yapıyorsa veya daha yakınsa, diğerleri **85 m geride kuyrukta** bekliyor.
+  - İşçi–işçi ayrışması (`workerSeparate`, 17 m) ve oyuncu gemisiyle itme → iç içe geçmiyorlar.
+  - Oyuncu işçi gemisine çarparsa **gövde hasarı alır** ve geminin içinden geçemez.
+- **Kaptan fiyatları/kademeleri:** Çırak **42.000** · Tecrübeli **75.000** · Usta **100.000** · **Sürat Kaptanı 150.000** (sürat teknesi, hız etiketi ×2 / katsayı 0.80, maaş 4.000 ₺). MAX işçi sayısı 3.
+
 - **İz/köpük:** hıza göre büyüyen V izi + kıç köpük şeridi.
 - **Bildirim merkezi:** sol altta 📜 düğmesi + okunmamış rozeti; gürültülü toast'lar (hava, fener, bölge, fanus, boya, kayıt vb.) artık yalnız günlüğe yazılıyor. "Yeterli paran yok", balık yavaşla/sürü yok, harita yok, yanaşma yavaşla, gövde ağır hasar uyarıları throttle edildi.
 

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -31,9 +31,7 @@
 <!-- FIRTINA UYARISI — balık panelinin üstünde, toast değil kalıcı uyarı -->
 <div class="hud panel z-10" id="stormWarn"><span id="stormTxt">⛈️ Fırtına</span></div>
 
-<!-- İŞÇİ KAPTANLAR — HUD durum paneli (işçi varsa görünür) -->
-<div class="hud panel z-10" id="workerHud"></div>
-<!-- BİLDİRİM MERKEZİ — olay günlüğünü açar, okunmamış rozeti -->
+<!-- BİLDİRİM MERKEZİ — olay günlüğünü açar, okunmamış rozeti (balık panelinin yanında) -->
 <button id="logBtn" class="hud panel" type="button" title="Bildirimler (L)">📜<span id="logBadge">0</span></button>
 
 <div class="hud panel z-10" id="radioPanel">
@@ -84,6 +82,7 @@
 <div id="dockPrompt"></div>
 <div id="modeHud"></div>
 <div id="achPop"></div>
+<div id="workerPop"></div>
 
 <!-- AKTİF GÖREV — üstte kalan görev toast'ı -->
 <div id="questTrack" class="hud"></div>
@@ -285,6 +284,8 @@
       <div id="subBody"></div>
     </div>
   </div>
+  <!-- ESC MENÜSÜ SAĞ PANEL: işçi kaptanların canlı durumu -->
+  <aside id="menuWorkerPanel"></aside>
   <!-- GEMİ İSTATİSTİKLERİ — gemi mağazasında önizlemenin altında görünür -->
   <div id="shipStats"></div>
   <div id="actionBar">
@@ -293,6 +294,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=26"></script>
+<script type="module" src="script.js?v=27"></script>
 </body>
 </html>

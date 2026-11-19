@@ -229,6 +229,7 @@ body.in-menu .hud{display:none!important}
   background:linear-gradient(160deg,rgba(16,54,88,.96),rgba(5,18,32,.97));color:#eaf6ff;
   border:1px solid rgba(143,216,255,.42);box-shadow:0 12px 30px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1)}
 #eventLog.open{display:block}
+body.storm-on #eventLog{top:118px}
 .log-head{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12.5px;
   letter-spacing:.04em;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid rgba(143,216,255,.25)}
 .log-head span{font-size:10.5px;font-weight:700;opacity:.65}
@@ -897,21 +898,41 @@ body.storm-on #fishPanel{top:64px}
 #boostRow.active .boost-bar>div{background:linear-gradient(90deg,#ffd24a,#ff8c1a)}
 #boostRow.cd .boost-bar>div{background:linear-gradient(90deg,#ff5a5a,#8a1c1c)}
 
-/* işçi kaptan HUD paneli */
-#workerHud{position:fixed;left:12px;bottom:240px;width:262px;padding:8px 10px;display:none;flex-direction:column;gap:5px;z-index:10}
-#workerHud .wh-head{display:flex;justify-content:space-between;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
-  font-weight:900;color:#8fd8ff}
-#workerHud .wh-row{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#dcecff}
-#workerHud .wh-dot{width:7px;height:7px;border-radius:50%;background:#3ce6b0;flex-shrink:0}
-#workerHud .wh-dot.sailing{background:#ffd24a}
-#workerHud .wh-dot.loading{background:#8fd8ff}
-#workerHud .wh-name{font-weight:800;flex-shrink:0;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#workerHud .wh-st{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.82;font-size:10.5px}
-#workerHud .wh-salary{font-size:9.5px;color:#ffb0a0;white-space:nowrap}
+/* ESC menüsü sağ panel — işçi kaptanlar (HUD paneli kaldırıldı) */
+#menuWorkerPanel{position:absolute;right:32px;top:64px;width:300px;max-height:58vh;overflow:auto;display:none;
+  flex-direction:column;gap:6px;padding:12px 14px;border-radius:16px;z-index:52;
+  background:linear-gradient(160deg,rgba(8,26,44,.90),rgba(4,12,22,.94));
+  border:1px solid rgba(143,216,255,.3);box-shadow:0 14px 34px rgba(0,0,0,.45);
+  backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+#menuWorkerPanel.show{display:flex}
+#menuWorkerPanel .mwp-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+  font-size:11px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#8fd8ff}
+#menuWorkerPanel .mwp-total{font-size:10.5px;color:#ffb0a0;font-weight:800;letter-spacing:0;text-transform:none}
+#menuWorkerPanel .mwp-row{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;
+  background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.1)}
+#menuWorkerPanel .mwp-top{display:flex;align-items:center;gap:7px}
+#menuWorkerPanel .mwp-dot{width:7px;height:7px;border-radius:50%;background:#3ce6b0;flex-shrink:0}
+#menuWorkerPanel .mwp-dot.sailing{background:#ffd24a}
+#menuWorkerPanel .mwp-dot.loading{background:#8fd8ff}
+#menuWorkerPanel .mwp-name{font-size:12px;font-weight:900;color:#eaf6ff;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menuWorkerPanel .mwp-earn{font-size:11px;font-weight:900;color:#7ef0b0;white-space:nowrap}
+#menuWorkerPanel .mwp-meta{font-size:10.5px;color:#a9c6dd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menuWorkerPanel .mwp-foot{font-size:10px;color:#9fb8cd;opacity:.9;line-height:1.35}
+@media (max-width:1100px){#menuWorkerPanel{width:250px;right:16px;top:56px}}
 
-/* bildirim merkezi */
-#logBtn{position:fixed;left:12px;bottom:200px;z-index:12;width:auto;padding:7px 10px;font-size:14px;cursor:pointer;
+/* bildirim merkezi — balık panelinin sağında */
+#logBtn{position:fixed;left:286px;top:12px;z-index:12;width:auto;padding:8px 11px;font-size:14px;cursor:pointer;
   color:#dcecff;line-height:1;display:flex;align-items:center;gap:5px}
+
+/* işçi teslimat bildirimi — başarım gibi sağ üstten gelir/gider */
+#workerPop{position:fixed;top:86px;right:16px;z-index:81;display:flex;align-items:center;gap:12px;padding:11px 16px;border-radius:14px;
+  opacity:0;transform:translateX(30px);pointer-events:none;transition:opacity .35s, transform .35s;
+  background:linear-gradient(155deg,rgba(15,58,42,.97),rgba(5,22,18,.98));border:1px solid rgba(60,230,176,.45);color:#eaf6ff;
+  box-shadow:0 14px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12)}
+#workerPop.show{opacity:1;transform:translateX(0)}
+#workerPop .ach-cap{color:#7ef0b0}
+#workerPop .ach-name2{color:#c9ffe9;font-size:14.5px}
+#workerPop .ach-ico{filter:drop-shadow(0 0 8px rgba(60,230,176,.8))}
 #logBtn:hover{background:rgba(31,162,255,.22)}
 #logBadge{display:none;min-width:16px;height:16px;padding:0 4px;border-radius:9px;font-size:9.5px;font-weight:900;
   color:#04263a;background:linear-gradient(135deg,#ffd24a,#ff8c1a);align-items:center;justify-content:center}
