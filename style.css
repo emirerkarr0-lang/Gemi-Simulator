@@ -212,30 +212,7 @@ body.in-menu .hud{display:none!important}
   background:linear-gradient(160deg,rgba(74,38,10,.96),rgba(24,10,4,.97))}
 .toast-item.success{border-color:rgba(126,240,176,.6);
   background:linear-gradient(160deg,rgba(10,62,44,.96),rgba(4,20,16,.97))}
-/* ---- HIZ GÖSTERGESİ (E1) ---- */
-.gauge{margin-top:6px;line-height:0;opacity:.95}
-.gauge svg{display:block}
-/* ---- BAŞARIM KONFETİSİ (E4) ---- */
-#achPop{overflow:visible}
-.ach-conf{position:absolute;top:4px;width:7px;height:10px;border-radius:2px;opacity:0;pointer-events:none;
-  animation:achConf 1.25s ease-out forwards}
-@keyframes achConf{
-  0%{opacity:1;transform:translate(0,0) rotate(0deg)}
-  100%{opacity:0;transform:translate(var(--dx),58px) rotate(240deg)}
-}
-/* ---- OLAY GÜNLÜĞÜ (E3) ---- */
-#eventLog{position:fixed;top:76px;left:16px;z-index:34;display:none;width:340px;max-height:52vh;overflow:hidden;
-  padding:10px 12px;border-radius:14px;font-size:12px;
-  background:linear-gradient(160deg,rgba(16,54,88,.96),rgba(5,18,32,.97));color:#eaf6ff;
-  border:1px solid rgba(143,216,255,.42);box-shadow:0 12px 30px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1)}
-#eventLog.open{display:block}
-body.storm-on #eventLog{top:118px}
-.log-head{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12.5px;
-  letter-spacing:.04em;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid rgba(143,216,255,.25)}
-.log-head span{font-size:10.5px;font-weight:700;opacity:.65}
-.log-row{display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.06)}
-.log-row:last-child{border-bottom:none}
-.log-t{flex:0 0 74px;color:#8fd8ff;opacity:.85;font-variant-numeric:tabular-nums;font-weight:700}
+/* (hız göstergesi + başarım konfetisi + olay günlüğü CSS'i kaldırıldı) */
 /* ---- UÇAN PARA ROZETİ (kasa değişiminde) ---- */
 .money-pop{position:fixed;z-index:97;pointer-events:none;font-weight:900;font-size:14px;
   transform:translate(-100%,-50%);text-shadow:0 2px 6px rgba(0,0,0,.7);
@@ -260,18 +237,11 @@ body.storm-on #eventLog{top:118px}
     radial-gradient(5px 9px at 46% 40%, rgba(205,228,255,.18), rgba(205,228,255,0) 70%);
   animation:rainLensDrift 11s ease-in-out infinite alternate}
 @keyframes rainLensDrift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-9px,7px,0)}}
-#uwTint{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;transition:opacity .12s;
-  background:radial-gradient(120% 100% at 50% 40%, rgba(18,86,124,.28), rgba(5,34,58,.72) 78%);
-  box-shadow:inset 0 0 160px rgba(2,22,42,.85)}
 #fishPanel{color:#eaf6ff !important;font-weight:700}
 #modeHud{position:fixed;top:130px;left:50%;transform:translateX(-50%);z-index:30;display:none;padding:9px 20px;border-radius:999px;
   font-size:15px;font-weight:800;background:linear-gradient(160deg,rgba(16,54,88,.96),rgba(5,18,32,.97));color:#eaf6ff;border:1px solid rgba(143,216,255,.42);
   box-shadow:0 10px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);text-shadow:0 1px 2px rgba(0,0,0,.45)}
-#achPop{position:fixed;top:16px;right:16px;z-index:80;display:flex;align-items:center;gap:12px;padding:12px 18px;border-radius:14px;
-  opacity:0;transform:translateX(30px);pointer-events:none;transition:opacity .35s, transform .35s;
-  background:linear-gradient(155deg,rgba(17,56,90,.97),rgba(6,20,36,.98));border:1px solid rgba(143,216,255,.42);color:#eaf6ff;
-  box-shadow:0 14px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12)}
-#achPop.show{opacity:1;transform:translateX(0)}
+/* (başarım popup stili kaldırıldı — .ach-* sınıfları #workerPop tarafından kullanılır) */
 .ach-ico{font-size:30px;filter:drop-shadow(0 0 8px rgba(255,190,70,.85))}
 .ach-cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8fd8ff;opacity:.9;font-weight:800}
 .ach-name2{font-size:16px;font-weight:800;color:#ffd24a}
@@ -706,38 +676,7 @@ body.storm-on #eventLog{top:118px}
 .q-dtitle{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .q-dreward{color:#ffd24a;font-weight:900}
 
-/* ---- başarımlar (fotoğraflı) ---- */
-.achv{display:flex;flex-direction:column;gap:10px}
-.achv-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.achv-title{font-size:17px;font-weight:900;color:#fdf3dd}
-.achv-count{font-size:13px;font-weight:900;color:#ffd24a}
-.achv-totalbar{height:7px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
-.achv-totalbar i{display:block;height:100%;border-radius:5px;transition:width .3s;
-  background:linear-gradient(90deg,#ffd24a,#ff8c1a)}
-.achv-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media (max-width:820px){.achv-grid{grid-template-columns:1fr}}
-.achv-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:13px;opacity:.72;
-  background:rgba(6,20,36,.6);border:1px solid rgba(255,255,255,.12);transition:all .16s}
-.achv-row:hover{opacity:.95;transform:translateY(-1px)}
-.achv-row.done{opacity:1;border-color:rgba(255,210,74,.55);
-  background:linear-gradient(120deg,rgba(72,54,16,.55),rgba(6,20,36,.6))}
-.achv-photo{position:relative;width:66px;height:48px;border-radius:10px;overflow:hidden;flex-shrink:0;
-  border:1px solid rgba(143,216,255,.25);
-  background:radial-gradient(120% 120% at 50% 12%,rgba(31,162,255,.22),rgba(6,20,36,.85))}
-.achv-photo img{width:100%;height:100%;object-fit:contain;filter:grayscale(1) brightness(.55)}
-.achv-row.done .achv-photo img{filter:none}
-.achv-row.done .achv-photo{border-color:rgba(255,210,74,.5);
-  background:radial-gradient(120% 120% at 50% 12%,rgba(255,200,70,.26),rgba(20,16,6,.85))}
-.achv-emoji{position:absolute;right:2px;bottom:0;font-size:14px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.85))}
-.achv-lock{position:absolute;left:3px;top:0;font-size:11px;opacity:.9}
-.achv-main{flex:1;min-width:0}
-.achv-name{font-size:13px;font-weight:900;color:#eaf6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.achv-desc{font-size:11px;color:#b6d2e8;opacity:.9;margin-top:1px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.achv-state{font-size:9.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;
-  color:#8fd8ff;opacity:.85;flex-shrink:0}
-.achv-row.done .achv-state{color:#ffd24a}
-
+/* (başarımlar ekranı CSS'i kaldırıldı) */
 /* ---- envanter (balık / hazine / eşya / maden) ---- */
 .invx{display:flex;flex-direction:column;gap:12px}
 .invx-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
@@ -920,10 +859,6 @@ body.storm-on #fishPanel{top:64px}
 #menuWorkerPanel .mwp-foot{font-size:10px;color:#9fb8cd;opacity:.9;line-height:1.35}
 @media (max-width:1100px){#menuWorkerPanel{width:250px;right:16px;top:56px}}
 
-/* bildirim merkezi — balık panelinin sağında */
-#logBtn{position:fixed;left:286px;top:12px;z-index:12;width:auto;padding:8px 11px;font-size:14px;cursor:pointer;
-  color:#dcecff;line-height:1;display:flex;align-items:center;gap:5px}
-
 /* işçi teslimat bildirimi — başarım gibi sağ üstten gelir/gider */
 #workerPop{position:fixed;top:86px;right:16px;z-index:81;display:flex;align-items:center;gap:12px;padding:11px 16px;border-radius:14px;
   opacity:0;transform:translateX(30px);pointer-events:none;transition:opacity .35s, transform .35s;
@@ -933,10 +868,6 @@ body.storm-on #fishPanel{top:64px}
 #workerPop .ach-cap{color:#7ef0b0}
 #workerPop .ach-name2{color:#c9ffe9;font-size:14.5px}
 #workerPop .ach-ico{filter:drop-shadow(0 0 8px rgba(60,230,176,.8))}
-#logBtn:hover{background:rgba(31,162,255,.22)}
-#logBadge{display:none;min-width:16px;height:16px;padding:0 4px;border-radius:9px;font-size:9.5px;font-weight:900;
-  color:#04263a;background:linear-gradient(135deg,#ffd24a,#ff8c1a);align-items:center;justify-content:center}
-#logBadge.on{display:flex}
 
 /* negatif kasa (maaş borcu) */
 #moneyHud.neg{color:#ff5a5a!important;text-shadow:0 0 12px rgba(255,60,60,.55)}
@@ -1069,8 +1000,7 @@ body.storm-on #fishPanel{top:64px}
   text-shadow:0 4px 22px rgba(0,0,0,.8); line-height:1.15}
 .stage-tag{font-size:10px; font-weight:900; letter-spacing:.2em; text-transform:uppercase; color:#8fd8ff;
   opacity:.82; margin-top:3px}
-.hb-stage-3d{position:relative; flex:1; min-height:0; touch-action:none; cursor:grab; overflow:hidden}
-.hb-stage-3d:active{cursor:grabbing}
+.hb-stage-3d{position:relative; flex:1; min-height:0; touch-action:none; overflow:hidden}
 .hb-3d-hint{position:absolute; left:50%; bottom:12px; transform:translateX(-50%); z-index:2;
   display:flex; gap:16px; align-items:center; white-space:nowrap; padding:7px 16px; border-radius:999px;
   font-size:11px; font-weight:800; letter-spacing:.03em; color:#bcd7ee; pointer-events:none;
@@ -1484,11 +1414,8 @@ body.storm-on #fishPanel{top:64px}
 body.harbor-open .hud,
 body.harbor-open #dockPrompt,
 body.harbor-open #modeHud,
-body.harbor-open #eventLog,
 body.harbor-open #fpsRow,
 body.harbor-open #rainLens,
-body.harbor-open #uwTint,
-body.harbor-open #achPop,
 body.harbor-open #workerPop{display:none !important}
 /* Satış ekranı: model ortada, ürün adı modelin ALTINDA */
 #harbor[data-screen="sell"] .hb-stage{flex-direction:column-reverse}

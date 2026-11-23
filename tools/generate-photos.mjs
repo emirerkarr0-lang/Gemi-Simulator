@@ -1,0 +1,98 @@
+/**
+ * KART GÖRSELLERİ PNG ÜRETİCİSİ
+ * ---------------------------------------------------------------
+ * Oyundaki 3D kart görsellerini (gemi / balık / maden / sandık / varil)
+ * gerçek oyun motorunu başsız (headless) Chromium'da çalıştırıp PNG olarak
+ * kaydeder. Böylece oyun çalışırken pahalı "offscreen render" yapılmaz;
+ * kartlar doğrudan hazır PNG'yi yükler.
+ *
+ * KULLANIM (terminal):
+ *   1) npm i -D playwright
+ *   2) npx playwright install chromium
+ *   3) node tools/generate-photos.mjs
+ *
+ * ÇIKTI:
+ *   assets/photos/<anahtar>.png   (örn. ship0.png, fish__levrek.png)
+ *   assets/photos/manifest.json   (anahtar → png yolu eşlemesi; oyun bunu okur)
+ *
+ * NOT: Oyun Three.js'i CDN'den yüklediği için bu betiği çalıştırırken
+ * internet bağlantısı gerekir. Betik, proje kökünde geçici bir yerel HTTP
+ * sunucusu açar ve oyunu oradan yükler.
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const OUT = path.join(ROOT, 'assets', 'photos');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+};
+
+function startServer() {
+  return new Promise(resolve => {
+    const server = http.createServer((req, res) => {
+      let url = decodeURIComponent((req.url || '/').split('?')[0]);
+      if (url === '/') url = '/index.html';
+      const fp = path.join(ROOT, url);
+      if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
+        res.writeHead(404); res.end('not found'); return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      fs.createReadStream(fp).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
+}
+
+// Dosya adı için anahtarı güvenli hale getirir: "fish:Palamut" → "fish__palamut"
+const safe = k => k.replace(/[^a-z0-9._-]+/gi, '__').toLowerCase();
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const server = await startServer();
+  const port = server.address().port;
+  console.log(`▶ Yerel sunucu: http://127.0.0.1:${port}`);
+
+  const browser = await chromium.launch({
+    args: [
+      '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist', '--enable-webgl', '--disable-dev-shm-usage'
+    ]
+  });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  page.on('console', m => { if (m.type() === 'error') console.error('[sayfa]', m.text()); });
+
+  console.log('▶ Oyun yükleniyor...');
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 120000 });
+
+  // Oyun motoru hazır olana (dışa aktarma fonksiyonu tanımlanana) kadar bekle
+  await page.waitForFunction(() => typeof window.__exportCardPhotos === 'function', null, { timeout: 120000 });
+  await page.waitForTimeout(1500);   // dokular/tema kurulsun
+
+  console.log('▶ Görseller render ediliyor...');
+  const photos = await page.evaluate(() => window.__exportCardPhotos());
+
+  const manifest = {};
+  let n = 0;
+  for (const [key, dataUrl] of Object.entries(photos || {})) {
+    const m = /^data:image\/png;base64,(.+)$/.exec(dataUrl || '');
+    if (!m) { console.warn('⚠ atlandı:', key); continue; }
+    const file = safe(key) + '.png';
+    fs.writeFileSync(path.join(OUT, file), Buffer.from(m[1], 'base64'));
+    manifest[key] = 'assets/photos/' + file;
+    n++;
+  }
+  fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  console.log(`✅ Tamam: ${n} PNG → assets/photos/  (manifest.json dahil)`);
+
+  await browser.close();
+  server.close();
+})().catch(err => { console.error('❌ Hata:', err); process.exit(1); });

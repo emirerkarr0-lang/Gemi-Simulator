@@ -75,11 +75,11 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 - **Ay yolu:** su shader'ı güneş specular'ının yanında **ay** için ikinci bir parıltı hesaplar (`moonD=-uSunDir`); gece su yüzeyinde ince mavi-beyaz bir yol oluşur, gündüz `nightW` sıfıra indiği için kapalıdır. Kıyı köpüğü (ada mesafesinden) ve fırtına tepesi köpükleri aynı shader'da çalışmaya devam eder.
 - **Sabah/akşam pusu** (`mistMat` / `mist`): kamera ile birlikte gezen 2600×2600 tek düzlem; yoğunluk `tod` 4.2–10 ve 18.2–23.5 aralıklarında `smooth` ile açılır, sisli havada (`fogD`) azaltılır. Görünmezken `mist.visible=false` → ek maliyet yok.
 - **Yağmur:** damlalara ek olarak gemi çevresinde **sekme sıçramaları** (`sprayPS` + `rainSplashAcc`) ve ekranda CSS **damla lensi** (`#rainLens`, opacity `cur.rain` ile) bulunur.
-- **Deniz canlıları:** **yunus** (`makeDolphin`), **kaplumbağa** (`makeTurtle`), **vatoz** (`makeRay`) ve **uçan balık** (`makeFlyFish`) — hepsi `CULL`'a kayıtlıdır. Yunus/kaplumbağa/vatoz artık geminin etrafında **gezmez**: yalnızca **olta sudayken** şamandıranın çevresinde görünürler (kaplumbağa/vatoz `on/wait/stay` ziyaret döngüsüyle gelip gider), fırtınada gizlenirler. Uçan balık su yüzeyinden balistik yayla fırlar (`splash` + kanat çırpma). Düşük kalitede sayıları `GFX.low` ile azaltılır.
+- **Deniz canlıları (görsel):** kaldırıldı — yunus/kaplumbağa/vatoz/uçan balık artık denizin içinde gezmez. Yalnız oltayla yakalanabilen balık türleri olarak kalırlar (`FISH` + `buildFishModel`).
 - **Avlanabilir deniz canlıları:** `FISH` tablosunda `sea` alanı taşıyan türler (**Deniz Kaplumbağası**, **Vatoz**, **Yunus**) normal oltayla yakalanır; `buildFishModel` bu türler için `makeTurtle` / `makeRay` / `makeDolphin` modelini döndürür → yakalama ekranı ve envanter görseli canlının kendisidir. Ödül değeri diğer balıklarla aynı formülle (`FISH_VALUE_MUL`) hesaplanır ve limanda satılır.
-- **Liman martıları** (`placeHarborGulls` / `updateHarborGulls`): her liman adasının üzerinde 6 martılık sürü; dünya yeniden kurulduğunda temizlenir (`placeHarborGulls` generateWorld içinde çağrılır).
+- **Liman martıları:** kaldırıldı.
 - **Ada efektleri** (`buildIslandFx` / `updateIslandFx`): volkanik biyomda krater ağzı + yukarı süzülen duman; yüksek ve dik kıyılarda şelale perdesi + dibinde köpük. Parçacıklar 5 Hz'de, yalnız görünür ve gemiye 460 m'den yakın adalar için doğar.
-- **Su altı bakışı:** kamera aşağı eğildiğinde dalga yüzeyinin altına inebilir (`camPitch` alt sınırı -0.16, `cy` clamp'i yüzey − 2.5 m). `underF` yumuşak karışımı sis yoğunluğunu/rengini artırır, `#uwTint` mavi katmanı ve `bubblePS` kabarcıkları devreye girer; birinci şahıs kamerası, menü ve mini oyunlarda otomatik kapanır.
+- **Su altı bakışı:** kaldırıldı — kamera artık su yüzeyinin altına inmez (`cy` clamp'i yüzey + 1.5 m).
 
 ## Kargo / teslimat (kargoculuk)
 
@@ -91,7 +91,7 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 ## Rastgele olaylar
 
 - **Yüzen varil**: 70–150 sn aralıkla gemi çevresinde doğar (`spawnBarrel`), dalgada yüzer, altın parıltı verir. Üzerinden geçince **envantere** `{ t:'barrel', name:'Yüzen Varil' }` olarak girer; Envanter → **Variller** bölümünde "🔓 Aç" ile sandık gibi açılır (`startChestCutscene`, `barrel:true`) ve içinden **tam 1 maden** çıkar. `stats.chest` artmaz, `stats.ore` artar.
-- **Deniz feneri arızası**: ortalama ~7 dakikada bir fener ışını/ışığı söner (`lighthouseOut`), 35–60 sn sonra kendiliğinden yanar.
+- **Deniz feneri:** her zaman yanar (arıza özelliği kaldırıldı).
 - **Madenler** (`ORES`, 16 tür): Bakır/Gümüş/Altın Külçe, Yakut, Zümrüt, Elmas, Kalay Külçe, Demir Cevheri, Obsidyen, Ametist, Safir, **Kurşun Külçe, Nikel Cevheri, Titanyum Külçe, Akuamarin, Turmalin**. `ORE_W` ağırlık tablosu ORES ile **aynı uzunlukta** tutulmalı (şu an 4×16).
 - **Balıklar** (`FISH`, 17 tür): 9 klasik + 3 deniz canlısı (kaplumbağa/vatoz/yunus) + **Mezgit, Kefal, Orkinos, Kırmızı Mercan, Ay Balığı**.
 
@@ -101,9 +101,9 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 
 ## Arayüz: gösterge, günlük, konfeti, tembel fotoğraf
 
-- **Hız göstergesi (E1):** HUD'daki hız sayısının altında SVG yarım daire; `#gaugeArc` `stroke-dashoffset` değeri hız/maksimum oranıyla, `#gaugeNeedle` `rotate()` ile döner. Güncelleme `updateHUD` içinde 20 Hz'de ve yalnız değer değişince attribute yazılır.
-- **Olay günlüğü (E3):** Her gösterilen toast `pushLog()` ile `eventLog`'a düşer (son 40). **L** tuşu `#eventLog` panelini açar/kapatır; panel oyun saati + mesajı listeler (son 20).
-- **Başarım konfetisi (E4):** `showAchPop` → `achConfetti()` (18 CSS parçası, `achConf` animasyonu) + `achSfx()` (880/1174/1568 Hz üçlü arpej, uyarı kanalı).
+- **Hız göstergesi:** kaldırıldı (HUD'da yalnız hız sayısı vardır).
+- **Olay günlüğü:** kaldırıldı (bildirim merkezi ve L tuşu yok).
+- **Başarım konfetisi:** kaldırıldı (başarım sistemi tamamen çıkarıldı).
 - **Tembel gemi fotoğrafları (E7):** `renderShips` kartları boş `<img>` ile kurar; `lazyPhoto()` + `IntersectionObserver` kart ekrana girince `getPhoto('ship'+i, …)` ile 3D fotoğrafı üretir. Fotoğraflar korunur, yalnız üretim zamanı ertelenir.
 
 ## Gemi hissi: darbe ve iz
@@ -164,7 +164,7 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 - **İlk girişte "Dünya Oluştur":** hiç dünya yokken ana menüde "Oyuna Başla" ve "Dünyalar" gizlenir; yerine tek **🧭 Dünya Oluştur** düğmesi gelir (`syncMenuWorldButtons`).
 
 
-- **Kayan yıldız** (`updateMeteor` + `skyMat.uniforms.uMeteor`): gökyüzü shader'ında büyük çember yayı üzerinde ilerleyen ince iz; yalnızca gece ve bulut oranı %75'in altındayken 16–38 saniyede bir tetiklenir. `uStars` ile çarpıldığı için gündüz/fırtınada görünmez; hesaplama `updateEnvironment` içinde 30 Hz'de yapılır.
+- **Kayan yıldız (meteor):** kaldırıldı.
 
 ## Kontrol
 

@@ -31,30 +31,15 @@
 <!-- FIRTINA UYARISI — balık panelinin üstünde, toast değil kalıcı uyarı -->
 <div class="hud panel z-10" id="stormWarn"><span id="stormTxt">⛈️ Fırtına</span></div>
 
-<!-- BİLDİRİM MERKEZİ — olay günlüğünü açar, okunmamış rozeti (balık panelinin yanında) -->
-<button id="logBtn" class="hud panel" type="button" title="Bildirimler (L)">📜<span id="logBadge">0</span></button>
-
 <div class="hud panel z-10" id="radioPanel">
   <div class="radio-head"><span>📻 Borsa Radyosu</span><span class="radio-live">● YAYIN</span></div>
   <div id="radioList"></div>
 </div>
 
-<div class="hud fixed bottom-3 left-3 panel p-3 z-10 flex gap-4 items-center">
-  <canvas id="compass" width="110" height="110"></canvas>
+<div class="hud fixed bottom-3 left-3 panel p-3 z-10">
   <div style="width:150px">
     <div class="lbl">Hız</div>
     <div class="text-3xl font-bold leading-none"><span id="speedTxt">0.0</span> <span class="text-sm opacity-70">knot</span></div>
-    <div class="gauge"><svg viewBox="0 0 120 66" width="112" height="62" aria-hidden="true">
-      <defs><linearGradient id="gaugeGrad" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#37d5ff"/><stop offset="0.6" stop-color="#1fa2ff"/><stop offset="1" stop-color="#ffd24a"/>
-      </linearGradient></defs>
-      <path d="M8 60 A52 52 0 0 1 112 60" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="9" stroke-linecap="round"/>
-      <path id="gaugeArc" d="M8 60 A52 52 0 0 1 112 60" fill="none" stroke="url(#gaugeGrad)" stroke-width="9"
-            stroke-linecap="round" stroke-dasharray="163" stroke-dashoffset="163"/>
-      <line id="gaugeNeedle" x1="60" y1="60" x2="60" y2="16" stroke="#f4fbff" stroke-width="2.4"
-            stroke-linecap="round" transform="rotate(-90 60 60)"/>
-      <circle cx="60" cy="60" r="4" fill="#f4fbff"/>
-    </svg></div>
     <div class="lbl mt-2 mb-1">Yelken / Motor</div>
     <div class="thr"><div id="thrFill" style="width:0%"></div></div>
     <div class="text-xs mt-2 opacity-80" id="boostRow" style="display:none">
@@ -72,16 +57,13 @@
 <div id="toastWrap"></div>
 <!-- 1. ŞAHIS KAMERA NİŞANGÂHI — yalnız FPS modunda görünür (imleç ekran ortasında kilitli) -->
 <div id="fpsAim" aria-hidden="true"><span></span></div>
-<!-- Atmosfer katmanları: yağmur damlaları + su altı tinti (JS yalnız opacity yazar) -->
+<!-- Atmosfer katmanı: yağmur damlaları (JS yalnız opacity yazar) -->
 <div id="rainLens"></div>
-<div id="uwTint"></div>
-<div id="eventLog"></div>
 <!-- FPS SAYACI — Ayarlar > "FPS Sayacı" ile açılır. Menü açıkken de göründüğü için
      grafik ayarının etkisi anında izlenebilir. -->
 <div id="fpsRow" style="display:none">FPS: <b id="fpsTxt">—</b> <span id="fpsMs"></span></div>
 <div id="dockPrompt"></div>
 <div id="modeHud"></div>
-<div id="achPop"></div>
 <div id="workerPop"></div>
 
 <!-- AKTİF GÖREV — üstte kalan görev toast'ı -->
@@ -146,7 +128,6 @@
       <div class="stage-tag" id="harborStageTag">3D önizleme</div>
     </div>
     <div class="hb-stage-3d" id="harbor3d">
-      <div class="hb-3d-hint"><span>🖱️ Sürükle: döndür</span><span>⚙️ Tekerlek: yakınlaştır</span></div>
       <div class="hb-dmg" id="harborDmg"></div>
     </div>
   </div>
@@ -278,7 +259,6 @@
       <button class="menu-btn" data-shop="Görevler">Görevler</button>
       <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
-      <button class="menu-btn" data-shop="Başarımlar">Başarımlar</button>
       <button class="menu-btn" data-shop="Balık Defteri">Balık Defteri</button>
       <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
       <div class="menu-ship">
