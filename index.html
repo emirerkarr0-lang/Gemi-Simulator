@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -127,53 +127,76 @@
   </div>
 </div>
 
-<!-- LİMAN / TERSANE / BORSA -->
-<div id="harbor">
-  <div class="harbor-shell">
-    <!-- SOL: envanter -->
-    <section class="harbor-inv">
+<!-- LİMAN / TERSANE / BORSA — 3D ODAKLI EKRAN -->
+<div id="harbor" data-screen="home">
+  <!-- ÜST BİLGİ ŞERİDİ -->
+  <header class="hb-topbar">
+    <div class="hb-port">
+      <span class="hb-porttag">⚓ LİMAN</span>
       <div class="menu-logo harbor-logo" id="harborTitle">⚓ Liman</div>
       <div class="menu-worldtag" id="harborSub">—</div>
-      <div id="harborStats"></div>
-      <div class="harbor-view active" id="harborMain">
-        <div class="harbor-viewhead"><span id="harborSubTitle">🎒 Satılacaklar</span></div>
-        <div id="harborBody"></div>
-      </div>
-      <div class="harbor-view" id="harborRepairView">
-        <div class="harbor-viewhead"><span>🔧 Onarım</span>
-          <button id="harborBack" class="harbor-mini" type="button">◀ Geri</button></div>
-        <div id="harborRepairBody"></div>
-      </div>
-      <div class="harbor-nav">
-        <button class="menu-btn" data-hview="sell" type="button">🎒 Satış</button>
-        <button class="menu-btn" data-hview="cargo" type="button">📦 Kargo</button>
-        <button class="menu-btn" data-hview="repair" type="button">🔧 Onarım</button>
-        <button id="harborBorsaBtn" class="menu-btn" type="button" aria-pressed="false">📈 Borsa</button>
-        <button id="harborClose" class="menu-btn harbor-leave" type="button">◀ Ayrıl</button>
-      </div>
-      <div id="harborFoot">Fiyatlar borsaya göre değişir · Gövde onarımı için 🔧 Onarım</div>
-    </section>
+    </div>
+    <div id="harborStats" class="hb-stats"></div>
+  </header>
 
-    <!-- ORTA: borsa -->
-    <aside id="harborBorsa">
-      <div class="borsa-top"><span>📈 Borsa</span><span id="borsaMood">—</span></div>
-      <div id="borsaSel"></div>
-      <div id="borsaChartWrap"><canvas id="borsaChart"></canvas></div>
-      <div class="borsa-caption"><span id="borsaLow">—</span><span id="borsaHigh">—</span></div>
-      <div id="borsaList"></div>
-      <div class="borsa-foot">Çizgi grafiği fiyat geçmişini gösterir<br>Yeşil: yükseldi · Kırmızı: düştü</div>
-    </aside>
-
-    <!-- SAĞ: 3D model + sat -->
-    <section id="harborStage">
-      <div class="stage-head">
-        <div class="stage-name" id="harborStageName">—</div>
-        <div class="stage-tag" id="harborStageTag">3D önizleme</div>
-      </div>
-      <div class="stage-space"></div>
-      <div id="harborStageSell"></div>
-    </section>
+  <!-- 3D SAHNE (şeffaf alan — model ayrı önizleme sahnesinden gelir) -->
+  <div class="hb-stage" id="harborStage">
+    <div class="hb-stage-head">
+      <div class="stage-name" id="harborStageName">—</div>
+      <div class="stage-tag" id="harborStageTag">3D önizleme</div>
+    </div>
+    <div class="hb-stage-3d" id="harbor3d">
+      <div class="hb-3d-hint"><span>🖱️ Sürükle: döndür</span><span>⚙️ Tekerlek: yakınlaştır</span></div>
+      <div class="hb-dmg" id="harborDmg"></div>
+    </div>
   </div>
+
+  <!-- ALT DOCK: navigasyon + yönetim kontrolleri -->
+  <section class="hb-dock">
+    <div class="hb-dockhead">
+      <div class="hb-docktitle">
+        <button id="harborBack" class="hb-back" type="button">◀ Geri</button>
+        <span id="harborSubTitle">🧭 Liman</span>
+      </div>
+      <nav class="hb-nav">
+        <button class="hb-navbtn" data-hview="sell" type="button"><i>🎒</i><span><b>SATIŞ</b><em>Envanteri sat</em></span></button>
+        <button class="hb-navbtn" data-hview="cargo" type="button"><i>📦</i><span><b>KARGO</b><em>İlan &amp; teslimat</em></span></button>
+        <button class="hb-navbtn" data-hview="borsa" type="button" aria-pressed="false"><i>📈</i><span><b>BORSA</b><em>Fiyat &amp; işlem</em></span></button>
+        <button class="hb-navbtn" data-hview="repair" type="button"><i>🔧</i><span><b>ONARIM</b><em>Tersane</em></span></button>
+        <button id="harborClose" class="hb-navbtn hb-navbtn-leave" type="button"><i>⛵</i><span><b>AYRIL</b><em>Denize açıl</em></span></button>
+      </nav>
+    </div>
+
+    <div class="hb-content">
+      <!-- SATIŞ / KARGO / LİMAN ÖZETİ -->
+      <div class="harbor-view active" id="harborMain">
+        <div id="harborBody" class="hb-scroll"></div>
+      </div>
+
+      <!-- ONARIM -->
+      <div class="harbor-view" id="harborRepairView">
+        <div id="harborRepairBody" class="hb-scroll"></div>
+      </div>
+
+      <!-- BORSA -->
+      <aside id="harborBorsa">
+        <div class="borsa-top"><span>📈 Piyasa</span><span id="borsaMood">—</span></div>
+        <div class="borsa-chartcol">
+          <div id="borsaSel"></div>
+          <div id="borsaChartWrap"><canvas id="borsaChart"></canvas></div>
+          <div class="borsa-caption"><span id="borsaLow">—</span><span id="borsaHigh">—</span></div>
+          <div id="borsaTrade"></div>
+        </div>
+        <div class="borsa-listcol">
+          <div class="borsa-listhead"><span>💹 Mallar</span><span>Fiyat · Değişim · Stok</span></div>
+          <div id="borsaList"></div>
+        </div>
+      </aside>
+
+      <!-- SAĞ AKSİYON RAYI (satış / kargo / onarım) -->
+      <div id="harborStageSell"></div>
+    </div>
+  </section>
 </div>
 
 <div id="bigMap">
@@ -294,6 +317,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=27"></script>
+<script type="module" src="script.js?v=28"></script>
 </body>
 </html>

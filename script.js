@@ -2395,7 +2395,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (harborOpen) {
-    if (e.code === 'Escape') { if (harborScreen === 'repair' || harborScreen === 'cargo') setHarborScreen('sell'); else closeHarbor(); }
+    if (e.code === 'Escape') { if (harborScreen !== 'home') setHarborScreen('home'); else closeHarbor(); }
     else if (e.code === 'KeyE') closeHarbor();
     return;
   }
@@ -2427,7 +2427,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
-let harborOpen = false, harborIsland = null, harborScreen = 'sell';
+let harborOpen = false, harborIsland = null, harborScreen = 'home';
 function damageHull(amount, reason) {
   if (!(amount > 0)) return;
   const armor = 0.12 * (upg.hull || 0);                 // gövde yükseltmesi hasarı azaltır
@@ -3128,24 +3128,54 @@ function updateMenuCamera(dt) {
   camera.lookAt(_tgt);
   const fov = 50;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
-  // önizleme kamerası — SABİT durur, model dairenin ortasında 360 döner
+  // önizleme kamerası — menüde otomatik döner; limanda fareyle kontrol edilir
   if (previewSpin && previewFit) {
-    previewSpin.rotation.y = T * 0.9;
-    const dd = previewFit.d;
-    previewCam.position.set(dd*0.5, dd*0.3, dd*0.8);
-    _tgt.set(0, 0, 0);
-    if (harborOpen) {   // limanda: modeli SAĞ sütunun ortasına yerleştir
-      _fwd.copy(_tgt).sub(previewCam.position).normalize();
-      _rgt.crossVectors(_fwd, previewCam.up).normalize();
-      const halfW = Math.tan(previewCam.fov * Math.PI / 360) * previewCam.aspect * dd;
-      _tgt.addScaledVector(_rgt, -halfW * 0.34);   // sağ sütunun ortasına kaydır
-      _tgt.y -= dd * 0.05;                          // alttaki satış butonuna yer aç (model yukarı)
-    } else if (menuOpen) {   // menüde: sol paneli kapatmamak için modeli sağa kaydır
-      _fwd.copy(_tgt).sub(previewCam.position).normalize();
-      _rgt.crossVectors(_fwd, previewCam.up).normalize();
-      _tgt.addScaledVector(_rgt, -dd*0.3);
-    }                 // minigame / cutscene: tam ortada
-    previewCam.lookAt(_tgt);
+    if (harborOpen) {
+      const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const step = Math.max(0.001, dt);
+      // yumuşak giriş: model kayarak/büyüyerek gelir
+      previewIn = Math.min(1, previewIn + step * 3.4);
+      const ease = 1 - Math.pow(1 - previewIn, 3);
+      // dokunulmadıysa çok yavaş idle dönüş
+      if (!previewDrag.dragging && now - previewDrag.lastAct > 2600) previewDrag.rotY += step * 0.22;
+      // bırakınca momentum
+      if (!previewDrag.dragging && (previewDrag.vx || previewDrag.vy)) {
+        previewDrag.rotY += previewDrag.vx; previewDrag.rotX += previewDrag.vy;
+        previewDrag.vx *= 0.9; previewDrag.vy *= 0.9;
+        if (Math.abs(previewDrag.vx) < 1e-4) previewDrag.vx = 0;
+        if (Math.abs(previewDrag.vy) < 1e-4) previewDrag.vy = 0;
+      }
+      previewDrag.rotX = clamp(previewDrag.rotX, -0.85, 0.85);
+      previewSpin.rotation.y = previewDrag.rotY;
+      previewSpin.rotation.x = previewDrag.rotX;
+      previewSpin.scale.setScalar(0.9 + 0.1 * ease);
+      const dd = (previewFit.d * previewFitK) / clamp(previewDrag.zoom, 0.55, 2.4);
+      previewCam.position.set(dd * 0.44, dd * 0.30, dd * 0.86 - (1 - ease) * dd * 0.05);
+      _tgt.set(0, 0, 0);
+      // modeli 3D sahne alanının (üst bölge) tam ortasına yerleştir
+      const area = $('harbor3d');
+      if (area) {
+        const r = area.getBoundingClientRect();
+        const cy = (r.top + r.bottom) / 2;
+        const frac = (innerHeight / 2 - cy) / Math.max(1, innerHeight);   // + ise model yukarı
+        const halfH = Math.tan(previewCam.fov * Math.PI / 360) * dd;
+        _tgt.y -= frac * 2 * halfH;
+      }
+      previewCam.lookAt(_tgt);
+    } else {
+      previewSpin.rotation.x = 0;
+      previewSpin.rotation.y = T * 0.9;
+      previewSpin.scale.setScalar(1);
+      const dd = previewFit.d;
+      previewCam.position.set(dd*0.5, dd*0.3, dd*0.8);
+      _tgt.set(0, 0, 0);
+      if (menuOpen) {   // menüde: sol paneli kapatmamak için modeli sağa kaydır
+        _fwd.copy(_tgt).sub(previewCam.position).normalize();
+        _rgt.crossVectors(_fwd, previewCam.up).normalize();
+        _tgt.addScaledVector(_rgt, -dd*0.3);
+      }                 // minigame / cutscene: tam ortada
+      previewCam.lookAt(_tgt);
+    }
   }
 }
 function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(camera.fov*Math.PI/360)); }
@@ -4006,7 +4036,7 @@ function resetRun() {
   market = {}; marketDirty = false; marketSlotLast = -1; marketNews = [];
   day = 1;
   regionsSeen.clear(); lastRegionIdx = -1;
-    if (harborOpen) { harborOpen = false; harborIsland = null; harborScreen = 'sell'; const hb = $('harbor'); if (hb) hb.classList.remove('open'); harborSel = null; harborSelGood = null; stageModelKey = null; clearPreview(); setPreviewBg('studio'); }
+    if (harborOpen) { harborOpen = false; harborIsland = null; harborScreen = 'home'; const hb = $('harbor'); if (hb) hb.classList.remove('open'); document.body.classList.remove('harbor-open'); harborSel = null; harborSelGood = null; stageModelKey = null; clearPreview(); setPreviewBg('studio'); }
 }
 // Adaları / hazineleri / balık sürülerini dünya tohumuna göre yeniden kurar.
 function generateWorld(seed) {
@@ -6092,9 +6122,59 @@ const yardPreviewTex = (() => {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 })();
+// Liman arka planı: alacakaranlık liman — gökyüzü, uzak vinç siluetleri, deniz ve sıcak ışıklar
+const harborPreviewTex = (() => {
+  const W = 1024, H = 576, HZ = Math.round(H * 0.56);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const sky = c.createLinearGradient(0, 0, 0, HZ);
+  sky.addColorStop(0, '#050f1b'); sky.addColorStop(0.5, '#0d2a42');
+  sky.addColorStop(0.82, '#1e5a78'); sky.addColorStop(1, '#2d7c95');
+  c.fillStyle = sky; c.fillRect(0, 0, W, HZ);
+  const glow = c.createRadialGradient(W * 0.7, HZ * 0.97, 6, W * 0.7, HZ * 0.97, W * 0.55);
+  glow.addColorStop(0, 'rgba(255,196,130,.40)'); glow.addColorStop(0.45, 'rgba(255,150,90,.12)');
+  glow.addColorStop(1, 'rgba(255,150,90,0)');
+  c.fillStyle = glow; c.fillRect(0, 0, W, HZ + 30);
+  for (let i = 0; i < 110; i++) {
+    const x = Math.random() * W, y = Math.random() * HZ * 0.72;
+    c.fillStyle = 'rgba(214,238,255,' + (0.05 + Math.random() * 0.24).toFixed(2) + ')';
+    const s = Math.random() < 0.88 ? 1.2 : 2;
+    c.fillRect(x, y, s, s);
+  }
+  c.fillStyle = 'rgba(6,16,26,.82)';
+  [[30,150,26],[70,96,34],[120,170,22],[300,120,40],[352,180,26],[700,140,30],[750,90,42],[820,160,24],[900,120,34]]
+    .forEach(([x, hh, w]) => c.fillRect(x, HZ - hh, w, hh));
+  c.strokeStyle = 'rgba(5,13,22,.9)'; c.lineWidth = 5;
+  [[180,120],[470,150],[640,110],[950,135]].forEach(([x, hh]) => {
+    c.beginPath(); c.moveTo(x, HZ); c.lineTo(x, HZ - hh); c.stroke();
+    c.beginPath(); c.moveTo(x - 46, HZ - hh + 16); c.lineTo(x + 60, HZ - hh + 16); c.stroke();
+    c.beginPath(); c.moveTo(x + 34, HZ - hh + 16); c.lineTo(x + 34, HZ - hh + 52); c.stroke();
+  });
+  const sea = c.createLinearGradient(0, HZ, 0, H);
+  sea.addColorStop(0, '#123a52'); sea.addColorStop(0.35, '#0a2439'); sea.addColorStop(1, '#040f1a');
+  c.fillStyle = sea; c.fillRect(0, HZ, W, H - HZ);
+  const path = c.createLinearGradient(0, HZ, 0, H);
+  path.addColorStop(0, 'rgba(255,190,120,.22)'); path.addColorStop(1, 'rgba(255,190,120,0)');
+  c.fillStyle = path; c.fillRect(W * 0.55, HZ, W * 0.3, H - HZ);
+  for (let i = 0; i < 46; i++) {
+    const t = i / 46, y = HZ + 6 + (H - HZ) * t * t;
+    const w = 40 + Math.random() * 150, x = Math.random() * (W - w);
+    c.fillStyle = 'rgba(150,205,235,' + (0.05 + 0.16 * (1 - t)).toFixed(2) + ')';
+    c.fillRect(x, y, w, 1.4);
+  }
+  const foot = c.createLinearGradient(0, H * 0.72, 0, H);
+  foot.addColorStop(0, 'rgba(2,7,13,0)'); foot.addColorStop(1, 'rgba(2,7,13,.92)');
+  c.fillStyle = foot; c.fillRect(0, H * 0.72, W, H * 0.28);
+  const vig = c.createRadialGradient(W / 2, H * 0.48, H * 0.2, W / 2, H * 0.48, H * 0.95);
+  vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,.55)');
+  c.fillStyle = vig; c.fillRect(0, 0, W, H);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
 function setPreviewBg(kind) {
-  previewBg.material.map = kind === 'yard' ? yardPreviewTex : studioPreviewTex;
+  previewBg.material.map = kind === 'yard' ? yardPreviewTex : kind === 'harbor' ? harborPreviewTex : studioPreviewTex;
   previewBg.material.needsUpdate = true;
+  previewBg.userData.kind = kind;
 }
 previewScene.add(new THREE.HemisphereLight(0xf2f7ff, 0x2c3a48, 2.0));
 previewScene.add(new THREE.AmbientLight(0xffffff, 0.95));
@@ -6104,6 +6184,14 @@ for (const [c, i, x, y, z] of [[0xffffff,2.8,5,8,4],[0x9ac8ff,1.5,-5,2,-5],[0xff
 }
 const previewGroup = new THREE.Group(); previewGroup.visible = false; previewScene.add(previewGroup);
 let previewObj = null, previewSpin = null, menuSel = null, curSub = null, previewFit = null;
+/* ---- LİMAN 3D VİTRİNİ: elle döndürme / yakınlaştırma ---- */
+let previewIn = 1, previewFitK = 1;
+const previewDrag = { rotX: 0.06, rotY: 0.55, zoom: 1, dragging: false, lastX: 0, lastY: 0, lastAct: 0, vx: 0, vy: 0 };
+function previewDragReset() {
+  previewDrag.rotX = 0.06; previewDrag.rotY = 0.55; previewDrag.zoom = 1;
+  previewDrag.dragging = false; previewDrag.vx = 0; previewDrag.vy = 0;
+  previewDrag.lastAct = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+}
 /* Modelin en alt noktalarının yatay ortalaması = "yer temas noktası".
    Eğik duran oltalar/kürekler bbox merkezine göre ortalanınca dairenin dışında kalıyordu. */
 function contactPoint(obj, box) {
@@ -6146,6 +6234,8 @@ function showPreview(obj) {
   previewObj = obj; previewSpin = spin;
   // Kamera mesafesi: küçük parçalar ekranı doldurmasın → ölçek normalize edilir
   previewFit = { d: clamp(m * 1.85, 1.1, 28) };
+  previewIn = 0;                                   // yumuşak fade-in (ani model değişimi olmaz)
+  if (harborOpen) previewDragReset();
 }
 function clearPreview() {
   while (previewGroup.children.length) previewGroup.remove(previewGroup.children[0]);
@@ -6878,99 +6968,138 @@ function payWorkerSalaries() {
   updateWorkerHud();
 }
 
-function buildCargoBox() {
+function buildCargoBox(count, vip) {
   const g = new THREE.Group();
+  const n = clamp((count | 0) || 1, 1, 6);
   const wood = withTexture(M(0xb07a42, 0.85), 'plank', 2, 2);
-  g.add(mbox(1.20, 0.90, 0.95, wood, 0, 0.45, 0));
   const strap = M(0x5a5f66, 0.5, 0.4), rope = M(0x8a7350, 0.9);
-  g.add(mbox(1.26, 0.10, 0.99, strap, 0, 0.72, 0), mbox(1.26, 0.10, 0.99, strap, 0, 0.18, 0));
-  g.add(mbox(0.08, 0.94, 0.99, rope, 0, 0.45, 0), mbox(1.22, 0.94, 0.08, rope, 0, 0.45, 0));
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34),
-    new THREE.MeshStandardMaterial({ color:0xf2e6c8, roughness:0.9 }));
-  label.position.set(0, 0.52, 0.485); g.add(label);
+  const goldMat = M(0xd9b24a, 0.25, 0.95);
+  const boxW = 1.20, boxH = 0.90, boxD = 0.95, gap = 0.08;
+  const perRow = n <= 2 ? n : 3;
+  const rows = Math.ceil(n / perRow);
+  let placed = 0;
+  for (let r = 0; r < rows; r++) {
+    const cols = Math.min(perRow, n - placed);
+    for (let c = 0; c < cols; c++) {
+      const x = (c - (cols - 1) / 2) * (boxW + gap);
+      const y = boxH / 2 + r * (boxH + gap), z = 0;
+      g.add(mbox(boxW, boxH, boxD, wood, x, y, z));
+      g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y + 0.27, z));
+      g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y - 0.27, z));
+      g.add(mbox(0.08, boxH + 0.04, boxD + 0.04, rope, x, y, z));
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34),
+        new THREE.MeshStandardMaterial({ color:0xf2e6c8, roughness:0.9 }));
+      label.position.set(x, y + 0.07, z + boxD / 2 + 0.006); g.add(label);
+      if (vip) {
+        g.add(mbox(boxW + 0.08, 0.05, boxD + 0.06, goldMat, x, y + boxH / 2 + 0.01, z));
+        g.add(mbox(0.14, 0.16, 0.06, goldMat, x, y - 0.04, z + boxD / 2 + 0.03));
+      }
+      placed++;
+    }
+  }
+  if (vip) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.03, 8, 48),
+      new THREE.MeshBasicMaterial({ color:0xffd24a, transparent:true, opacity:0.55 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  }
   return g;
 }
 let harborSelJob = null;
 function renderHarborCargo(body, I) {
   const jobs = ensureCargoJobs(I), free = cargoSpaceLeft();
   const repLv = harborRepLevel(I.harborId), repN = harborRepCount(I.harborId);
+  const wrap = document.createElement('div');
+  wrap.className = 'hb-cards';
   // ---- TESLİM: bu limana ait paketler (otomatik değil, butonla) ----
   const here = cargo.filter(c => c.toId === I.harborId);
   if (here.length) {
     const sum = here.reduce((s, c) => s + cargoPay(c).pay, 0);
-    const box = document.createElement('div');
-    box.className = 'mk-empty';
-    box.style.cssText = 'opacity:1;border-color:rgba(60,230,176,.55)';
-    box.innerHTML = `🚚 Bu limana <b>${here.length}</b> paket · toplam <b style="color:#3ce6b0">${fmt(sum)} ₺</b> — her paket ayrı teslim edilir`;
-    body.appendChild(box);
-    cargo.forEach(c => {
-      if (c.toId !== I.harborId) return;
-      const row = document.createElement('div');
-      row.className = 'mk-wide';
-      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:default'
-        + (c.vip ? ';border-color:rgba(255,210,74,.6);background:linear-gradient(120deg,rgba(80,60,10,.35),rgba(6,20,36,.55))' : '');
+    const hd = document.createElement('div');
+    hd.className = 'hb-sec';
+    hd.textContent = `🚚 Bu limana ${here.length} paket · ${fmt(sum)} ₺`;
+    wrap.appendChild(hd);
+    here.forEach(c => {
       const rem = c.expires == null ? null : c.expires - gameHours();
+      const row = document.createElement('div');
+      row.className = 'hb-deliver' + (c.vip ? ' vip' : '');
       const info = document.createElement('div');
-      info.style.textAlign = 'left';
-      info.innerHTML = `<div style="font-weight:800">${c.vip ? '💎 VIP' : '📦'} ${c.tons} ton</div>`
-        + `<div style="font-size:11.5px;opacity:.8">${esc(c.fromName)} → ${esc(c.toName)}`
-        + (rem == null ? '' : ' · ⏱ ' + (rem > 0 ? rem.toFixed(1) + ' sa' : '<b style="color:#ff6b6b">süre doldu</b>')) + '</div>';
+      info.className = 'd-info';
+      info.innerHTML = `<div class="d-t">${c.vip ? '💎 VIP' : '📦'} ${c.tons} ton</div>`
+        + `<div class="d-s">${esc(c.fromName)} → ${esc(c.toName)}`
+        + (rem == null ? '' : ' · ⏱ ' + (rem > 0 ? rem.toFixed(1) + ' sa' : 'süre doldu')) + '</div>';
       const b = document.createElement('button');
       b.className = 'mini-btn'; b.type = 'button';
       b.style.borderColor = 'rgba(60,230,176,.6)';
       b.textContent = 'Teslim Et +' + fmt(cargoPay(c).pay) + ' ₺';
       b.addEventListener('click', () => deliverCargoOne(I, c));
       row.append(info, b);
-      body.appendChild(row);
+      wrap.appendChild(row);
     });
   }
   const head = document.createElement('div');
-  head.className = 'mk-empty'; head.style.opacity = '1';
-  head.innerHTML = `📦 <b>${cargo.length}/${cargoCap()}</b> paket · ${cargoTotalTons()} ton · boş yer <b>${free}</b>`
-    + `<br>⭐ Liman itibarı <b>Lv ${repLv}</b> · ${repN} teslimat (VIP şansı +%${repLv * 2}, ödül +%${repLv * 5})`
-    + (cargo.length ? '<br>Taşınan: ' + cargoDestMarks().map(d => (d.vip ? '💎' : '📦') + esc(d.name) + ' ×' + d.n).join(' · ') : '');
-  body.appendChild(head);
+  head.className = 'hb-sec';
+  head.innerHTML = `📦 Kapasite ${cargo.length}/${cargoCap()} · ${cargoTotalTons()} ton · boş ${free}`
+    + ` · ⭐ Lv ${repLv} · ${repN} teslimat`;
+  wrap.appendChild(head);
+  if (cargo.length) {
+    const carry = document.createElement('div');
+    carry.className = 'hb-hintrow';
+    carry.innerHTML = '🧭 <span>Taşınan: ' + cargoDestMarks().map(d => (d.vip ? '💎' : '📦') + esc(d.name) + ' ×' + d.n).join(' · ') + '</span>';
+    wrap.appendChild(carry);
+  }
   if (!jobs.list.length) {
-    const e = document.createElement('div'); e.className = 'mk-empty';
-    e.textContent = 'Bu dünyada tek liman var — teslimat için ikinci bir liman gerekir.';
-    body.appendChild(e); return;
+    const e = document.createElement('div');
+    e.className = 'hb-empty';
+    e.innerHTML = `<div class="e-ico">🌊</div><div class="e-t">Kargo ilanı yok</div>
+      <div class="e-d">Bu dünyada tek liman var — teslimat için ikinci bir liman gerekir.</div>`;
+    wrap.appendChild(e);
+    body.appendChild(wrap);
+    return;
   }
   for (const j of jobs.list) {
     const card = document.createElement('button');
-    card.type = 'button'; card.className = 'mk-wide';
-    card.style.cssText = 'text-align:left;display:flex;flex-direction:column;gap:3px'
-      + (j.vip ? ';border-color:rgba(255,210,74,.65);background:linear-gradient(120deg,rgba(70,54,10,.45),rgba(6,20,36,.6))' : '');
-    if (harborSelJob === j.id) card.style.borderColor = '#1fa2ff';
-    card.innerHTML = `<div style="font-weight:800">${j.vip ? '💎 VIP KARGO' : '📦'} ${esc(j.fromName)} → ${esc(j.toName)}</div>`
-      + `<div style="font-size:12px;opacity:.85">${j.done ? 'tamamlandı' : j.n + ' paket · ' + j.tons + ' ton/paket · ' + j.dist + ' m · ⏱ ' + j.hours + ' sa'}</div>`
-      + `<div style="font-size:12px;color:${j.vip ? '#ffd24a' : '#ffd24a'};font-weight:800">+${fmt(j.reward * Math.max(0, j.n))} ₺ · zamanında +%${Math.round((j.bonus || 0) * 100)}</div>`
-      + (j.vip ? '<div style="font-size:11px;color:#ffe9a8">💎 VIP müşteri · tek paket · yüksek ödeme</div>' : '');
+    card.type = 'button';
+    card.className = 'hb-cargo' + (j.vip ? ' vip' : '') + (harborSelJob === j.id ? ' sel' : '');
     card.disabled = !!j.done || free <= 0;
+    card.innerHTML = `<div class="c-top"><span>${esc(j.fromName)} → ${esc(j.toName)}</span>${j.vip ? '<span class="c-badge">💎 VIP</span>' : ''}</div>`
+      + `<div class="c-route">${j.done ? 'Teslimat tamamlandı' : esc(j.toName) + ' limanına teslimat'}</div>`
+      + `<div class="c-meta"><span class="c-chip">📦 ${j.n} paket</span><span class="c-chip">⚖ ${j.tons} ton/paket</span>`
+      + `<span class="c-chip">📏 ${j.dist} m</span><span class="c-chip">⏱ ${j.hours} sa</span></div>`
+      + `<div class="c-foot"><span>Kazanç</span><span class="c-pay">+${fmt(j.reward * Math.max(0, j.n))} ₺`
+      + `<small>+%${Math.round((j.bonus || 0) * 100)} zamanında</small></span></div>`;
     card.addEventListener('click', () => { harborSelJob = j.id; renderHarbor(); });
-    body.appendChild(card);
+    wrap.appendChild(card);
   }
+  body.appendChild(wrap);
 }
 function syncHarborCargoStage(I) {
   const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), sell = $('harborStageSell');
   if (!sell) return;
   const jobs = ensureCargoJobs(I);
+  previewFitK = 1.02;
   // Bu limana teslim edilecek paket varsa birincil işlem TESLİMAT olur
   const here = cargo.filter(c => c.toId === I.harborId);
   if (here.length) {
     const sum = here.reduce((s, c) => s + cargoPay(c).pay, 0);
     const tons = here.reduce((s, c) => s + c.tons, 0);
+    const anyVip = here.some(c => c.vip);
     if (nameEl) nameEl.textContent = '🚚 Teslimat Hazır';
-    if (tagEl) tagEl.textContent = here.length + ' paket · ' + tons + ' ton';
-    if (stageModelKey !== 'cargo-deliver') { stageModelKey = 'cargo-deliver'; showPreview(buildCargoBox()); }
+    if (tagEl) tagEl.textContent = here.length + ' paket · ' + tons + ' ton · 3D kargo vitrini';
+    const key = 'cargo-deliver:' + here.length + (anyVip ? 'v' : '');
+    if (stageModelKey !== key) { stageModelKey = key; showPreview(buildCargoBox(here.length, anyVip)); }
     sell.innerHTML = '';
-    const badge = document.createElement('div'); badge.className = 'stage-badge';
-    badge.innerHTML = `Teslim ödemesi <b>${fmt(sum)} ₺</b> · Kapasite <b>${cargo.length}/${cargoCap()}</b>`;
+    const card = document.createElement('div'); card.className = 'hb-actioncard';
+    card.innerHTML = `<div class="hb-act-k">Teslim ödemesi</div><div class="hb-act-v">${fmt(sum)} ₺</div>`
+      + `<div class="hb-act-d">Kapasite <b>${cargo.length}/${cargoCap()}</b> · ${here.length} paket bu limanda`
+      + (anyVip ? ' · 💎 VIP paket var' : '') + '</div>';
+    sell.appendChild(card);
     const b = document.createElement('button'); b.className = 'stage-sell'; b.type = 'button';
     b.innerHTML = `<span>${here[0].vip ? '💎' : '📦'} 1 Paket Teslim Et</span><span class="pr">+${fmt(cargoPay(here[0]).pay)} ₺</span>`;
     b.addEventListener('click', () => deliverCargoOne(I, here[0]));
+    sell.appendChild(b);
     const hint = document.createElement('div'); hint.className = 'stage-hint';
-    hint.textContent = 'Her paket TEK TEK teslim edilir · Soldaki listeden paket seçebilirsin';
-    sell.append(badge, b, hint);
+    hint.textContent = 'Her paket TEK TEK teslim edilir · listeden paket seçebilirsin';
+    sell.appendChild(hint);
     return;
   }
   const j = jobs.list.find(x => x.id === harborSelJob && !x.done) || jobs.list.find(x => !x.done) || null;
@@ -6979,24 +7108,31 @@ function syncHarborCargoStage(I) {
   if (!j) {
     if (nameEl) nameEl.textContent = '📦 Kargo';
     if (tagEl) tagEl.textContent = 'İlan kalmadı';
+    previewFitK = 1.16;
+    if (stageModelKey !== 'ship-cargo') showHarborShipPreview('ship-cargo');
     sell.innerHTML = '<div class="stage-pick">Bu limanda teslimat ilanı kalmadı.<br>Başka bir limana uğrayıp yeni ilanlara bak.</div>';
-    showHarborShipPreview();
     return;
   }
   if (nameEl) nameEl.textContent = '📦 ' + j.toName;
   if (tagEl) tagEl.textContent = j.n + ' paket · ' + j.tons + ' ton/paket · ' + j.dist + ' m';
-  if (stageModelKey !== 'cargo') { stageModelKey = 'cargo'; showPreview(buildCargoBox()); }
-  const badge = document.createElement('div'); badge.className = 'stage-badge';
-  badge.innerHTML = `Ödül <b>${fmt(j.reward * j.n)} ₺</b> · Kapasite <b>${cargo.length}/${cargoCap()}</b>`;
+  const key = 'cargo:' + j.id + ':' + j.n + (j.vip ? 'v' : '');
+  if (stageModelKey !== key) { stageModelKey = key; showPreview(buildCargoBox(j.n, j.vip)); }
   const take = Math.min(cargoSpaceLeft(), j.n);
+  const card = document.createElement('div'); card.className = 'hb-actioncard';
+  card.innerHTML = `<div class="hb-act-k">Ödül</div><div class="hb-act-v">${fmt(j.reward * j.n)} ₺</div>`
+    + `<div class="hb-act-d">${esc(j.fromName)} → <b>${esc(j.toName)}</b><br>`
+    + `<b>${j.n}</b> paket · <b>${j.tons}</b> ton/paket · ⏱ ${j.hours} sa · +%${Math.round((j.bonus || 0) * 100)} zamanında bonus`
+    + `<br>Kapasite <b>${cargo.length}/${cargoCap()}</b></div>`;
+  sell.appendChild(card);
   const b = document.createElement('button'); b.className = 'stage-sell'; b.type = 'button';
-  b.innerHTML = take > 0 ? `<span>📦 ${take} Paket Al</span><span class="pr">+${fmt(j.reward * take)} ₺</span>`
+  b.innerHTML = take > 0 ? `<span>📦 ${take} Paket Kabul Et</span><span class="pr">+${fmt(j.reward * take)} ₺</span>`
                          : '<span>📦 Kapasite Dolu</span>';
   b.disabled = take <= 0;
   b.addEventListener('click', () => acceptCargoJob(j));
+  sell.appendChild(b);
   const hint = document.createElement('div'); hint.className = 'stage-hint';
   hint.textContent = 'Hedef liman haritada 📦 ile işaretlenir · Oraya yanaşınca ödeme yapılır';
-  sell.append(badge, b, hint);
+  sell.appendChild(hint);
 }
 function openHarbor(I) {
   if (!I || !I.dock) return;
@@ -7015,20 +7151,20 @@ function openHarbor(I) {
   ship.v = 0; ship.rud = 0; ship.yaw = 0;
   if (ship.model) ship.thr = 0;
   $('harbor').classList.add('open');
-  // Borsa yan paneli her limanda varsayılan olarak kapalı başlar (buton durumu da sıfırlanır)
-  { const hbEl = $('harbor'), hbBtn = $('harborBorsaBtn');
-    if (hbEl) hbEl.classList.remove('borsa-on');
-    if (hbBtn) { hbBtn.classList.remove('active'); hbBtn.setAttribute('aria-pressed', 'false'); } }
-  setPreviewBg('yard');
+  document.body.classList.add('harbor-open');
+  setPreviewBg('harbor');
   harborSel = null; harborSelGood = null; stageModelKey = null;
-  setHarborScreen('sell');
+  harborSellQty = 1; borsaQty = 1;
+  previewIn = 0; previewDragReset();
+  setHarborScreen('home');
   saveGame();
 }
 function closeHarbor() {
   if (!harborOpen) return;
-  harborOpen = false; harborIsland = null; harborScreen = 'sell';
+  harborOpen = false; harborIsland = null; harborScreen = 'home';
   harborSel = null; harborSelGood = null; stageModelKey = null;
   $('harbor').classList.remove('open');
+  document.body.classList.remove('harbor-open');
   // Yanaşmadan önceki hareket geri yüklenir: gemi geriye kaymaz, aynı yönde devam eder.
   ship.v = Math.max(0, ship.resumeV || 0);
   ship.thr = Math.max(0, ship.resumeThr || 0);
@@ -7037,38 +7173,70 @@ function closeHarbor() {
   saveGame();
 }
 // Tersane vitrini: seçili geminin 3D modeli (boyalar uygulanmış)
-function showHarborShipPreview() {
+function showHarborShipPreview(key) {
   const src = ship.model && ship.model.group ? ship.model.group : builders[ship.idx]().group;
   showPreview(cloneNoLights(src));
-  stageModelKey = 'ship';
+  stageModelKey = key || 'ship';
 }
-// Tersane görünümünde sağ sütun: gemi adı + onarım özeti
+// Tersane görünümünde aksiyon rayı: gemi adı + onarım özeti + hasar görselleştirmesi
 function syncHarborRepairStage() {
   const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), sell = $('harborStageSell');
   const sname = (ship.model && ship.model.name) || 'Gemin';
   if (nameEl) nameEl.textContent = '🚢 ' + sname;
   if (tagEl) tagEl.textContent = 'Tersane · 3D gemi önizleme';
+  const pct = harborHullPct();
+  const cost = harborRepairCost();
+  // Hasar görselleştirmesi: 3D sahnenin üzerine kırmızı vinyet + gövde rozeti
+  const dmg = $('harborDmg');
+  if (dmg) {
+    const on = pct < 0.999;
+    dmg.classList.toggle('on', on);
+    dmg.classList.toggle('crit', pct <= 0.3);
+    const inner = dmg.querySelector('.hb-dmg-badge');
+    if (on) {
+      const html = `🔧 Hasar <b>%${Math.round((1 - pct) * 100)}</b> · Gövde <b>${Math.ceil(ship.hull)}/${ship.hullMax}</b>`;
+      if (inner) { if (inner.innerHTML !== html) inner.innerHTML = html; }
+      else {
+        const b = document.createElement('div'); b.className = 'hb-dmg-badge'; b.innerHTML = html; dmg.appendChild(b);
+      }
+    } else if (inner) inner.remove();
+  }
   if (!sell) return;
   sell.innerHTML = '';
-  const cost = harborRepairCost();
-  const badge = document.createElement('div'); badge.className = 'stage-badge';
-  badge.innerHTML = `Gövde <b>${Math.ceil(ship.hull)} / ${ship.hullMax}</b> · ${cost > 0 ? 'Onarım ' + fmt(cost) + ' ₺' : 'Sağlam'}`;
+  const card = document.createElement('div'); card.className = 'hb-actioncard';
+  card.innerHTML = `<div class="hb-act-k">Onarım bedeli</div>`
+    + `<div class="hb-act-v">${cost > 0 ? fmt(cost) + ' ₺' : 'Gövde Sağlam'}</div>`
+    + `<div class="hb-act-d">Gövde <b>${Math.ceil(ship.hull)} / ${ship.hullMax}</b> · `
+    + `${cost > 0 ? 'tam onarım tüm hasarı giderir' : 'gövde tam dayanıklılıkta'}</div>`;
+  sell.appendChild(card);
   const b = document.createElement('button'); b.className = 'stage-sell'; b.type = 'button';
   b.innerHTML = cost <= 0 ? '<span>✔ Gövde Sağlam</span>' : `<span>🔧 Tam Onar</span><span class="pr">${fmt(cost)} ₺</span>`;
   b.disabled = cost <= 0 || money < cost;
   b.addEventListener('click', () => repairHull(null));
+  sell.appendChild(b);
+  const part = 30, partCost = Math.max(1, Math.ceil(Math.min(part, ship.hullMax - ship.hull) * 6));
+  const b2 = document.createElement('button'); b2.className = 'stage-sell-all'; b2.type = 'button';
+  b2.innerHTML = `🔧 30 Onar · <b>${fmt(partCost)} ₺</b>`;
+  b2.disabled = (ship.hullMax - ship.hull) < 0.5 || money < partCost;
+  b2.addEventListener('click', () => repairHull(part));
+  sell.appendChild(b2);
   const hint = document.createElement('div'); hint.className = 'stage-hint';
-  hint.textContent = '◀ Geri ile satış ekranına dön';
-  sell.append(badge, b, hint);
+  hint.textContent = 'Onarım mevcut gemi dayanıklılığı sistemini kullanır';
+  sell.appendChild(hint);
 }
+const HARBOR_SCREENS = ['home', 'sell', 'cargo', 'borsa', 'repair'];
 function setHarborScreen(view) {
-  harborScreen = (view === 'repair' || view === 'cargo') ? view : 'sell';
+  harborScreen = HARBOR_SCREENS.includes(view) ? view : 'home';
   stageModelKey = null;                 // ekran değişince 3D vitrin yeniden kurulur
+  previewIn = 0;                        // 3D model yumuşak fade-in yapsın (ani geçiş olmaz)
+  if (harborScreen === 'borsa') borsaQty = 1;
   if (harborOpen) renderHarbor();
 }
 // Liman vitrini: seçili envanter öğesi (yoksa gemi)
 let harborSel = null;        // { t:'fish'|'ore', name }
 let harborSelGood = null;    // borsa grafiğinde seçili mal key
+let harborSellQty = 1;       // Satış ekranı adet seçici
+let borsaQty = 1;            // Borsa ekranı adet seçici
 
 /* ---- LİMAN EKRANI ---- */
 function harborHullPct() { return clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1); }
@@ -7083,6 +7251,23 @@ function repairHull(amount) {
   money -= cost; ship.hull = clamp(ship.hull + take, 0, ship.hullMax);
   updateMoney(); saveGame(); renderHarbor();
   toast('🔧 Gövde onarıldı: +' + Math.ceil(take) + ' · -' + fmt(cost) + ' ₺');
+}
+/* Belirli sayıda eşya sat (Satış ve Borsa ekranları ortak kullanır) */
+function harborSellCount(type, name, count) {
+  const I = harborIsland; if (!I) return;
+  const want = Math.max(1, count | 0);
+  let n = 0, sum = 0;
+  for (let i = inv.length - 1; i >= 0 && n < want; i--) {
+    const it = inv[i];
+    if (it.t !== type || it.name !== name) continue;
+    sum += harborItemPrice(I, it); n++; inv.splice(i, 1);
+    const g = GOOD_BY_NAME.get(it.t + '|' + it.name);
+    if (g) { const st = ensureMarket(I).goods[g.key]; if (st) st.stock = Math.min(st.cap, st.stock + 1); }
+  }
+  if (!n) return;
+  money += sum; stats.sold = (stats.sold || 0) + n;
+  updateMoney(); checkAchievements(); saveGame(); renderHarbor();
+  toast('💰 ' + n + '× ' + name + ' satıldı: +' + fmt(sum) + ' ₺');
 }
 function harborSellGroup(type, name) {
   const I = harborIsland; if (!I) return;
@@ -7219,6 +7404,7 @@ function renderBorsa(I) {
     el.style.color = avg > 1.1 ? '#ff8c7a' : avg < 0.92 ? '#3ce6b0' : '#ffd24a';
   }
   renderBorsaChart(I);
+  renderBorsaTrade(I);
 }
 // satır içi mini sütunlar (son değişimler)
 function barStrip(hist, n) {
@@ -7330,19 +7516,96 @@ function renderBorsaChart(I) {
   drawPriceChart(cv, hist);
 }
 
+/* ---- BORSA İŞLEM PANELİ: envanterdeki malı piyasa fiyatından sat ---- */
+function borsaInvCount(t, name) {
+  let n = 0;
+  for (const it of inv) if (it.t === t && it.name === name) n++;
+  return n;
+}
+function renderBorsaTrade(I) {
+  const box = $('borsaTrade'); if (!box || !I) return;
+  const g = GOODS.find(x => x.key === harborSelGood);
+  const st = g ? ensureMarket(I).goods[g.key] : null;
+  box.innerHTML = '';
+  if (!g || !st) {
+    box.innerHTML = '<div class="bt-off">Bu limanda işlem yapılabilen mal yok.</div>';
+    return;
+  }
+  const price = harborPrice(I, g, st);
+  const have = borsaInvCount(g.t, g.name);
+  let sum = 0;
+  for (const it of inv) if (it.t === g.t && it.name === g.name) sum += harborItemPrice(I, it);
+  const avg = have ? Math.round(sum / have) : 0;
+  const n = have ? clamp(borsaQty | 0, 1, have) : 1;
+  borsaQty = n;
+  const title = document.createElement('div');
+  title.className = 'bt-title';
+  title.innerHTML = `<span>İşlem · ${esc(g.icon + ' ' + g.name)}</span><span>Stok ${st.stock}/${st.cap}</span>`;
+  box.appendChild(title);
+  const r1 = document.createElement('div');
+  r1.className = 'bt-row';
+  r1.innerHTML = `<span>Piyasa fiyatı</span><b>${fmt(price)} ₺</b>`;
+  box.appendChild(r1);
+  const r2 = document.createElement('div');
+  r2.className = 'bt-row';
+  r2.innerHTML = `<span>Envanterin</span><b class="bt-green">${have} adet</b>`;
+  box.appendChild(r2);
+  if (!have) {
+    const off = document.createElement('div');
+    off.className = 'bt-off';
+    off.textContent = 'Bu maldan envanterinde yok. Balık tutarak veya hazine açarak topladıklarını buradan satabilirsin.';
+    box.appendChild(off);
+    return;
+  }
+  const qty = document.createElement('div');
+  qty.className = 'hb-qty';
+  qty.innerHTML = `<button type="button" data-bq="-1" ${n <= 1 ? 'disabled' : ''}>−</button>
+    <div class="q-val">${n}<small>adet</small></div>
+    <button type="button" data-bq="1" ${n >= have ? 'disabled' : ''}>+</button>
+    <button type="button" class="q-all" data-bq="all">Tümü</button>`;
+  box.appendChild(qty);
+  const total = document.createElement('div');
+  total.className = 'bt-row';
+  total.style.cssText = 'padding-top:8px;border-top:1px solid rgba(255,255,255,.1)';
+  total.innerHTML = `<span>Toplam kazanç</span><b class="bt-green">${fmt(avg * n)} ₺</b>`;
+  box.appendChild(total);
+  const acts = document.createElement('div');
+  acts.className = 'bt-actions';
+  const sell = document.createElement('button');
+  sell.type = 'button'; sell.className = 'bt-sell';
+  sell.textContent = `💰 ${n} Adet Sat`;
+  sell.addEventListener('click', () => harborSellCount(g.t, g.name, n));
+  acts.appendChild(sell);
+  box.appendChild(acts);
+  qty.querySelectorAll('[data-bq]').forEach(b => b.addEventListener('click', () => {
+    const q = b.dataset.bq;
+    if (q === 'all') borsaQty = have;
+    else borsaQty = clamp((borsaQty | 0) + (+q), 1, have);
+    renderBorsa(I);
+  }));
+}
+
 function renderHarbor() {
   const I = harborIsland; if (!I) return;
+  const root = $('harbor');
+  if (root) root.dataset.screen = harborScreen;
+  const isRepair = harborScreen === 'repair';
+  const isBorsa = harborScreen === 'borsa';
   const main = $('harborMain'), subView = $('harborRepairView');
-  if (main) main.classList.toggle('active', harborScreen !== 'repair');
-  if (subView) subView.classList.toggle('active', harborScreen === 'repair');
-  const repBtn = document.querySelector('#harbor [data-hview="repair"]');
-  if (repBtn) repBtn.classList.toggle('active', harborScreen === 'repair');
-  const cgoBtn = document.querySelector('#harbor [data-hview="cargo"]');
-  if (cgoBtn) cgoBtn.classList.toggle('active', harborScreen === 'cargo');
-  const selBtn = document.querySelector('#harbor [data-hview="sell"]');
-  if (selBtn) selBtn.classList.toggle('active', harborScreen === 'sell');
-  const st2 = $('harborSubTitle');
-  if (st2) st2.textContent = harborScreen === 'cargo' ? '📦 Kargo İlanları' : '🎒 Satılacaklar';
+  if (main) main.classList.toggle('active', !isRepair && !isBorsa);
+  if (subView) subView.classList.toggle('active', isRepair);
+  // Navigasyon durumları
+  document.querySelectorAll('#harbor [data-hview]').forEach(b => {
+    const on = b.dataset.hview === harborScreen;
+    b.classList.toggle('active', on);
+    if (b.dataset.hview === 'borsa') b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const back = $('harborBack');
+  if (back) back.style.display = harborScreen === 'home' ? 'none' : '';
+  // Başlıklar
+  const titles = { home: '🧭 Liman', sell: '🎒 Satış', cargo: '📦 Kargo', borsa: '📈 Borsa', repair: '🔧 Onarım' };
+  const subTitle = $('harborSubTitle');
+  if (subTitle) subTitle.textContent = titles[harborScreen] || '🧭 Liman';
   const reg = regionAt(I.x, I.z);
   $('harborTitle').textContent = '⚓ ' + (I.harborName || I.name || 'Liman');
   $('harborSub').textContent = reg.name + ' · ' + reg.desc;
@@ -7359,95 +7622,181 @@ function renderHarbor() {
     `<div class="hstat"><span class="k">Gövde</span><span class="v ${harborHullPct() > 0.55 ? 'green' : ''}">${Math.ceil(ship.hull)} / ${ship.hullMax}</span></div>` +
     `<div class="hstat"><span class="k">İtibar</span><span class="v" style="color:#ffd24a">Lv ${harborRepLevel(I.harborId)}</span></div>` +
     `<div class="hstat"><span class="k">Piyasa</span><span class="v" style="color:${moodCol}">${mood}</span></div>`;
-  renderBorsa(I);
+  // Hasar overlay'i yalnız onarım ekranında görünür
+  const dmg = $('harborDmg');
+  if (dmg && !isRepair) { dmg.classList.remove('on', 'crit'); dmg.innerHTML = ''; }
+  // İçerik
   const body = $('harborBody');
-  if (body) {
+  if (body && !isRepair && !isBorsa) {
     const scroll = body.scrollTop;
     body.innerHTML = '';
-    if (harborScreen === 'cargo') renderHarborCargo(body, I); else renderHarborSell(body, I);
+    if (harborScreen === 'home') renderHarborHome(body, I);
+    else if (harborScreen === 'cargo') renderHarborCargo(body, I);
+    else renderHarborSell(body, I);
     body.scrollTop = scroll;
   }
-  if (harborScreen === 'repair') {
+  if (isRepair) {
     const rb = $('harborRepairBody');
     if (rb) { rb.innerHTML = ''; renderHarborRepair(rb, I); }
-    if (stageModelKey !== 'ship') showHarborShipPreview();
+  }
+  // 3D vitrin + aksiyon rayı
+  if (harborScreen === 'home') {
+    previewFitK = 1.16;
+    if (stageModelKey !== 'ship-home') showHarborShipPreview('ship-home');
+    syncHarborHomeStage(I);
+  } else if (isRepair) {
+    previewFitK = 1.16;
+    if (stageModelKey !== 'ship-repair') showHarborShipPreview('ship-repair');
     syncHarborRepairStage();
   } else if (harborScreen === 'cargo') {
     syncHarborCargoStage(I);
-  } else {
+  } else if (harborScreen === 'sell') {
+    previewFitK = 1.0;
     syncHarborStage(I);
+  } else if (isBorsa) {
+    previewFitK = 1.2;
+    if (stageModelKey !== 'ship-borsa') showHarborShipPreview('ship-borsa');
+    const rail = $('harborStageSell'); if (rail) rail.innerHTML = '';
+    renderBorsa(I);
   }
 }
-// Sağdaki 3D vitrin + satış butonu
+/* ---- LİMAN ANA EKRANI: hızlı durum özeti ---- */
+function renderHarborHome(body, I) {
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore');
+  const types = new Set(list.map(x => x.t + '|' + x.name)).size;
+  const sellValue = list.reduce((s, x) => s + harborItemPrice(I, x), 0);
+  const here = cargo.filter(c => c.toId === I.harborId);
+  const jobs = ensureCargoJobs(I);
+  const cap = cargoCap();
+  const pct = harborHullPct();
+  const hullCol = pct > 0.55 ? '#3ce6b0' : pct > 0.25 ? '#ffd24a' : '#ff6b6b';
+  const cost = harborRepairCost();
+  const wrap = document.createElement('div');
+  wrap.className = 'hb-cards';
+  wrap.innerHTML = `
+    <div class="hb-sum">
+      <div class="hb-sumcard"><div class="s-k">Satışa Hazır</div><div class="s-v">${list.length}</div>
+        <div class="s-d">${types} çeşit · ${fmt(sellValue)} ₺ değer</div></div>
+      <div class="hb-sumcard"><div class="s-k">Kargo</div><div class="s-v">${cargo.length} / ${cap}</div>
+        <div class="s-d">${here.length ? here.length + ' paket bu limanda teslim edilebilir' : (jobs.list.length ? jobs.list.length + ' ilan mevcut' : 'İlan yok')}</div></div>
+      <div class="hb-sumcard"><div class="s-k">Gövde</div><div class="s-v" style="color:${hullCol}">${Math.round(pct * 100)}%</div>
+        <div class="s-d">${cost > 0 ? 'Onarım ' + fmt(cost) + ' ₺' : 'Gövde sağlam'}</div></div>
+      <div class="hb-sumcard"><div class="s-k">Liman İtibarı</div><div class="s-v" style="color:#ffd24a">Lv ${harborRepLevel(I.harborId)}</div>
+        <div class="s-d">${harborRepCount(I.harborId)} teslimat</div></div>
+    </div>
+    <div class="hb-hintrow">💡 <span>Yukarıdaki gemiyi <b>fareyle sürükleyerek</b> döndürebilir, <b>tekerlekle</b> yakınlaştırabilirsin. Aşağıdaki menüden satış, kargo, borsa ve onarım ekranlarına geç.</span></div>`;
+  body.appendChild(wrap);
+}
+function syncHarborHomeStage(I) {
+  const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), rail = $('harborStageSell');
+  const sname = (ship.model && ship.model.name) || 'Gemin';
+  if (nameEl) nameEl.textContent = '🚢 ' + sname;
+  if (tagEl) tagEl.textContent = 'Liman · 3D gemi vitrini';
+  if (rail) rail.innerHTML = '';
+}
+// Sağdaki 3D vitrin + adet seçici + satış butonu
 function syncHarborStage(I) {
-  const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), sell = $('harborStageSell');
-  if (!sell) return;
+  const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), rail = $('harborStageSell');
+  if (!rail) return;
   const list = inv.filter(x => x.t === 'fish' || x.t === 'ore');
   // seçim geçersizse ilk öğeyi seç
   if (!harborSel || !list.some(x => x.t === harborSel.t && x.name === harborSel.name)) {
     harborSel = list.length ? { t: list[0].t, name: list[0].name } : null;
+    harborSellQty = 1;
     stageModelKey = null;   // model yeniden kurulsun
   }
   if (!harborSel) {
     if (nameEl) nameEl.textContent = '🎒 Envanter boş';
     if (tagEl) tagEl.textContent = 'Balık tut veya maden kaz';
-    sell.innerHTML = '<div class="stage-pick">Satmak için envanterinde balık ya da maden olmalı.<br>Balıkçılık yap, maden kaz ya da hazine sandığı aç.</div>';
-    showHarborShipPreview();
+    previewFitK = 1.16;
+    if (stageModelKey !== 'ship-sell-empty') showHarborShipPreview('ship-sell-empty');
+    rail.innerHTML = '<div class="hb-actioncard"><div class="hb-act-k">Satış</div>'
+      + '<div class="hb-act-d">Satmak için envanterinde balık ya da maden olmalı.<br>Balıkçılık yap, maden kaz ya da hazine sandığı aç.</div></div>';
     return;
   }
   const items = list.filter(x => x.t === harborSel.t && x.name === harborSel.name);
   const it = items[0];
   const unit = harborItemPrice(I, it);
-  const tot = unit * items.length;
   const good = GOOD_BY_NAME.get(harborSel.t + '|' + harborSel.name);
   const st = good ? ensureMarket(I).goods[good.key] : null;
   const tr = st ? marketTrend(st) : { cls:'flat', txt:'— piyasa dışı' };
-  if (nameEl) nameEl.textContent = harborSel.name;
-  if (tagEl) tagEl.textContent = (harborSel.t === 'fish' ? '🐟 Balık' : '⛏️ Maden') + ' · 3D önizleme';
+  const n = clamp(harborSellQty | 0, 1, items.length);
+  harborSellQty = n;
+  const tot = unit * n;
+  const type = harborSel.t, name = harborSel.name;
+  if (nameEl) nameEl.textContent = name;
+  if (tagEl) tagEl.textContent = (type === 'fish' ? '🐟 Balık' : '⛏️ Maden') + ' · 3D vitrin';
   // 3D model
-  const selKey = harborSel.t + ':' + harborSel.name;
+  const selKey = 'item:' + type + ':' + name;
   if (stageModelKey !== selKey) {
     stageModelKey = selKey;
-    if (harborSel.t === 'fish') {
-      const f = FISH.find(x => x.name === harborSel.name);
+    if (type === 'fish') {
+      const f = FISH.find(x => x.name === name);
       if (f) showPreview(buildFishModel(f));
     } else {
-      const o = ORES.find(x => x.name === harborSel.name);
+      const o = ORES.find(x => x.name === name);
       if (o) showPreview(buildOreModel(o));
     }
   }
-  sell.innerHTML = '';
-  const badge = document.createElement('div'); badge.className = 'stage-badge';
-  badge.innerHTML = `Birim <b>${fmt(unit)} ₺</b> · ${items.length} adet · <span class="${tr.cls}" style="font-weight:900">${tr.txt}</span>`;
-  const b = document.createElement('button'); b.className = 'stage-sell'; b.type = 'button';
-  b.innerHTML = `<span>💰 ${items.length} Adet Sat</span><span class="pr">${fmt(tot)} ₺</span>`;
-  b.addEventListener('click', () => harborSellGroup(harborSel.t, harborSel.name));
-  const hint = document.createElement('div'); hint.className = 'stage-hint';
-  hint.textContent = 'Soldaki listeden başka bir eşya seçebilirsin · Fiyatlar borsaya göre değişir';
-  sell.append(badge, b);
+  rail.innerHTML = '';
+  const card = document.createElement('div');
+  card.className = 'hb-actioncard';
+  card.innerHTML = `<div class="hb-act-k">Birim fiyat</div>
+    <div class="hb-act-v">${fmt(unit)} ₺</div>
+    <div class="hb-act-d">Elinde <b>${items.length} adet</b> · Piyasa <span class="${tr.cls}" style="font-weight:900">${tr.txt}</span></div>
+    <div class="hb-qty">
+      <button type="button" data-q="-1" ${n <= 1 ? 'disabled' : ''}>−</button>
+      <div class="q-val">${n}<small>adet</small></div>
+      <button type="button" data-q="1" ${n >= items.length ? 'disabled' : ''}>+</button>
+      <button type="button" class="q-all" data-q="all">Tümü</button>
+    </div>
+    <div class="hb-total"><span>Toplam Kazanç</span><b>${fmt(tot)} ₺</b></div>`;
+  rail.appendChild(card);
+  card.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
+    const q = b.dataset.q;
+    if (q === 'all') harborSellQty = items.length;
+    else harborSellQty = clamp((harborSellQty | 0) + (+q), 1, items.length);
+    renderHarbor();
+  }));
+  const sellBtn = document.createElement('button');
+  sellBtn.type = 'button'; sellBtn.className = 'stage-sell';
+  sellBtn.innerHTML = `<span>💰 ${n} Adet Sat</span><span class="pr">${fmt(tot)} ₺</span>`;
+  sellBtn.addEventListener('click', () => harborSellCount(type, name, n));
+  rail.appendChild(sellBtn);
   // Birden fazla çeşit varsa tek tıkla tüm envanteri sat
   if (new Set(list.map(x => x.t + '|' + x.name)).size > 1) {
-    const allTot = list.reduce((s, x) => s + harborItemPrice(I, x), 0);
+    const allTot = list.reduce((s2, x) => s2 + harborItemPrice(I, x), 0);
     const allBtn = document.createElement('button');
-    allBtn.className = 'stage-sell-all'; allBtn.type = 'button';
+    allBtn.type = 'button'; allBtn.className = 'stage-sell-all';
     allBtn.innerHTML = `Tüm envanteri sat · <b>${fmt(allTot)} ₺</b>`;
     allBtn.addEventListener('click', harborSellAll);
-    sell.append(allBtn);
+    rail.appendChild(allBtn);
   }
-  sell.append(hint);
+  const hint = document.createElement('div'); hint.className = 'stage-hint';
+  hint.textContent = 'Fiyatlar limanın borsasına göre değişir · eşyayı yukarıda sürükleyip inceleyebilirsin';
+  rail.appendChild(hint);
 }
 let stageModelKey = null;
 function renderHarborSell(body, I) {
   const list = inv.filter(x => x.t === 'fish' || x.t === 'ore');
+  const wrap = document.createElement('div');
+  wrap.className = 'hb-cards';
   if (!list.length) {
-    body.innerHTML = '<div class="mk-empty">🎒 Satacak balık veya maden yok.<br>Balık tut ya da hazine sandığı aç.</div>';
+    wrap.innerHTML = `<div class="hb-empty">
+      <div class="e-ico">🎒</div>
+      <div class="e-t">Envanter boş</div>
+      <div class="e-d">Satacak balık veya maden yok. Balık tut, hazine sandığı aç ya da dalış yap — topladıkların burada listelenir.</div>
+      <button class="e-btn" type="button">📦 Kargo ilanlarına bak</button></div>`;
+    body.appendChild(wrap);
+    const btn = wrap.querySelector('.e-btn');
+    if (btn) btn.addEventListener('click', () => setHarborScreen('cargo'));
     return;
   }
   const groups = new Map();
   for (const it of list) {
     const k = it.t + '|' + it.name;
     let g = groups.get(k);
-    if (!g) groups.set(k, g = { t:it.t, name:it.name, items:[] });
+    if (!g) groups.set(k, g = { t: it.t, name: it.name, items: [] });
     g.items.push(it);
   }
   // balıklar ve madenler ayrı bölümlerde
@@ -7455,72 +7804,98 @@ function renderHarborSell(body, I) {
     { t:'fish', label:'🐟 Balıklar' },
     { t:'ore',  label:'⛏️ Madenler' }
   ];
-  const cards = document.createElement('div'); cards.className = 'inv-grid';
   for (const sec of sections) {
     const rows = [...groups.values()].filter(g => g.t === sec.t);
     if (!rows.length) continue;
-    const hd = document.createElement('div'); hd.className = 'inv-section'; hd.textContent = sec.label;
-    cards.appendChild(hd);
+    const hd = document.createElement('div'); hd.className = 'hb-sec'; hd.textContent = sec.label;
+    wrap.appendChild(hd);
     for (const g of rows) {
       const unit = harborItemPrice(I, g.items[0]);
       const good = GOOD_BY_NAME.get(g.t + '|' + g.name);
       const st = good ? ensureMarket(I).goods[good.key] : null;
       const d = st ? (st.delta || 0) : 0;
-      const card = document.createElement('div');
-      card.className = 'inv-card' + (harborSel && harborSel.t === g.t && harborSel.name === g.name ? ' active' : '');
+      const active = harborSel && harborSel.t === g.t && harborSel.name === g.name;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'hb-prod' + (active ? ' active' : '');
       card.innerHTML = `<img src="${invPhoto(g.t, g.name)}" alt="">
-        <div class="im"><div class="nm">${esc(g.name)}</div>
-        <div class="sub">Birim ${fmt(unit)} ₺${st ? ' · Stok ' + st.stock : ''}</div></div>
-        <div class="qty">×${g.items.length}</div>
-        <div class="tw"><div class="val">${fmt(unit * g.items.length)} ₺</div>
-        <div class="dl ${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${d > 0 ? '▲ +' + fmt(d) : d < 0 ? '▼ ' + fmt(d) : '— sabit'}</div></div>`;
+        <div class="p-main"><div class="p-name">${esc(g.name)}</div>
+        <div class="p-sub">Birim ${fmt(unit)} ₺${st ? ' · Stok ' + st.stock : ''}</div></div>
+        <div class="p-right"><div class="p-val">${fmt(unit * g.items.length)} ₺</div>
+        <div class="p-tr ${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${d > 0 ? '▲ +' + fmt(d) : d < 0 ? '▼ ' + fmt(d) : '— sabit'}</div>
+        <span class="p-qty">×${g.items.length}</span></div>`;
       card.addEventListener('click', () => {
+        if (!(harborSel && harborSel.t === g.t && harborSel.name === g.name)) harborSellQty = 1;
         harborSel = { t: g.t, name: g.name };
         const gk = g.t === 'fish' ? 'f|' + g.name : 'o|' + g.name;
         if (GOOD_BY_NAME.has(gk)) harborSelGood = gk;
         stageModelKey = null;
         renderHarbor();
       });
-      cards.appendChild(card);
+      wrap.appendChild(card);
     }
   }
-  body.appendChild(cards);
+  body.appendChild(wrap);
 }
 function renderHarborRepair(body, I) {
   const pct = harborHullPct(), cost = harborRepairCost();
-  const wrap = document.createElement('div'); wrap.className = 'harbor-repair';
-  wrap.innerHTML = `<div class="hr-title">🔧 Tersane — Gövde Onarımı</div>
-    <div class="hr-bar"><div class="hr-fill" style="width:${(pct * 100).toFixed(1)}%"></div></div>
-    <div class="hr-line"><span>${Math.ceil(ship.hull)} / ${ship.hullMax} gövde</span><span>${(pct * 100).toFixed(0)}%</span></div>
-    <div class="hr-line"><span>Tam onarım bedeli</span><b style="color:#ffd24a">${fmt(cost)} ₺</b></div>
-    <div class="hr-line" style="opacity:.65"><span>Gövde yükseltmesi hasarı %${(12 * (upg.hull || 0))} azaltıyor · düşük gövde hızı düşürür</span></div>
-    <div class="hr-note">Gemi sağdaki tersanede 3D olarak görünür · onarım sonrası denize dönebilirsin</div>`;
-  const b = document.createElement('button'); b.className = 'mk-wide'; b.type = 'button';
-  b.textContent = cost <= 0 ? '✔ Gövde sağlam' : '🔧 Tam Onar — ' + fmt(cost) + ' ₺';
-  b.disabled = cost <= 0 || money < cost;
-  b.addEventListener('click', () => repairHull(null));
-  const b2 = document.createElement('button'); b2.className = 'mk-wide'; b2.type = 'button';
-  const part = 30, partCost = Math.max(1, Math.ceil(Math.min(part, ship.hullMax - ship.hull) * 6));
-  b2.textContent = '🔧 30 Onar — ' + fmt(partCost) + ' ₺';
-  b2.disabled = (ship.hullMax - ship.hull) < 0.5 || money < partCost;
-  b2.addEventListener('click', () => repairHull(part));
-  wrap.append(b, b2);
+  const cls = pct > 0.55 ? '' : pct > 0.25 ? 'warn' : 'bad';
+  const wrap = document.createElement('div'); wrap.className = 'hb-repair';
+  wrap.innerHTML = `<div class="r-head"><div class="r-title">🔧 Tersane — Gövde Onarımı</div>
+      <div class="r-pct ${cls}">${(pct * 100).toFixed(0)}%</div></div>
+    <div class="r-bar"><div class="r-fill ${cls}" style="width:${(pct * 100).toFixed(1)}%"></div></div>
+    <div class="r-line"><span>Gövde dayanıklılığı</span><b>${Math.ceil(ship.hull)} / ${ship.hullMax}</b></div>
+    <div class="r-line"><span>Tam onarım bedeli</span><b>${fmt(cost)} ₺</b></div>
+    <div class="r-line"><span>Gövde yükseltmesi</span><b style="font-size:13px">${(12 * (upg.hull || 0))}% hasar azaltma</b></div>
+    <div class="r-note">Gemi yukarıdaki 3D vitrinde görünür. Onarım mevcut gemi dayanıklılığı sistemini kullanır; düşük gövde hızı da düşürür.</div>`;
   body.appendChild(wrap);
 }
-// Liman butonları
+// Liman butonları — her biri kendi ekranını açar
 document.querySelectorAll('#harbor [data-hview]').forEach(b => b.addEventListener('click', () => {
   setHarborScreen(b.dataset.hview);
 }));
-{ const hb = $('harborBack'); if (hb) hb.addEventListener('click', () => setHarborScreen('sell')); }
+{ const hb = $('harborBack'); if (hb) hb.addEventListener('click', () => setHarborScreen('home')); }
 { const hc = $('harborClose'); if (hc) hc.addEventListener('click', closeHarbor); }
-// 📈 Borsa panelini aç/kapa (varsayılan: kapalı — liman ekranı sade kalsın)
-{ const bb = $('harborBorsaBtn'), hb = $('harbor');
-  if (bb && hb) bb.addEventListener('click', () => {
-    const on = hb.classList.toggle('borsa-on');
-    bb.classList.toggle('active', on);
-    bb.setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (on && harborIsland) renderHarbor();   // grafik gizliyken 0 boyutla çizilmesin
-  });
+
+/* ---- LİMAN 3D VİTRİNİ: sürükle-döndür + tekerlek zoom ---- */
+{
+  const area = $('harbor3d');
+  if (area) {
+    let dragId = null;
+    area.addEventListener('pointerdown', e => {
+      if (!harborOpen || !previewSpin || e.button > 0) return;
+      dragId = e.pointerId;
+      previewDrag.dragging = true;
+      previewDrag.lastX = e.clientX; previewDrag.lastY = e.clientY;
+      previewDrag.vx = 0; previewDrag.vy = 0;
+      previewDrag.lastAct = performance.now();
+      try { area.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+    area.addEventListener('pointermove', e => {
+      if (!previewDrag.dragging || e.pointerId !== dragId) return;
+      const dx = e.clientX - previewDrag.lastX, dy = e.clientY - previewDrag.lastY;
+      previewDrag.lastX = e.clientX; previewDrag.lastY = e.clientY;
+      previewDrag.rotY += dx * 0.012;
+      previewDrag.rotX = clamp(previewDrag.rotX + dy * 0.008, -0.85, 0.85);
+      previewDrag.vx = dx * 0.0024; previewDrag.vy = dy * 0.0016;
+      previewDrag.lastAct = performance.now();
+    });
+    const endDrag = e => {
+      if (e && e.pointerId !== undefined && dragId !== null && e.pointerId !== dragId) return;
+      dragId = null; previewDrag.dragging = false;
+      previewDrag.lastAct = performance.now();
+    };
+    area.addEventListener('pointerup', endDrag);
+    area.addEventListener('pointercancel', endDrag);
+    area.addEventListener('wheel', e => {
+      if (!harborOpen || !previewSpin) return;
+      e.preventDefault();
+      const k = e.deltaY > 0 ? 1.1 : 1 / 1.1;
+      previewDrag.zoom = clamp(previewDrag.zoom * k, 0.55, 2.4);
+      previewDrag.lastAct = performance.now();
+    }, { passive: false });
+  }
 }
 
 function buildOreModel(o) {

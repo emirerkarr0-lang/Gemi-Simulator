@@ -1008,3 +1008,491 @@ body.storm-on #fishPanel{top:64px}
 .fb-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;color:#a9c6dd}
 .fb-foot b{color:#ffd24a;font-variant-numeric:tabular-nums}
 
+/* ==================================================================
+   LİMAN 3.0 — 3D ODAKLI AAA ARAYÜZ
+   Üstte büyük 3D sahne, altta modern oyun menüsü.
+   Eski liman stilleri yukarıda duruyor; bu blok onları geçersiz kılar.
+   ================================================================== */
+:root{
+  --hb-ink:#050d17; --hb-ink2:#08192a;
+  --hb-line:rgba(140,205,255,.20); --hb-line2:rgba(140,205,255,.42);
+  --hb-text:#eaf6ff; --hb-dim:#9fbed8;
+  --hb-cyan:#22d3ee; --hb-blue:#2f7fc0;
+  --hb-gold:#ffd24a; --hb-green:#3ce6b0; --hb-red:#ff6b6b;
+  --hb-glass:linear-gradient(170deg,rgba(11,32,52,.90),rgba(4,13,23,.95));
+  --hb-r:18px;
+}
+
+/* ---- KÖK: üç satırlı grid (topbar / 3D sahne / dock) ---- */
+#harbor{
+  position:fixed; inset:0; z-index:78; display:none; color:var(--hb-text);
+  background:linear-gradient(180deg,rgba(3,9,16,.06) 0%,rgba(3,9,16,.10) 40%,rgba(3,9,16,.52) 74%,rgba(3,9,16,.86) 100%);
+  backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+#harbor.open{
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  animation:hbFadeIn .4s ease both;
+}
+@keyframes hbFadeIn{from{opacity:0}to{opacity:1}}
+/* BORSA: 3D sahne gizlenir, panel tam ekranı kullanır */
+#harbor[data-screen="borsa"] .hb-stage{display:none}
+#harbor[data-screen="borsa"] .hb-dock{max-height:none; height:100%}
+
+/* ---- ÜST BAR ---- */
+.hb-topbar{
+  position:relative; z-index:3; display:flex; align-items:center; justify-content:space-between;
+  gap:18px; padding:clamp(10px,1.6vh,18px) clamp(16px,2.6vw,46px) clamp(8px,1.2vh,14px);
+  background:linear-gradient(180deg,rgba(4,13,23,.90),rgba(4,13,23,.14));
+  border-bottom:1px solid rgba(140,205,255,.10);
+}
+.hb-topbar::after{content:''; position:absolute; left:0; right:0; bottom:-1px; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(34,211,238,.45),transparent); opacity:.55}
+.hb-port{min-width:0; display:flex; flex-direction:column; gap:2px}
+.hb-porttag{font-size:9.5px; font-weight:900; letter-spacing:.24em; color:var(--hb-cyan); opacity:.92}
+#harborTitle{font-size:clamp(19px,2vw,28px); line-height:1.06; margin:0; color:#f6fbff;
+  text-shadow:0 2px 22px rgba(0,0,0,.65); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+#harborSub{margin:0; padding:0; background:none; border:none; font-size:11.5px; font-weight:700;
+  color:#8fd8ff; opacity:.9; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:46vw}
+.hb-stats{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; flex-shrink:0}
+.hb-stats .hstat{min-width:100px; flex:0 0 auto; padding:8px 14px; border-radius:13px;
+  background:rgba(6,20,34,.62); border:1px solid var(--hb-line); backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px); box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.hb-stats .hstat .k{font-size:9px; letter-spacing:.16em; color:#8fd8ff; opacity:.85}
+.hb-stats .hstat .v{font-size:15px; font-weight:900; color:var(--hb-gold); margin-top:2px; font-variant-numeric:tabular-nums}
+.hb-stats .hstat .v.green{color:var(--hb-green)}
+/* HB-CHUNK-1A-END */
+
+/* ---- 3D SAHNE ---- */
+.hb-stage{position:relative; min-height:0; display:flex; flex-direction:column; overflow:hidden}
+.hb-stage-head{position:relative; z-index:2; padding:8px 22px 2px; text-align:center; pointer-events:none}
+.stage-name{font-size:clamp(17px,1.7vw,26px); font-weight:900; letter-spacing:.02em; color:#fdf3dd;
+  text-shadow:0 4px 22px rgba(0,0,0,.8); line-height:1.15}
+.stage-tag{font-size:10px; font-weight:900; letter-spacing:.2em; text-transform:uppercase; color:#8fd8ff;
+  opacity:.82; margin-top:3px}
+.hb-stage-3d{position:relative; flex:1; min-height:0; touch-action:none; cursor:grab; overflow:hidden}
+.hb-stage-3d:active{cursor:grabbing}
+.hb-3d-hint{position:absolute; left:50%; bottom:12px; transform:translateX(-50%); z-index:2;
+  display:flex; gap:16px; align-items:center; white-space:nowrap; padding:7px 16px; border-radius:999px;
+  font-size:11px; font-weight:800; letter-spacing:.03em; color:#bcd7ee; pointer-events:none;
+  background:rgba(4,14,24,.52); border:1px solid rgba(140,205,255,.16);
+  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px)}
+.hb-dmg{position:absolute; inset:0; z-index:1; pointer-events:none; opacity:0; transition:opacity .35s;
+  background:radial-gradient(120% 92% at 50% 52%,rgba(255,60,60,0) 56%,rgba(255,50,50,.24) 100%)}
+.hb-dmg.on{opacity:1}
+.hb-dmg.crit{animation:hbPulse 1.5s ease-in-out infinite}
+@keyframes hbPulse{0%,100%{opacity:.5}50%{opacity:1}}
+.hb-dmg-badge{position:absolute; left:50%; bottom:56px; transform:translateX(-50%); z-index:2;
+  display:flex; align-items:center; gap:8px; padding:7px 16px; border-radius:999px;
+  font-size:12px; font-weight:900; color:#ffe3e3; background:rgba(60,10,12,.62);
+  border:1px solid rgba(255,110,110,.5); backdrop-filter:blur(8px); white-space:nowrap}
+.hb-dmg-badge b{color:#fff}
+
+/* ---- ALT DOCK ---- */
+.hb-dock{
+  position:relative; z-index:3; display:flex; flex-direction:column; min-height:0;
+  max-height:min(43vh,440px); padding:clamp(9px,1.4vh,15px) clamp(14px,2.6vw,46px) clamp(11px,1.8vh,20px);
+  background:linear-gradient(180deg,rgba(5,15,26,.66),rgba(3,10,18,.95) 32%,rgba(2,7,13,.99));
+  border-top:1px solid rgba(140,205,255,.16);
+  box-shadow:0 -26px 64px rgba(0,0,0,.5);
+}
+.hb-dock::before{content:''; position:absolute; left:0; right:0; top:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(34,211,238,.55),transparent)}
+.hb-dockhead{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; flex-shrink:0}
+.hb-docktitle{display:flex; align-items:center; gap:10px; min-width:0}
+#harborSubTitle{font-size:11px; font-weight:900; letter-spacing:.18em; text-transform:uppercase; color:var(--hb-cyan);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.hb-back{padding:6px 13px; border-radius:10px; cursor:pointer; font-family:inherit; font-size:11.5px; font-weight:900;
+  letter-spacing:.04em; color:#dcecff; background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.16); transition:all .15s; flex-shrink:0}
+.hb-back:hover{background:rgba(34,211,238,.2); border-color:rgba(34,211,238,.55); transform:translateX(-2px)}
+
+/* ---- NAVİGASYON BUTONLARI ---- */
+.hb-nav{display:flex; gap:8px; flex-wrap:nowrap; min-width:0; overflow-x:auto; padding-bottom:2px; scrollbar-width:none}
+.hb-nav::-webkit-scrollbar{display:none}
+.hb-navbtn{
+  position:relative; display:flex; align-items:center; gap:10px; min-width:132px; padding:10px 16px;
+  border-radius:14px; cursor:pointer; font-family:inherit; text-align:left; color:#d7e9fa;
+  background:linear-gradient(160deg,rgba(12,32,52,.68),rgba(5,16,27,.72));
+  border:1px solid var(--hb-line);
+  transition:transform .16s,background .16s,border-color .16s,box-shadow .16s;
+}
+.hb-navbtn i{font-style:normal; font-size:22px; line-height:1; filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
+.hb-navbtn span{display:flex; flex-direction:column; gap:1px; min-width:0}
+.hb-navbtn b{font-size:13px; font-weight:900; letter-spacing:.1em; white-space:nowrap}
+.hb-navbtn em{font-style:normal; font-size:10.5px; font-weight:700; color:#8fb2cc; opacity:.92; white-space:nowrap}
+.hb-navbtn:hover{transform:translateY(-2px); background:linear-gradient(160deg,rgba(20,54,84,.8),rgba(7,22,36,.82));
+  border-color:var(--hb-line2); box-shadow:0 12px 26px rgba(0,0,0,.36)}
+.hb-navbtn:active{transform:translateY(0)}
+.hb-navbtn.active{
+  background:linear-gradient(150deg,rgba(34,211,238,.28),rgba(31,127,192,.18));
+  border-color:rgba(34,211,238,.78); color:#fff;
+  box-shadow:inset 0 0 0 1px rgba(34,211,238,.28),0 12px 30px rgba(10,120,160,.35)}
+.hb-navbtn.active em{color:#bfe9f5}
+.hb-navbtn.active i{filter:drop-shadow(0 0 10px rgba(34,211,238,.8))}
+.hb-navbtn-leave{border-color:rgba(255,120,110,.34)}
+.hb-navbtn-leave:hover{background:linear-gradient(160deg,rgba(120,26,26,.7),rgba(40,8,10,.8));
+  border-color:rgba(255,120,110,.62)}
+#harbor[data-screen="home"] .hb-navbtn{min-width:150px; padding:13px 18px}
+#harbor[data-screen="home"] .hb-navbtn i{font-size:26px}
+#harbor[data-screen="home"] .hb-navbtn b{font-size:14px}
+/* HB-CHUNK-1B-END */
+
+/* ---- İÇERİK ALANI ---- */
+.hb-content{
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,336px);
+  grid-template-rows:minmax(0,1fr);
+  gap:12px; margin-top:10px; flex:1; min-height:0; min-width:0;
+}
+.harbor-view{display:none; min-height:0; min-width:0}
+.harbor-view.active{display:flex; flex-direction:column; min-height:0;
+  animation:hbViewIn .34s cubic-bezier(.22,.9,.35,1) both}
+@keyframes hbViewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#harborMain,#harborRepairView{grid-column:1/2; min-height:0}
+#harborBody{display:block; overflow-y:auto; min-height:0; flex:1; padding-right:6px; scrollbar-width:thin;
+  scrollbar-color:rgba(140,205,255,.35) transparent}
+#harborRepairBody{display:flex; flex-direction:column; gap:10px; overflow-y:auto; min-height:0; flex:1;
+  padding-right:6px; scrollbar-width:thin; scrollbar-color:rgba(140,205,255,.35) transparent}
+#harborBody::-webkit-scrollbar,#harborRepairBody::-webkit-scrollbar,#borsaList::-webkit-scrollbar,
+#harborStageSell::-webkit-scrollbar,#borsaTrade::-webkit-scrollbar{width:7px}
+#harborBody::-webkit-scrollbar-thumb,#harborRepairBody::-webkit-scrollbar-thumb,#borsaList::-webkit-scrollbar-thumb,
+#harborStageSell::-webkit-scrollbar-thumb,#borsaTrade::-webkit-scrollbar-thumb{background:rgba(140,205,255,.28);border-radius:4px}
+
+/* ---- KART IZGARASI ---- */
+.hb-cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(228px,1fr)); gap:8px; align-content:start}
+.hb-sec{grid-column:1/-1; display:flex; align-items:center; gap:8px; margin:4px 0 0;
+  font-size:10px; font-weight:900; letter-spacing:.2em; text-transform:uppercase; color:#8fd8ff; opacity:.9}
+.hb-sec::after{content:''; flex:1; height:1px; background:linear-gradient(90deg,rgba(140,205,255,.3),transparent)}
+
+/* Ürün kartı (satış) */
+.hb-prod{position:relative; display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px;
+  cursor:pointer; overflow:hidden; text-align:left; font-family:inherit;
+  background:linear-gradient(160deg,rgba(12,32,52,.74),rgba(5,16,27,.82));
+  border:1px solid rgba(255,255,255,.08);
+  transition:transform .15s,border-color .15s,background .15s,box-shadow .15s}
+.hb-prod:hover{transform:translateY(-2px); border-color:rgba(140,205,255,.42); box-shadow:0 12px 26px rgba(0,0,0,.34)}
+.hb-prod.active{border-color:rgba(34,211,238,.8);
+  background:linear-gradient(150deg,rgba(34,211,238,.18),rgba(8,24,40,.86));
+  box-shadow:inset 0 0 0 1px rgba(34,211,238,.22),0 14px 30px rgba(8,80,110,.32)}
+.hb-prod img{width:62px; height:44px; object-fit:contain; flex-shrink:0; filter:drop-shadow(0 4px 9px rgba(0,0,0,.55))}
+.hb-prod .p-main{flex:1; min-width:0}
+.hb-prod .p-name{font-size:13.5px; font-weight:900; color:#f2f9ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.hb-prod .p-sub{font-size:11px; color:#9fbdd6; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.hb-prod .p-right{text-align:right; flex-shrink:0}
+.hb-prod .p-val{font-size:13.5px; font-weight:900; color:var(--hb-gold); font-variant-numeric:tabular-nums}
+.hb-prod .p-tr{font-size:10.5px; font-weight:900; margin-top:2px; white-space:nowrap}
+.hb-prod .p-qty{display:inline-block; margin-top:3px; padding:1px 8px; border-radius:999px; font-size:10px;
+  font-weight:900; color:#cfe6f8; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.1)}
+.p-tr.up{color:var(--hb-green)} .p-tr.down{color:var(--hb-red)} .p-tr.flat{color:#9fb2c4}
+
+/* Boş durum */
+.hb-empty{grid-column:1/-1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:8px; padding:24px 20px; border-radius:18px; text-align:center;
+  background:radial-gradient(120% 100% at 50% 0%,rgba(34,211,238,.10),rgba(5,16,27,.68));
+  border:1px dashed rgba(140,205,255,.32)}
+.hb-empty .e-ico{font-size:42px; line-height:1; filter:drop-shadow(0 8px 20px rgba(0,0,0,.55))}
+.hb-empty .e-t{font-size:15px; font-weight:900; color:#eaf6ff}
+.hb-empty .e-d{font-size:12px; color:#a9c6dd; line-height:1.55; max-width:440px}
+.hb-empty .e-btn{margin-top:4px; padding:10px 22px; border-radius:12px; border:none; cursor:pointer;
+  font-family:inherit; font-size:13px; font-weight:900; color:#04263a;
+  background:linear-gradient(135deg,#83e6ff,#1fa2ff); box-shadow:0 10px 24px rgba(31,162,255,.35)}
+.hb-empty .e-btn:hover{filter:brightness(1.08); transform:translateY(-1px)}
+
+/* Liman ana ekranı özeti */
+.hb-sum{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; grid-column:1/-1}
+.hb-sumcard{padding:12px 14px; border-radius:14px; background:linear-gradient(165deg,rgba(10,30,50,.7),rgba(5,16,27,.76));
+  border:1px solid rgba(255,255,255,.08)}
+.hb-sumcard .s-k{font-size:9.5px; font-weight:900; letter-spacing:.16em; text-transform:uppercase; color:#8fd8ff; opacity:.9}
+.hb-sumcard .s-v{font-size:19px; font-weight:900; color:#f4fbff; margin-top:3px; font-variant-numeric:tabular-nums}
+.hb-sumcard .s-d{font-size:11px; color:#9fbdd6; margin-top:2px; line-height:1.35}
+.hb-hintrow{grid-column:1/-1; font-size:11.5px; color:#a9c6dd; line-height:1.55; display:flex; gap:8px; align-items:flex-start}
+.hb-hintrow b{color:#dff3ff}
+/* HB-CHUNK-2A-END */
+
+/* ---- SAĞ AKSİYON RAYI ---- */
+#harborStageSell{grid-column:2/3; display:flex; flex-direction:column; gap:9px; min-height:0; min-width:0;
+  overflow-y:auto; padding-right:2px; scrollbar-width:thin;
+  animation:hbViewIn .34s cubic-bezier(.22,.9,.35,1) both}
+.hb-actioncard{padding:14px 15px; border-radius:16px; flex-shrink:0;
+  background:linear-gradient(165deg,rgba(10,30,50,.86),rgba(4,14,24,.92));
+  border:1px solid rgba(140,205,255,.22);
+  box-shadow:0 16px 36px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.06)}
+.hb-act-k{font-size:9.5px; font-weight:900; letter-spacing:.18em; text-transform:uppercase; color:#8fd8ff; opacity:.9}
+.hb-act-v{font-size:24px; font-weight:900; color:var(--hb-gold); margin-top:2px; font-variant-numeric:tabular-nums; line-height:1.1}
+.hb-act-d{font-size:11.5px; color:#a9c6dd; line-height:1.45; margin-top:5px}
+.hb-act-d b{color:#dff3ff}
+
+/* Adet seçici */
+.hb-qty{display:flex; align-items:center; gap:8px; margin-top:11px}
+.hb-qty button{width:42px; height:42px; border-radius:12px; cursor:pointer; flex-shrink:0;
+  font-family:inherit; font-size:20px; font-weight:900; color:#dff2ff;
+  background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); transition:all .14s}
+.hb-qty button:hover:not(:disabled){background:rgba(34,211,238,.22); border-color:rgba(34,211,238,.6)}
+.hb-qty button:disabled{opacity:.32; cursor:default}
+.hb-qty .q-val{flex:1; text-align:center; font-size:20px; font-weight:900; color:#f4fbff;
+  font-variant-numeric:tabular-nums; min-width:0}
+.hb-qty .q-val small{display:block; font-size:9.5px; font-weight:800; letter-spacing:.14em;
+  text-transform:uppercase; color:#8fb2cc; margin-top:1px}
+.hb-qty .q-all{width:auto; padding:0 12px; font-size:11.5px; letter-spacing:.06em}
+.hb-total{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-top:11px;
+  padding-top:11px; border-top:1px solid rgba(255,255,255,.1);
+  font-size:11.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#bcd6ea}
+.hb-total b{font-size:23px; font-weight:900; color:var(--hb-green); font-variant-numeric:tabular-nums;
+  letter-spacing:0; text-transform:none}
+#harborStageSell .stage-sell{width:100%; min-height:56px; padding:0 18px; border-radius:15px;
+  display:flex; align-items:center; justify-content:center; gap:9px; border:none; cursor:pointer;
+  font-family:inherit; font-size:16px; font-weight:900; letter-spacing:.03em; color:#04263a;
+  background:linear-gradient(135deg,#5cf3c1,#0f9e6e 70%,#0b7a55);
+  box-shadow:0 16px 34px rgba(12,150,100,.4), inset 0 1px 0 rgba(255,255,255,.42);
+  transition:transform .15s,filter .15s,box-shadow .15s}
+#harborStageSell .stage-sell:hover:not(:disabled){transform:translateY(-2px); filter:brightness(1.07);
+  box-shadow:0 20px 42px rgba(12,180,120,.5), inset 0 1px 0 rgba(255,255,255,.45)}
+#harborStageSell .stage-sell:active:not(:disabled){transform:translateY(0)}
+#harborStageSell .stage-sell:disabled{background:rgba(255,255,255,.09); color:#7f99ae;
+  box-shadow:none; cursor:default; transform:none; filter:none}
+#harborStageSell .stage-sell .pr{font-size:12.5px; font-weight:900; opacity:.92; letter-spacing:0}
+#harborStageSell .stage-sell-all{width:100%; padding:10px 14px; border-radius:11px; cursor:pointer;
+  font-family:inherit; font-size:12px; font-weight:800; color:#dcecff;
+  background:rgba(255,255,255,.06); border:1px solid rgba(140,205,255,.28); transition:all .15s}
+#harborStageSell .stage-sell-all b{color:var(--hb-gold)}
+#harborStageSell .stage-sell-all:hover{background:rgba(34,211,238,.18); color:#fff; transform:translateY(-1px)}
+#harborStageSell .stage-hint{font-size:11px; line-height:1.45; color:#9fbdd6; opacity:.85; text-align:center}
+#harborStageSell .stage-badge{align-self:stretch; display:flex; align-items:center; justify-content:center; gap:7px;
+  padding:9px 13px; border-radius:12px; font-size:11.5px; font-weight:900; letter-spacing:.02em; color:#cfe9ff;
+  background:rgba(6,20,36,.8); border:1px solid rgba(140,205,255,.3); text-align:center}
+#harborStageSell .stage-badge b{color:var(--hb-gold)}
+#harborStageSell .stage-pick{padding:20px 14px; border-radius:15px; text-align:center; font-size:12px;
+  line-height:1.5; color:#a9c6dd; background:rgba(6,20,36,.45); border:1px dashed rgba(140,205,255,.3)}
+/* HB-CHUNK-2B-END */
+
+/* ---- ONARIM PANELİ ---- */
+.hb-repair{display:flex; flex-direction:column; gap:12px; padding:16px; border-radius:16px;
+  background:linear-gradient(165deg,rgba(10,30,50,.78),rgba(4,14,24,.86));
+  border:1px solid rgba(140,205,255,.22); box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.hb-repair .r-head{display:flex; align-items:center; justify-content:space-between; gap:10px}
+.hb-repair .r-title{font-size:15px; font-weight:900; color:#eaf6ff}
+.hb-repair .r-pct{font-size:20px; font-weight:900; color:var(--hb-green); font-variant-numeric:tabular-nums}
+.hb-repair .r-pct.warn{color:var(--hb-gold)}
+.hb-repair .r-pct.bad{color:var(--hb-red)}
+.hb-repair .r-bar{height:16px; border-radius:9px; overflow:hidden; background:rgba(0,0,0,.42);
+  border:1px solid rgba(255,255,255,.14); position:relative}
+.hb-repair .r-fill{height:100%; border-radius:9px; transition:width .3s;
+  background:linear-gradient(90deg,#3ce6b0,#18c6f5); box-shadow:0 0 18px rgba(60,230,176,.4)}
+.hb-repair .r-fill.warn{background:linear-gradient(90deg,#ffd24a,#ff9a3c); box-shadow:0 0 18px rgba(255,190,60,.4)}
+.hb-repair .r-fill.bad{background:linear-gradient(90deg,#ff8a5c,#ff4d4d); box-shadow:0 0 18px rgba(255,90,90,.5)}
+.hb-repair .r-line{display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+  font-size:12px; color:#cfe4f7; opacity:.95}
+.hb-repair .r-line b{font-size:15px; font-weight:900; color:var(--hb-gold)}
+.hb-repair .r-note{font-size:11.5px; line-height:1.5; color:#9fbdd6; opacity:.9;
+  padding-top:10px; border-top:1px solid rgba(255,255,255,.08)}
+.hb-repair-actions{display:flex; gap:9px}
+.hb-repair-actions .mk-wide{flex:1; min-height:50px; font-size:13px}
+
+/* ---- KARGO KARTLARI ---- */
+.hb-cargo{position:relative; display:flex; flex-direction:column; gap:2px; padding:11px 13px;
+  border-radius:14px; text-align:left; cursor:pointer; font-family:inherit; color:#eaf6ff;
+  background:linear-gradient(160deg,rgba(12,32,52,.74),rgba(5,16,27,.82));
+  border:1px solid rgba(255,255,255,.08);
+  transition:transform .15s,border-color .15s,background .15s,box-shadow .15s}
+.hb-cargo:hover:not(:disabled){transform:translateY(-2px); border-color:rgba(140,205,255,.42);
+  box-shadow:0 12px 26px rgba(0,0,0,.34)}
+.hb-cargo.sel{border-color:rgba(34,211,238,.85);
+  background:linear-gradient(150deg,rgba(34,211,238,.16),rgba(8,24,40,.86));
+  box-shadow:inset 0 0 0 1px rgba(34,211,238,.24)}
+.hb-cargo.vip{border-color:rgba(255,210,74,.5);
+  background:linear-gradient(140deg,rgba(62,48,10,.48),rgba(6,20,36,.74))}
+.hb-cargo:disabled{opacity:.5; cursor:default}
+.hb-cargo .c-top{display:flex; align-items:center; justify-content:space-between; gap:8px;
+  font-size:13px; font-weight:900; color:#f2f9ff}
+.hb-cargo .c-top .c-badge{font-size:9.5px; font-weight:900; letter-spacing:.08em; padding:2px 8px; border-radius:999px;
+  color:#04263a; background:linear-gradient(135deg,#ffe28a,#ffb302); flex-shrink:0}
+.hb-cargo .c-route{font-size:11.5px; color:#9fbdd6; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.hb-cargo .c-meta{display:flex; flex-wrap:wrap; gap:5px; margin-top:7px}
+.hb-cargo .c-chip{font-size:10px; font-weight:800; color:#cfe6f8; padding:2px 8px; border-radius:999px;
+  background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); white-space:nowrap}
+.hb-cargo .c-foot{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-top:8px;
+  font-size:11.5px; font-weight:800; color:#bcd6ea}
+.hb-cargo .c-pay{font-size:14px; font-weight:900; color:var(--hb-gold); font-variant-numeric:tabular-nums}
+.hb-cargo .c-pay small{font-size:10px; color:#3ce6b0; font-weight:900; margin-left:5px}
+.hb-deliver{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px;
+  border-radius:13px; background:linear-gradient(140deg,rgba(16,64,54,.5),rgba(5,18,30,.7));
+  border:1px solid rgba(60,230,176,.35)}
+.hb-deliver.vip{border-color:rgba(255,210,74,.55); background:linear-gradient(140deg,rgba(70,56,12,.45),rgba(5,18,30,.7))}
+.hb-deliver .d-info{min-width:0}
+.hb-deliver .d-t{font-size:12.5px; font-weight:900; color:#f2f9ff}
+.hb-deliver .d-s{font-size:11px; color:#a9c6dd; margin-top:2px}
+.hb-deliver .mini-btn{flex-shrink:0}
+/* HB-CHUNK-2C-END */
+
+/* ---- BORSA EKRANI ---- */
+#harborBorsa{
+  display:none; grid-column:1/-1; min-height:0; min-width:0; padding:14px;
+  grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr); gap:12px;
+  border-radius:18px; background:linear-gradient(165deg,rgba(8,22,38,.86),rgba(3,10,18,.94));
+  border:1px solid rgba(140,205,255,.22);
+  box-shadow:0 20px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06)
+}
+#harbor[data-screen="borsa"] #harborBorsa{display:grid; animation:hbViewIn .34s cubic-bezier(.22,.9,.35,1) both}
+#harbor[data-screen="borsa"] #harborStageSell{display:none}
+#harbor[data-screen="borsa"] .hb-content{grid-template-columns:minmax(0,1fr)}
+.borsa-top{grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  font-size:15px; font-weight:900; letter-spacing:.04em; color:#fdf3dd;
+  padding-bottom:10px; border-bottom:1px solid rgba(255,255,255,.1)}
+#borsaMood{font-size:11px; font-weight:900; padding:4px 11px; border-radius:999px;
+  background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); color:var(--hb-gold)}
+.borsa-chartcol{display:flex; flex-direction:column; gap:9px; min-height:0; min-width:0}
+.borsa-listcol{display:flex; flex-direction:column; gap:8px; min-height:0; min-width:0; padding:11px 12px;
+  border-radius:15px; background:rgba(4,14,24,.55); border:1px solid rgba(255,255,255,.07)}
+.borsa-listhead{display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+  font-size:9.5px; font-weight:900; letter-spacing:.16em; text-transform:uppercase; color:#8fd8ff; opacity:.9}
+#borsaSel{display:flex; align-items:center; gap:9px; padding:9px 12px; border-radius:12px;
+  font-size:13px; font-weight:900; color:#eaf6ff; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  background:linear-gradient(120deg,rgba(34,211,238,.16),rgba(31,162,255,.04));
+  border:1px solid rgba(140,205,255,.28); flex-shrink:0}
+#borsaSel .bs-dot{width:9px; height:9px; border-radius:50%; flex-shrink:0; box-shadow:0 0 10px currentColor; background:currentColor}
+#borsaSel .bs-n{overflow:hidden; text-overflow:ellipsis}
+#borsaSel .bs-p{margin-left:auto; color:var(--hb-gold); font-size:15px; white-space:nowrap; font-variant-numeric:tabular-nums}
+#borsaChartWrap{position:relative; height:clamp(150px,25vh,290px); border-radius:14px; overflow:hidden; flex-shrink:0;
+  background:linear-gradient(180deg,rgba(0,0,0,.34),rgba(0,0,0,.12));
+  border:1px solid rgba(255,255,255,.08)}
+#borsaChart{display:block; width:100%; height:100%}
+.borsa-caption{display:flex; justify-content:space-between; font-size:10px; font-weight:800;
+  letter-spacing:.06em; opacity:.75; flex-shrink:0}
+.borsa-caption span:first-child{color:#ff8c8c}
+.borsa-caption span:last-child{color:#3ce6b0}
+.borsa-empty{padding:26px 10px; text-align:center; font-size:12px; opacity:.8; line-height:1.5}
+#borsaTrade{padding:12px 13px; border-radius:15px; flex-shrink:0; display:flex; flex-direction:column; gap:9px;
+  background:linear-gradient(165deg,rgba(10,30,50,.8),rgba(4,14,24,.9));
+  border:1px solid rgba(140,205,255,.22)}
+#borsaTrade .bt-title{display:flex; align-items:center; justify-content:space-between; gap:8px;
+  font-size:9.5px; font-weight:900; letter-spacing:.18em; text-transform:uppercase; color:#8fd8ff}
+.bt-row{display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+  font-size:12px; font-weight:800; color:#bcd6ea}
+.bt-row b{font-size:16px; font-weight:900; color:var(--hb-gold); font-variant-numeric:tabular-nums}
+.bt-row .bt-green{color:var(--hb-green)}
+.bt-actions{display:flex; gap:8px}
+.bt-sell{flex:1; min-height:48px; border:none; border-radius:13px; cursor:pointer; font-family:inherit;
+  font-size:15px; font-weight:900; letter-spacing:.02em; color:#04263a;
+  background:linear-gradient(135deg,#5cf3c1,#0f9e6e 70%,#0b7a55);
+  box-shadow:0 12px 28px rgba(12,150,100,.36), inset 0 1px 0 rgba(255,255,255,.4);
+  transition:transform .15s,filter .15s}
+.bt-sell:hover:not(:disabled){transform:translateY(-2px); filter:brightness(1.08)}
+.bt-sell:disabled{background:rgba(255,255,255,.09); color:#7f99ae; box-shadow:none; cursor:default; transform:none}
+.bt-off{font-size:11.5px; color:#a9c6dd; text-align:center; line-height:1.45; padding:4px 0}
+#borsaList{display:flex; flex-direction:column; gap:5px; overflow-y:auto; max-height:none; flex:1; min-height:0;
+  padding-right:3px; scrollbar-width:thin}
+.borsa-row{display:flex; align-items:center; gap:10px; padding:9px 11px; border-radius:11px; cursor:pointer;
+  transition:background .15s,border-color .15s,transform .15s;
+  background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07)}
+.borsa-row:hover{background:rgba(34,211,238,.14); border-color:rgba(140,205,255,.4); transform:translateX(2px)}
+.borsa-row.active{background:linear-gradient(120deg,rgba(34,211,238,.22),rgba(31,162,255,.08));
+  border-color:rgba(140,205,255,.6); box-shadow:inset 0 0 0 1px rgba(140,205,255,.24)}
+.borsa-ico{font-size:17px; width:24px; text-align:center; flex-shrink:0}
+.borsa-main{flex:1; min-width:0}
+.borsa-name{font-size:12.5px; font-weight:900; color:#eaf6ff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.borsa-stock{font-size:10.5px; opacity:.75; margin-top:1px; color:#bcd6ea}
+.borsa-bars{display:flex; align-items:flex-end; gap:1px; height:22px; width:38px; flex-shrink:0}
+.borsa-bars i{flex:1; border-radius:1px; min-height:2px; display:block}
+.borsa-bars i.up{background:linear-gradient(180deg,#5cf3c1,#0f9e6e)}
+.borsa-bars i.down{background:linear-gradient(180deg,#ff8c8c,#c02b2b)}
+.borsa-price{font-size:13px; font-weight:900; color:var(--hb-gold); white-space:nowrap; font-variant-numeric:tabular-nums}
+.borsa-chg{font-size:11px; font-weight:900; min-width:62px; text-align:right; white-space:nowrap}
+.borsa-chg.up{color:var(--hb-green)}
+.borsa-chg.down{color:var(--hb-red)}
+.borsa-chg.flat{color:#9fb2c4}
+/* HB-CHUNK-3A-END */
+
+/* ---- DUYARLI TASARIM ---- */
+@media (max-width:1600px){
+  .hb-navbtn{min-width:120px; padding:9px 13px}
+  .hb-navbtn i{font-size:20px}
+  #harbor[data-screen="home"] .hb-navbtn{min-width:138px; padding:12px 16px}
+  .hb-content{grid-template-columns:minmax(0,1fr) minmax(0,312px); gap:10px}
+  .hb-cards{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+}
+@media (max-height:820px){
+  .hb-topbar{padding-top:8px; padding-bottom:6px}
+  .hb-dock{max-height:46vh; padding-top:8px; padding-bottom:10px}
+  .hb-content{margin-top:8px}
+  .hb-3d-hint{bottom:8px; padding:5px 12px; font-size:10px}
+  #borsaChartWrap{height:clamp(140px,24vh,240px)}
+}
+@media (max-width:1180px){
+  .hb-navbtn em{display:none}
+  .hb-navbtn{min-width:0}
+  .hb-navbtn span{display:none}
+  #harbor[data-screen="home"] .hb-navbtn span{display:flex}
+  #harbor[data-screen="home"] .hb-navbtn{min-width:0; flex:1; justify-content:center; flex-direction:column; gap:5px}
+  .hb-nav{flex:1; justify-content:flex-end}
+}
+@media (max-width:980px){
+  .hb-content{grid-template-columns:minmax(0,1fr)}
+  #harborStageSell{grid-column:1/2}
+  #harbor[data-screen="borsa"] #harborBorsa{grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto; overflow-y:auto}
+  .borsa-listcol{max-height:46vh}
+  .hb-sum{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hb-topbar{flex-wrap:wrap; gap:8px}
+  .hb-stats{justify-content:flex-start}
+  .hb-stats .hstat{min-width:88px; padding:6px 11px}
+  .hb-stats .hstat .v{font-size:13.5px}
+}
+@media (max-width:720px){
+  #harbor.open{grid-template-rows:auto minmax(150px,36vh) auto}
+  .hb-porttag{display:none}
+  #harborTitle{font-size:18px}
+  #harborSub{max-width:70vw; font-size:10.5px}
+  .hb-stats .hstat:nth-child(4){display:none}
+  .hb-stats .hstat{min-width:0; flex:1 1 0; padding:5px 8px; text-align:center}
+  .hb-stats .hstat .k{font-size:8px; letter-spacing:.1em}
+  .hb-stats .hstat .v{font-size:12.5px}
+  .hb-dock{max-height:58vh; padding-left:10px; padding-right:10px}
+  .hb-dockhead{gap:8px}
+  .hb-nav{flex:1 1 100%; justify-content:flex-start}
+  .hb-navbtn{flex:1; min-width:0; justify-content:center; flex-direction:column; gap:4px; padding:8px 6px}
+  .hb-navbtn span{display:flex; align-items:center}
+  .hb-navbtn b{font-size:10px; letter-spacing:.04em}
+  .hb-navbtn em{display:none}
+  #harbor[data-screen="home"] .hb-navbtn b{font-size:10.5px}
+  #harbor[data-screen="home"] .hb-navbtn i{font-size:20px}
+  .hb-cards{grid-template-columns:1fr}
+  .hb-prod img{width:52px; height:38px}
+  .hb-empty{padding:18px 14px}
+  .hb-empty .e-ico{font-size:34px}
+  .hb-content{grid-template-columns:minmax(0,1fr); gap:8px}
+  .hb-3d-hint span:last-child{display:none}
+  .stage-name{font-size:16px}
+  .stage-tag{font-size:9px}
+  #borsaTrade{padding:10px}
+  .bt-sell{min-height:44px; font-size:14px}
+  .hb-repair{padding:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  #harbor.open,.harbor-view.active,#harborStageSell,#harborBorsa,.hb-dmg.crit{animation:none!important}
+  .hb-navbtn,.hb-prod,.hb-cargo,.stage-sell{transition:none!important}
+}
+/* HB-CHUNK-3B-END */
+
+/* Liman ana ekranı tek sütun (aksiyon rayı yok) */
+#harbor[data-screen="home"] .hb-content{grid-template-columns:minmax(0,1fr)}
+#harbor[data-screen="home"] #harborStageSell{display:none}
+#harborStage{display:flex; flex-direction:column; gap:0; max-height:none; min-height:0}
+#harborBorsa{max-height:none; width:auto; align-self:stretch}
+#harborStageSell .stage-sell-all:disabled{opacity:.4; cursor:default; transform:none}
+#harborStageSell .stage-sell-all:disabled:hover{background:rgba(255,255,255,.06); color:#dcecff; transform:none}
+
+/* Liman açıkken oyun HUD'u 3D sahnenin üzerinden sızmasın */
+body.harbor-open .hud,
+body.harbor-open #dockPrompt,
+body.harbor-open #modeHud,
+body.harbor-open #eventLog,
+body.harbor-open #fpsRow,
+body.harbor-open #rainLens,
+body.harbor-open #uwTint,
+body.harbor-open #achPop,
+body.harbor-open #workerPop{display:none !important}
+/* Satış ekranı: model ortada, ürün adı modelin ALTINDA */
+#harbor[data-screen="sell"] .hb-stage{flex-direction:column-reverse}
+#harbor[data-screen="sell"] .hb-stage-head{padding:4px 22px 10px}
+.borsa-chartcol{overflow-y:auto; scrollbar-width:thin; padding-right:2px}
+/* HB-CHUNK-3C-END */
+
