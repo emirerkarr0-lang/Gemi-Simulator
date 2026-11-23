@@ -213,3 +213,19 @@ CULL.drop(obj);            // sahneden kalkan nesneyi kayıttan düşür
 ```
 
 `cy` = nesne konumuna göre dikey merkez kayması, `r` = kapsül yarıçapı, `range` = kameraya maksimum yatay uzaklık. Değerler `script.js` içindeki `CULL` bloğunda tanımlıdır.
+
+## Son güncellemeler (v29)
+
+- **Turbo barı düzeltildi:** cooldown bitince bar yeniden **yeşil (HAZIR)** olur (önceden kırmızı kalıyordu).
+- **Gemi başına gövde:** her geminin gövde durumu kendine aittir; gemi değiştirince veya yeni gemi alınca önceki geminin hasarı **taşınmaz** (`shipHull`, `hullMaxOf`).
+- **Hasar görselleri:** çarpmada çarpma noktasında gövde **içe göçer + kararır** (`dentHull` / `collisionDent`); fırtınada **yelkenler yırtılır** (`tearSail`). **Yelkensiz (motorlu) gemiler fırtınada hasar almaz.** Hasar büyüdükçe göçme/yırtılma artar.
+- **Limanda süreli tamir:** tamir artık anında değil; **çekiç animasyonu** eşliğinde sürer, üstte «Gemi tamir ediliyor…» yazar, bitince göçme/yırtıklar giderilir (`repairJob`, `startRepairHammer`, `updateRepair`).
+- **Sandbox paneli:** sandbox dünyasında sağ altta **hava durumu**, **saat** ve **model ekleme** (gemi/sandık/varil) kontrolleri (`#sandboxPanel`, `sbSpawn`, `updateSandbox`).
+- **Minimap sadeleşti:** yalnız **adalar + balık sürüleri** (+ oyuncu oku). Liman/hazine/X işareti/işçi burada gösterilmez → büyük harita gerekir.
+
+## v30 — Sandbox menüsü, tamir ekranı, hasar görselleri
+
+- **Hasar görselleri KALDIRILDI:** gövde göçmesi ve yelken yırtılması (vertex deformasyonu) artık yok; hasar yalnızca sayısal (`ship.hull`) tutulur. Yelkensiz gemilerin fırtınada hasar almaması korunur.
+- **Gemi tamir ekranı:** limanda tamir başlatılınca arka plan kararır; ekranda **beyaz çekiç + beyaz gemi animasyonu** ve büyük **«Gemi Tamir Ediliyor»** yazısı, yanında **ilerleme %** ve **kalan süre** görünür (`#repairOverlay`, `updateRepair`). Süre hasarla orantılıdır (1.5–15 sn). 3D çekiç kaldırıldı.
+- **Sandbox menüsü (🧪 düğmesiyle aç/kapa):** zaman ileri/geri, **zaman hızlandır/yavaşlat** (×0.25–×10), **zaman durdur/devam**, hava durumu, gemi hızı (×0.25–×6), gemi dayanıklılık (±30), anında tamir, tüm yükseltmeler, tüm olta/kürek/eşya, tüm gemiler, envantere rastgele eşya ekle/boşalt, limanlar arası teleport ve dünyayı sıfırlama.
+- **Spawn:** gemi, varil, balık ve **nadirlik seçilebilir hazine** (Sıradan/Nadir/Efsanevi/Mitik); «Sahneyi Temizle» doğan modelleri kaldırır (`sbSpawn`, `sbSpawnFish`, `sbSpawnChest`, `sbClear`).

@@ -64,6 +64,61 @@
 <div id="fpsRow" style="display:none">FPS: <b id="fpsTxt">—</b> <span id="fpsMs"></span></div>
 <div id="dockPrompt"></div>
 <div id="modeHud"></div>
+
+<!-- SANDBOX PANELİ — yalnız sandbox dünyasında; 🧪 düğmesiyle açılır/kapanır -->
+<div id="sandboxPanel" style="display:none">
+  <div class="sb-head"><span class="sb-title">🧪 Sandbox</span><button id="sbClose" class="sb-x" type="button">✕</button></div>
+  <div class="sb-scroll">
+    <div class="sb-lbl">Zaman</div>
+    <div class="sb-row">
+      <button type="button" data-sbt="-6">−6s</button>
+      <button type="button" data-sbt="-1">−1s</button>
+      <span id="sbClock">10:00</span>
+      <button type="button" data-sbt="1">+1s</button>
+      <button type="button" data-sbt="6">+6s</button>
+    </div>
+    <div class="sb-row">
+      <button type="button" data-sbts="0.25">×0.25</button>
+      <button type="button" data-sbts="1">×1</button>
+      <button type="button" data-sbts="2">×2</button>
+      <button type="button" data-sbts="5">×5</button>
+      <button type="button" data-sbts="10">×10</button>
+      <button type="button" id="sbPause" data-sbp="1">⏸ Durdur</button>
+    </div>
+    <div class="sb-lbl">Hava Durumu</div>
+    <div class="sb-row" id="sbWeather"></div>
+    <div class="sb-lbl">Gemi Ayarları</div>
+    <div class="sb-row"><span class="sb-mini">Hız</span><button type="button" data-sbspd="-25">−</button><span id="sbSpeed">×1.0</span><button type="button" data-sbspd="25">+</button></div>
+    <div class="sb-row"><span class="sb-mini">Dayanıklılık</span><button type="button" data-sbhull="-30">−30</button><span id="sbHull">100</span><button type="button" data-sbhull="30">+30</button></div>
+    <div class="sb-row"><button type="button" id="sbRepair">🔧 Tamir Et</button><button type="button" id="sbUpgrades">⬆ Tüm Yükseltmeler</button></div>
+    <div class="sb-row"><button type="button" data-sbgear="rods">🎣 Oltalar</button><button type="button" data-sbgear="paddles">⛏ Kürekler</button><button type="button" data-sbgear="items">🛍️ Eşyalar</button></div>
+    <div class="sb-row"><button type="button" id="sbAllShips">🚢 Tüm Gemiler</button></div>
+    <div class="sb-lbl">Spawn</div>
+    <div class="sb-row">
+      <button type="button" data-sbs="ship">🚢 Gemi</button>
+      <button type="button" data-sbs="barrel">🛢️ Varil</button>
+      <button type="button" data-sbs="fish">🐟 Balık</button>
+    </div>
+    <div class="sb-row" id="sbChestRow"></div>
+    <div class="sb-row"><button type="button" data-sbs="clear">🧹 Sahneyi Temizle</button></div>
+    <div class="sb-lbl">Envanter</div>
+    <div class="sb-row"><button type="button" id="sbInvAdd">➕ Rastgele Eşya</button><button type="button" id="sbInvClear">🗑 Boşalt</button></div>
+    <div class="sb-lbl">Teleport (Liman)</div>
+    <div class="sb-row" id="sbPorts"></div>
+    <div class="sb-lbl">Reset</div>
+    <div class="sb-row"><button type="button" id="sbReset" class="sb-danger">♻ Dünyayı Sıfırla</button></div>
+  </div>
+</div>
+<button id="sbToggle" class="hud panel" type="button" title="Sandbox menüsü" style="display:none">🧪</button>
+
+<!-- TAMİR EKRANI — arka plan kararır; beyaz çekiç beyaz gemiye vurur + kalan süre -->
+<div id="repairOverlay">
+  <div class="ro-inner">
+    <div class="ro-anim"><span class="ro-ship">🚢</span><span class="ro-hammer">🔨</span></div>
+    <div class="ro-text">Gemi Tamir Ediliyor</div>
+    <div class="ro-sub"><b id="repairPct">0%</b> · kalan <b id="repairSec">0</b> sn</div>
+  </div>
+</div>
 <div id="workerPop"></div>
 
 <!-- AKTİF GÖREV — üstte kalan görev toast'ı -->
@@ -278,7 +333,7 @@
       <button class="menu-btn" data-shop="Kürek Mağazası">Kürek Mağazası</button>
       <button class="menu-btn" data-shop="Gemi Özelleştirme">Gemi Özelleştirme</button>
       <button class="menu-btn" data-shop="Gemi Yükseltmeleri">Gemi Yükseltmeleri</button>
-      <button class="menu-btn" data-shop="İşçi Kaptanlar">👷 İşçi Kaptanlar</button>
+      <button class="menu-btn" data-shop="İşçi Kaptanlar">İşçi Kaptanlar</button>
       <button class="menu-btn" data-shop="Eşyalar">Eşyalar</button>
     </div>
     <div class="menu-screen" id="menuSub">

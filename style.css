@@ -1416,7 +1416,52 @@ body.harbor-open #dockPrompt,
 body.harbor-open #modeHud,
 body.harbor-open #fpsRow,
 body.harbor-open #rainLens,
+body.harbor-open #sandboxPanel,
 body.harbor-open #workerPop{display:none !important}
+body.in-menu #sandboxPanel{display:none !important}
+/* ---- SANDBOX PANELİ (hava / saat / model ekleme) — yalnız sandbox dünyasında görünür ---- */
+#sandboxPanel{position:fixed; right:16px; top:70px; z-index:22; width:470px; max-width:calc(100vw - 32px);
+  display:flex; flex-direction:column; gap:8px; padding:14px 15px; border-radius:16px;
+  font-size:12px; color:#eaf6ff;
+  background:linear-gradient(160deg,rgba(16,54,88,.94),rgba(5,18,32,.96));
+  border:1px solid rgba(143,216,255,.42); box-shadow:0 12px 30px rgba(0,0,0,.5)}
+#sandboxPanel .sb-title{font-size:12.5px; font-weight:900; letter-spacing:.04em; color:#8fd8ff}
+#sandboxPanel .sb-lbl{font-size:10px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; opacity:.7; margin-top:2px}
+#sandboxPanel .sb-row{display:flex; flex-wrap:wrap; gap:5px; align-items:center}
+#sandboxPanel button{font-family:inherit; font-size:11px; font-weight:800; cursor:pointer;
+  padding:5px 8px; border-radius:9px; color:#dcecff; background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.14)}
+#sandboxPanel button:hover{background:rgba(31,162,255,.22)}
+#sandboxPanel button.on{color:#04263a; background:linear-gradient(135deg,#5cf3c1,#0f9e6e); border-color:transparent}
+#sandboxPanel .sb-time span{min-width:48px; text-align:center; font-weight:900; color:#ffd24a; font-variant-numeric:tabular-nums}
+#sandboxPanel .sb-head{display:flex; align-items:center; justify-content:space-between; gap:8px}
+#sandboxPanel .sb-x{padding:2px 9px; font-size:12px}
+#sandboxPanel .sb-scroll{display:flex; flex-direction:column; gap:6px; max-height:calc(100vh - 140px); overflow-y:auto; scrollbar-width:thin}
+#sandboxPanel .sb-mini{font-size:10px; font-weight:800; opacity:.82; min-width:66px}
+#sandboxPanel #sbSpeed,#sandboxPanel #sbHull{min-width:46px; text-align:center; font-weight:900; color:#ffd24a; font-variant-numeric:tabular-nums}
+#sandboxPanel #sbClock{min-width:48px; text-align:center; font-weight:900; color:#ffd24a; font-variant-numeric:tabular-nums}
+#sandboxPanel .sb-danger{color:#ffdede; background:rgba(200,40,40,.28); border-color:rgba(255,120,120,.42)}
+#sandboxPanel .sb-danger:hover{background:rgba(230,60,60,.42)}
+#sbToggle{position:fixed; left:286px; top:12px; z-index:12; width:auto; padding:8px 11px; font-size:14px; cursor:pointer;
+  color:#dcecff; line-height:1; display:flex; align-items:center; gap:5px}
+#sbToggle:hover{background:rgba(31,162,255,.22)}
+body.harbor-open #sbToggle{display:none !important}
+
+/* ---- TAMİR EKRANI: arka plan kararır, beyaz çekiç beyaz gemiye vurur ---- */
+#repairOverlay{position:fixed; inset:0; z-index:120; display:none; align-items:center; justify-content:center;
+  background:rgba(0,0,0,.74)}
+#repairOverlay.open{display:flex}
+#repairOverlay .ro-inner{text-align:center; color:#fff}
+#repairOverlay .ro-anim{position:relative; display:inline-block; font-size:66px; line-height:1; margin-bottom:12px}
+#repairOverlay .ro-anim .ro-ship{display:inline-block; filter:brightness(0) invert(1)}
+#repairOverlay .ro-anim .ro-hammer{position:absolute; left:52%; top:-10px; font-size:42px;
+  transform-origin:14% 86%; filter:brightness(0) invert(1); animation:roHammer .7s ease-in-out infinite}
+@keyframes roHammer{
+  0%{transform:rotate(-48deg)} 55%{transform:rotate(12deg)} 100%{transform:rotate(-48deg)}}
+#repairOverlay .ro-text{font-size:34px; font-weight:900; letter-spacing:.02em; color:#fff; text-shadow:0 3px 18px rgba(0,0,0,.75)}
+#repairOverlay .ro-sub{margin-top:10px; font-size:16px; font-weight:800; color:#dfe9f5}
+#repairOverlay .ro-sub b{color:#ffd24a; font-variant-numeric:tabular-nums}
+@media (max-width:700px){ #repairOverlay .ro-text{font-size:24px} #repairOverlay .ro-anim{font-size:48px} #repairOverlay .ro-anim .ro-hammer{font-size:30px} }
 /* Satış ekranı: model ortada, ürün adı modelin ALTINDA */
 #harbor[data-screen="sell"] .hb-stage{flex-direction:column-reverse}
 #harbor[data-screen="sell"] .hb-stage-head{padding:4px 22px 10px}
