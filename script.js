@@ -8789,7 +8789,12 @@ loadWorldSaves();
   for (let i = worlds.length - 1; i >= 0; i--) {
     const w = worlds[i];
     if (w && (/\s\(MP\)$/.test(w.name) || w.name === 'Çok Oyunculu Dünya')) {
-      try { localStorage.removeItem(worldSaveKey(w.id)); } catch (_) {}
+      try {
+        const oldKey = worldSaveKey(w.id), newKey = worldSaveKey('mpw' + (w.seed >>> 0));
+        const raw = localStorage.getItem(oldKey);
+        if (raw && !localStorage.getItem(newKey)) localStorage.setItem(newKey, raw);   // eski ilerlemeyi koru
+        localStorage.removeItem(oldKey);
+      } catch (_) {}
       worlds.splice(i, 1);
     }
   }
@@ -8855,18 +8860,21 @@ function mpJoinWorld(seed, worldName) {
     return;
   }
   mpPrevWorldId = activeWorld ? activeWorld.id : null;
+  if (activeWorld) { try { saveGame(); } catch (_) {} }      // önceki dünyayı koru
+  const tmpId = 'mpw' + seed;                                 // tohum bazlı SABİT MP kimliği → tekrar girişte aynı kayıt
+  let saved = null;
+  try { const raw = localStorage.getItem(worldSaveKey(tmpId)); if (raw) saved = JSON.parse(raw); } catch (_) {}
   const tmp = {
-    id: 'mp' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36),
-    name: (worldName || 'Çok Oyunculu Dünya'), mode: 'normal', seed,
-    created: Date.now(), save: null, mp: true,
+    id: tmpId, name: (worldName || 'Çok Oyunculu Dünya'), mode: 'normal', seed,
+    created: Date.now(), save: saved, mp: true,
   };
-  mpTempWorldId = tmp.id;
-  applyWorld(tmp);
+  mpTempWorldId = tmpId;
+  applyWorld(tmp);          // kayıt varsa loadFrom ile ilerleme geri gelir
   startGame();
 }
 function mpGuestCleanup() {
   if (mpTempWorldId) {
-    try { localStorage.removeItem(worldSaveKey(mpTempWorldId)); } catch (_) {}
+    try { saveGame(); } catch (_) {}          // MP ilerlemesini KAYDET (silme) → tekrar girince devam eder
     const prev = mpPrevWorldId ? worlds.find(w => w.id === mpPrevWorldId) : null;
     mpTempWorldId = null; mpPrevWorldId = null;
     if (prev) { applyWorld(prev); }
