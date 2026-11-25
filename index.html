@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -69,7 +69,7 @@
 
 <!-- OYUN İÇİ SOHBET — sol orta; yalnız bir dünyaya bağlıyken görünür -->
 <div id="mpChatHud">
-  <div class="mch-head">💬 Sohbet</div>
+  <div class="mch-head"><span>💬 Sohbet <i class="mch-key">T</i></span><button id="mpChatHudClose" class="mch-x" type="button" title="Gizle">✕</button></div>
   <div id="mpChatLog" class="mch-log"></div>
   <div class="mch-row">
     <input id="mpChatHudInput" type="text" maxlength="160" placeholder="Mesaj yaz... (Enter)" autocomplete="off">
@@ -202,6 +202,10 @@
           <div class="mp-hosttitle">📤 Paylaşılacak dünya</div>
           <div id="mpHostName" class="mp-hostname">—</div>
         </div>
+        <div id="mpHostCfg" class="mp-hostcfg" style="display:none">
+          <label class="mp-check"><input type="checkbox" id="mpFresh"> Herkes sıfırdan başlasın (eşit koşullar)</label>
+          <div class="mp-row2"><span>Maks. oyuncu</span><input id="mpMaxPlayers" class="wc-input mp-num" type="number" min="2" max="12" value="8"></div>
+        </div>
       </div>
       <div class="mp-col">
         <label class="wc-lbl" for="mpName">Oyuncu İsmi</label>
@@ -225,6 +229,13 @@
           <div class="mp-payrow">
             <input id="mpPayAmt" class="wc-input" type="number" min="1" step="1" placeholder="Miktar ₺" autocomplete="off">
             <button id="mpPaySend" class="mp-send" type="button" title="Gönder">💸</button>
+          </div>
+        </div>
+        <div id="mpHostTools" class="mp-hosttools" style="display:none">
+          <div class="wc-lbl" style="margin-top:8px">Kurucu Araçları</div>
+          <div class="mp-hostrow">
+            <button id="mpClearBans" class="menu-btn mp-tool" type="button">🧹 Banları Temizle</button>
+            <button id="mpCloseRoom" class="menu-btn mp-tool mp-danger" type="button">⛔ Dünyayı Kapat</button>
           </div>
         </div>
       </div>
@@ -384,7 +395,7 @@
       <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button class="menu-btn" data-shop="Balık Defteri">Balık Defteri</button>
-      <button id="menuMulti" class="menu-btn">🌐 Çok Oyunculu</button>
+      <button id="menuMulti" class="menu-btn">Çok Oyunculu</button>
       <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
       <div class="menu-ship">
         <button id="prevShip" class="menu-arrow">◀</button>
@@ -422,6 +433,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=31"></script>
+<script type="module" src="script.js?v=32"></script>
 </body>
 </html>

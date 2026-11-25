@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=23';
-import { MP } from './multiplayer.js?v=3';
+import { MP } from './multiplayer.js?v=4';
 
 /* ============================================================
    YARDIMCILAR
@@ -2160,7 +2160,7 @@ function updateEnvironment(dt) {
   if (lighthouseBeam) { lighthouseBeam.rotation.y = T*0.8; lighthouseBeam.visible = true; }
   for (const pl of harborLamps) pl.intensity = nightF*26;
   const mdl = models[ship.idx]; if (mdl) mdl.lights.forEach(l => l.intensity = nightF*mdl.lampI);
-  if (ship.model && ship.model.spot) ship.model.spot.intensity = nightF*90;
+  if (ship.model && ship.model.spot) ship.model.spot.intensity = nightF*190;
   // şimşek
   if (cur.storm > 0.6) { nextStrike -= dt; if (nextStrike <= 0) { strike(); nextStrike = rnd(3,10); } }
   flash *= Math.exp(-dt*7);
@@ -3866,7 +3866,7 @@ function applyUpgrades() {
   }
   m.upgG = g; m.group.add(g);
   if (items.lantern && !m.spot) {
-    const spot = new THREE.SpotLight(0xfff2cc, 0, 90, 0.55, 0.5, 1.2);
+    const spot = new THREE.SpotLight(0xfff2cc, 0, 320, 0.95, 0.45, 1.0);
     spot.position.set(0, dY + 2.2, L*0.2);
     spot.target.position.set(0, -1, L*1.6);
     m.group.add(spot, spot.target);
@@ -5380,6 +5380,8 @@ function renderWorlds(board) {
     + '<span class="wgal-count">' + worlds.length + ' / ' + MAX_WORLDS + '</span>';
   wrap.appendChild(head);
   const wLocked = mpWorldLocked();
+  const mpOn = (typeof MP !== 'undefined' && MP.isJoined) ? MP.isJoined() : false;
+  const mpRoom = (typeof MP !== 'undefined' && MP.currentWorldId) ? MP.currentWorldId() : null;
   if (wLocked) {
     const b = document.createElement('div'); b.className = 'wgal-locked';
     b.textContent = '🌐 Çok oyunculu dünyadasın — ayrılana kadar dünya oluşturma/değiştirme kapalı.';
@@ -5404,21 +5406,30 @@ function renderWorlds(board) {
       + '<div class="wg-meta">💰 ' + worldSaveMoney(w) + '</div>'
       + '<div class="wg-seed">🌱 tohum ' + (w.seed >>> 0) + ' · 🗓️ ' + new Date(w.created).toLocaleDateString('tr-TR') + '</div>'
       + '<div class="wg-btns"><button class="wg-play" type="button">▶ ' + (isAct ? 'Devam Et' : 'Oyna') + '</button>'
-      + '<button class="wg-share" type="button" title="Multiplayer olarak paylaş">🌐</button>'
+      + (mpOn && mpRoom === w.id
+          ? '<button class="wg-mpstop" type="button" title="MP dünyasını kapat">⛔</button>'
+          : '<button class="wg-mpstart" type="button" title="Multiplayer olarak başlat">🌐</button>')
       + '<button class="wg-del' + (delArm === w.id ? ' armed' : '') + '" type="button">'
       + (delArm === w.id ? '⚠️ Emin?' : '🗑') + '</button></div></div>';
     card.querySelector('.wg-play').addEventListener('click', () => enterWorld(w.id));
-    card.querySelector('.wg-share').addEventListener('click', (ev) => {
+    const btnMp = card.querySelector('.wg-mpstart');
+    if (btnMp) btnMp.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (!activeWorld || activeWorld.id !== w.id) enterWorld(w.id);
       else if (!started) startGame();
       MP.openPanel();
     });
+    const btnStop = card.querySelector('.wg-mpstop');
+    if (btnStop) btnStop.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      MP.stopMP();
+      setTimeout(() => renderWorlds(board), 60);
+    });
     card.querySelector('.wg-del').addEventListener('click', () => {
       if (delArm !== w.id) { delArm = w.id; renderWorlds(board); return; }
       delArm = null; deleteWorld(w.id);
     });
-    if (wLocked) card.querySelectorAll('button').forEach(b => { b.disabled = true; b.style.opacity = '.5'; b.style.cursor = 'not-allowed'; });
+    if (wLocked) card.querySelectorAll('button').forEach(b => { if (!b.classList.contains('wg-mpstop')) { b.disabled = true; b.style.opacity = '.5'; b.style.cursor = 'not-allowed'; } });
     gal.appendChild(card);
   });
   const add = document.createElement('button');
@@ -8849,6 +8860,17 @@ function mpJoinWorld(seed, worldName) {
 function mpWorldLocked() {
   try { return MP.isJoined ? MP.isJoined() : false; } catch (_) { return false; }
 }
+function mpSpawnAt(x, z) { ship.x = +x || 0; ship.z = +z || 0; ship.v = 0; ship.thr = 0; }
+function mpFreshStart() {
+  resetRun();
+  everStarted = true;
+  selectShip(0);
+  if (ship.model) { ship.hullMax = hullMaxOf(ship.model); ship.hull = ship.hullMax; shipHull[ship.idx] = { hull: ship.hull }; }
+  applyItems(); applyUpgrades(); applyPaint();
+  updateMoney(false);
+  saveGame();
+  toast('🌐 Bu MP dünyasında herkes sıfırdan başladı (eşit koşullar)');
+}
 function mpAddMoney(d) { d = Math.round(+d || 0); if (!d) return; money += d; updateMoney(); saveGame(); }
 function mpGetWorldState() {
   return {
@@ -8889,6 +8911,10 @@ MP.init({
   removeBarrel: mpRemoveBarrel,
   getWorldState: mpGetWorldState,
   markTreasureTaken: mpMarkTreasureTaken,
+  saveNow: () => { try { saveGame(); } catch (_) {} },
+  kickToMenu: () => { try { pauseGame(); } catch (_) {} },
+  freshStartMP: mpFreshStart,
+  spawnAt: mpSpawnAt,
   playHorn: hornSound,
 });
 

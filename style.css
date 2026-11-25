@@ -1596,3 +1596,25 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
 .mp-payrow .wc-input{flex:1;min-width:0}
 .mp-payrow .mp-send{width:44px}
 
+/* kurucu ayarları ve araçları */
+.mp-hostcfg{margin-top:10px;padding:9px 11px;border-radius:11px;background:rgba(31,162,255,.08);border:1px solid rgba(143,216,255,.22);display:flex;flex-direction:column;gap:7px}
+.mp-check{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#cfe4f7;cursor:pointer}
+.mp-check input{accent-color:#18c6f5;width:16px;height:16px}
+.mp-row2{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:#9fbdd6}
+.mp-num{width:70px !important;padding:6px 8px !important;text-align:center}
+.mp-hosttools{margin-top:6px}
+.mp-hostrow{display:flex;gap:6px}
+.mp-tool{flex:1;font-size:11px !important;padding:8px 6px !important}
+.mp-kick,.mp-ban{margin-left:4px;width:28px;height:28px;flex-shrink:0;border-radius:8px;border:1px solid rgba(255,120,120,.4);
+  background:rgba(120,30,30,.35);color:#ffd0d0;cursor:pointer;font-size:12px;line-height:1}
+.mp-kick:hover,.mp-ban:hover{background:rgba(160,40,40,.5)}
+.mch-head{display:flex;align-items:center;justify-content:space-between}
+.mch-key{font-style:normal;font-size:9px;font-weight:900;background:rgba(255,255,255,.18);border-radius:5px;padding:1px 5px;margin-left:4px;color:#eaf6ff}
+.mch-x{border:none;background:transparent;color:#9fbdd6;cursor:pointer;font-size:13px;line-height:1;padding:0 2px}
+.mch-x:hover{color:#fff}
+.wg-mpstart,.wg-mpstop{padding:8px 10px;border-radius:9px;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;
+  color:#cfe9ff;background:rgba(31,162,255,.22);border:1px solid rgba(143,216,255,.45)}
+.wg-mpstart:hover{background:rgba(31,162,255,.4)}
+.wg-mpstop{color:#ffd0d0;background:rgba(120,30,30,.4);border-color:rgba(255,120,120,.5)}
+.wg-mpstop:hover{background:rgba(160,40,40,.55)}
+

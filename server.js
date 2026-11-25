@@ -89,22 +89,26 @@ wss.on('connection', (ws) => {
         const wid = String(m.worldId || '').slice(0, 48) || ('w' + id);
         let r = rooms.get(wid);
         if (r && r.hostId !== id) { send(ws, { t: 'error', code: 'hosted', msg: 'Bu dünya zaten paylaşılıyor.' }); return; }
+        const maxP = Math.max(2, Math.min(12, m.maxPlayers | 0 || 8));
+        const fresh = !!m.fresh;
         if (!r) {
           r = {
             id: wid, name: String(m.worldName || 'Dünya').slice(0, 24),
             seed: (m.seed >>> 0) || 0, password: String(m.password || ''),
             hostId: id, hostName: name, players: new Map(),
+            banned: new Set(), maxPlayers: maxP, fresh,
           };
           rooms.set(wid, r);
         } else {
           r.password = String(m.password || '');
           r.name = String(m.worldName || r.name).slice(0, 24);
           if (m.seed) r.seed = (m.seed >>> 0);
+          r.maxPlayers = maxP; r.fresh = fresh;
         }
         isHost = true; room = r;
         const players = snapshotPlayers(r);
         r.players.set(id, { ws, name, ship, state: null, hull: 100 });
-        send(ws, { t: 'welcome', id, worldId: r.id, worldName: r.name, seed: r.seed, youAreHost: true, players });
+        send(ws, { t: 'welcome', id, worldId: r.id, worldName: r.name, seed: r.seed, youAreHost: true, fresh: r.fresh, maxPlayers: r.maxPlayers, players });
         console.log('[' + r.id + '] HOST ' + name + '#' + id + ' — ' + r.players.size + ' oyuncu');
         break;
       }
@@ -116,11 +120,16 @@ wss.on('connection', (ws) => {
         ship = m.ship | 0;
         const r = rooms.get(String(m.worldId || ''));
         if (!r) { send(ws, { t: 'error', code: 'nohost', msg: 'Bu dünya artık paylaşılmıyor.' }); return; }
+        if (r.banned && r.banned.has(name)) { send(ws, { t: 'error', code: 'banned', msg: 'Bu dünyadan banlandın.' }); return; }
+        if (r.players.size >= (r.maxPlayers || 8)) { send(ws, { t: 'error', code: 'full', msg: 'Oda dolu.' }); return; }
         if (r.password && String(m.password || '') !== r.password) { send(ws, { t: 'error', code: 'badpass', msg: 'Şifre yanlış.' }); return; }
         isHost = false; room = r;
         const players = snapshotPlayers(r);
+        const spawnIdx = r.players.size;
+        const sa = spawnIdx * (Math.PI * 2 / 8), sR = 70;
+        const spawn = { x: Math.cos(sa) * sR, z: Math.sin(sa) * sR };
         r.players.set(id, { ws, name, ship, state: null, hull: 100 });
-        send(ws, { t: 'welcome', id, worldId: r.id, worldName: r.name, seed: r.seed, youAreHost: false, players });
+        send(ws, { t: 'welcome', id, worldId: r.id, worldName: r.name, seed: r.seed, youAreHost: false, fresh: r.fresh, maxPlayers: r.maxPlayers, spawn, players });
         broadcast(r, { t: 'join', id, name, ship }, id);
         console.log('[' + r.id + '] ' + name + '#' + id + ' katıldı — ' + r.players.size + ' oyuncu');
         break;
@@ -183,6 +192,50 @@ wss.on('connection', (ws) => {
         if (!tp) { send(ws, { t: 'error', code: 'notarget', msg: 'Kaptan bulunamadı.' }); return; }
         send(tp.ws, { t: 'money', from: id, fromName: name, amount: amt });
         send(ws, { t: 'moneySent', toName: tp.name, amount: amt });
+        break;
+      }
+
+      /* ---- kurucu araçları ---- */
+      case 'roomconfig': {
+        if (!room || !isHost) return;
+        if (typeof m.fresh === 'boolean') room.fresh = m.fresh;
+        if (m.maxPlayers) room.maxPlayers = Math.max(2, Math.min(12, m.maxPlayers | 0));
+        if (typeof m.password === 'string') room.password = m.password;
+        send(ws, { t: 'roomconfig', fresh: room.fresh, maxPlayers: room.maxPlayers });
+        break;
+      }
+      case 'kick': {
+        if (!room || !isHost) return;
+        const to = String(m.to || ''); const tp = room.players.get(to);
+        if (!tp) return;
+        send(tp.ws, { t: 'kicked', reason: 'Kurucu seni odadan attı.' });
+        room.players.delete(to);
+        broadcast(room, { t: 'leave', id: to });
+        setTimeout(() => { try { tp.ws.close(); } catch (_) {} }, 40);
+        break;
+      }
+      case 'ban': {
+        if (!room || !isHost) return;
+        const to = String(m.to || ''); const tp = room.players.get(to);
+        if (!tp) return;
+        room.banned.add(tp.name);
+        send(tp.ws, { t: 'kicked', reason: 'Kurucu seni banladı.' });
+        room.players.delete(to);
+        broadcast(room, { t: 'leave', id: to });
+        setTimeout(() => { try { tp.ws.close(); } catch (_) {} }, 40);
+        break;
+      }
+      case 'clearbans': {
+        if (!room || !isHost) return;
+        room.banned.clear();
+        send(ws, { t: 'bansCleared' });
+        break;
+      }
+      case 'closeroom': {
+        if (!room || !isHost) return;
+        closeRoom(room);
+        room = null; isHost = false;
+        send(ws, { t: 'roomclosed' });
         break;
       }
 

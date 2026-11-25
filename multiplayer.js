@@ -34,6 +34,7 @@ const S = {
   chat: [],
   cfg: { name: 'Kaptan', url: '' },
   chatHudOn: false,
+  chatHidden: false,
   worldAcc: 0,
 };
 
@@ -105,6 +106,8 @@ function refreshUI() {
   if (S.ui.leaveBtn) S.ui.leaveBtn.style.display = S.joined ? '' : 'none';
   if (S.ui.shareBtn) S.ui.shareBtn.disabled = !S.socketReady || S.joined;
   if (S.ui.joinBtn) S.ui.joinBtn.style.display = S.joined ? 'none' : '';
+  if (S.ui.hostCfg) S.ui.hostCfg.style.display = S.joined ? 'none' : '';
+  if (S.ui.hostTools) S.ui.hostTools.style.display = (S.isHost && S.joined) ? '' : 'none';
   updateHudCount();
 }
 function updateJoinBtn() {
@@ -152,6 +155,7 @@ function connect() {
   ws.onclose = () => {
     if (S.ws !== ws) return;
     S.ws = null; S.socketReady = false; S.worlds = [];
+    if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
     leaveState('Bağlantı kapandı');
     setStatus('Bağlantı kapandı', '');
     renderWorlds(); refreshUI();
@@ -181,12 +185,26 @@ function shareWorld() {
   send({
     t: 'hostworld', worldId: w.id, worldName: w.name, seed: w.seed,
     password: (S.ui.pass && S.ui.pass.value) || '', name: playerName(), ship: shipIdx(),
+    fresh: !!(S.ui.fresh && S.ui.fresh.checked),
+    maxPlayers: Math.max(2, Math.min(12, +(S.ui.maxPlayers && S.ui.maxPlayers.value) || 8)),
   });
 }
 function leaveWorld() {
+  if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
   send({ t: 'leave' });
   leaveState('Dünyadan ayrıldın');
   requestList();
+  closePanel();
+  if (S.deps && S.deps.kickToMenu) { try { S.deps.kickToMenu(); } catch (_) {} }
+}
+function currentWorldId() { return S.roomId; }
+function stopMP() {
+  if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
+  if (S.joined) send({ t: S.isHost ? 'closeroom' : 'leave' });
+  leaveState('MP kapatıldı');
+  requestList();
+  closePanel();
+  if (S.deps && S.deps.kickToMenu) { try { S.deps.kickToMenu(); } catch (_) {} }
 }
 function leaveState(reason) {
   S.joined = false; S.myId = null; S.roomId = null; S.roomName = ''; S.serverSeed = 0; S.isHost = false;
@@ -220,10 +238,13 @@ function handleMessage(m) {
       renderPlayers(); refreshUI(); updateChatHud();
       if (!S.isHost) {
         if (S.deps && S.deps.joinWorld) S.deps.joinWorld(S.serverSeed, S.roomName);
+        if (m.fresh && S.deps && S.deps.freshStartMP) { try { S.deps.freshStartMP(); } catch (_) {} }
+        if (m.spawn && S.deps && S.deps.spawnAt) { try { S.deps.spawnAt(+m.spawn.x || 0, +m.spawn.z || 0); } catch (_) {} }
         closePanel();
         if (S.deps && S.deps.toast) S.deps.toast('🌐 "' + S.roomName + '" dünyasına bağlandın');
         setStatus('Bağlı ✓ · ' + S.roomName, 'ok');
       } else {
+        if (m.fresh && S.deps && S.deps.freshStartMP) { try { S.deps.freshStartMP(); } catch (_) {} }
         if (S.deps && S.deps.toast) S.deps.toast('📤 "' + S.roomName + '" paylaşılıyor — oyuncu bekleniyor');
         setStatus('📤 Dünya paylaşılıyor — oyuncu bekleniyor', 'ok');
       }
@@ -241,11 +262,32 @@ function handleMessage(m) {
       break;
     }
     case 'hostgone': {
-      if (S.deps && S.deps.toast) S.deps.toast('⚠️ Dünyayı paylaşan kaptan ayrıldı');
+      if (S.deps && S.deps.toast) S.deps.toast('⚠️ Dünyayı paylaşan kaptan ayrıldı — ana menüye dönülüyor');
+      if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
       leaveState('Host ayrıldı');
+      closePanel();
+      if (S.deps && S.deps.kickToMenu) { try { S.deps.kickToMenu(); } catch (_) {} }
       requestList();
       break;
     }
+    case 'kicked': {
+      if (S.deps && S.deps.toast) S.deps.toast('⛔ ' + (m.reason || 'Odadan atıldın'));
+      if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
+      leaveState('Odadan atıldın');
+      closePanel();
+      if (S.deps && S.deps.kickToMenu) { try { S.deps.kickToMenu(); } catch (_) {} }
+      requestList();
+      break;
+    }
+    case 'roomclosed': {
+      leaveState('Dünya kapatıldı');
+      closePanel();
+      if (S.deps && S.deps.kickToMenu) { try { S.deps.kickToMenu(); } catch (_) {} }
+      requestList();
+      break;
+    }
+    case 'bansCleared': { if (S.deps && S.deps.toast) S.deps.toast('🧹 Ban listesi temizlendi'); break; }
+    case 'roomconfig': { break; }
     case 'error': {
       setStatus('⚠️ ' + (m.msg || 'Hata'), 'err');
       if (S.deps && S.deps.toast) S.deps.toast('⚠️ ' + (m.msg || 'Hata'));
@@ -415,13 +457,13 @@ function update(dt) {
 }
 
 /* In-game sohbet paneli: yalnız dünyadayken ve oyun ekranındayken görünür */
-function updateChatHud() {
+function updateChatHud(force) {
   const hud = S.ui.chatHud;
   if (!hud) return;
   const inMenu = document.body.classList.contains('in-menu');
   const inHarbor = document.body.classList.contains('harbor-open');
-  const show = S.joined && !inMenu && !inHarbor;
-  if (show !== S.chatHudOn) {
+  const show = S.joined && !inMenu && !inHarbor && !S.chatHidden;
+  if (force || show !== S.chatHudOn) {
     S.chatHudOn = show;
     hud.classList.toggle('on', show);
   }
@@ -462,7 +504,12 @@ function renderPlayers() {
   const box = S.ui.players; if (!box) return;
   if (!S.joined) { box.innerHTML = '<div class="mp-empty">Bir dünyaya bağlı değilsin</div>'; if (S.ui.count) S.ui.count.textContent = '0'; return; }
   const rows = [playerRow('🧭', displayName(), shipLabel(shipIdx()), true)];
-  for (const p of S.peers.values()) rows.push(playerRow('⛵', p.name, shipLabel(p.ship), false));
+  for (const p of S.peers.values()) {
+    const extra = S.isHost
+      ? '<button class="mp-kick" data-id="' + esc(p.id) + '" title="Odadan at">⛔</button><button class="mp-ban" data-id="' + esc(p.id) + '" title="Banla">🚫</button>'
+      : '';
+    rows.push('<div class="mp-player"><span class="mp-pico">⛵</span><div class="mp-pmain"><div class="mp-pname">' + esc(p.name) + '</div><div class="mp-pship">' + esc(shipLabel(p.ship)) + '</div></div>' + extra + '</div>');
+  }
   box.innerHTML = rows.join('');
   if (S.ui.count) S.ui.count.textContent = String(1 + S.peers.size);
 }
@@ -569,6 +616,13 @@ export function init(deps) {
   ui.payTo = $id('mpPayTo');
   ui.payAmt = $id('mpPayAmt');
   ui.paySend = $id('mpPaySend');
+  ui.fresh = $id('mpFresh');
+  ui.maxPlayers = $id('mpMaxPlayers');
+  ui.hostCfg = $id('mpHostCfg');
+  ui.hostTools = $id('mpHostTools');
+  ui.clearBans = $id('mpClearBans');
+  ui.closeRoom = $id('mpCloseRoom');
+  ui.chatHudClose = $id('mpChatHudClose');
 
   const menuBtn = $id('menuMulti');
   if (menuBtn) menuBtn.addEventListener('click', openPanel);
@@ -586,6 +640,13 @@ export function init(deps) {
   });
   if (ui.paySend) ui.paySend.addEventListener('click', sendMoney);
   if (ui.payAmt) ui.payAmt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendMoney(); } });
+  if (ui.clearBans) ui.clearBans.addEventListener('click', () => send({ t: 'clearbans' }));
+  if (ui.closeRoom) ui.closeRoom.addEventListener('click', stopMP);
+  if (ui.chatHudClose) ui.chatHudClose.addEventListener('click', () => { S.chatHidden = true; updateChatHud(true); });
+  if (ui.players) ui.players.addEventListener('click', e => {
+    const k = e.target.closest('.mp-kick'); if (k && k.dataset.id) send({ t: 'kick', to: k.dataset.id });
+    const b = e.target.closest('.mp-ban'); if (b && b.dataset.id) send({ t: 'ban', to: b.dataset.id });
+  });
   if (ui.worlds) ui.worlds.addEventListener('click', e => {
     const b = e.target.closest('.mp-world');
     if (b && b.dataset.wid) selectWorld(b.dataset.wid);
@@ -602,7 +663,14 @@ export function init(deps) {
 
   // ESC: yalnız panel açıksa kapat (oyunun ESC işleyicisine gitmesin)
   addEventListener('keydown', e => {
-    if (e.key === 'Escape' && ui.panel && ui.panel.classList.contains('open')) { closePanel(); e.stopPropagation(); }
+    if (e.key === 'Escape' && ui.panel && ui.panel.classList.contains('open')) { closePanel(); e.stopPropagation(); return; }
+    const tag = e.target && e.target.tagName;
+    if (e.code === 'KeyT' && S.joined && tag !== 'INPUT' && tag !== 'TEXTAREA' && !document.body.classList.contains('in-menu')) {
+      e.preventDefault();
+      S.chatHidden = false;
+      updateChatHud(true);
+      if (ui.chatHudInput) ui.chatHudInput.focus();
+    }
   }, true);
 
   prefillInputs();
@@ -618,6 +686,7 @@ export const MP = {
   openPanel, closePanel,
   connect, requestList, shareWorld,
   treasureTaken, barrelTaken, mapPeers, sendMoney,
+  currentWorldId, stopMP,
   isJoined: () => S.joined,
   peerCount: () => S.peers.size,
 };
