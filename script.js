@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=23';
-import { MP } from './multiplayer.js?v=1';
+import { MP } from './multiplayer.js?v=2';
 
 /* ============================================================
    YARDIMCILAR
@@ -5347,9 +5347,16 @@ function renderWorlds(board) {
       + '<div class="wg-meta">💰 ' + worldSaveMoney(w) + '</div>'
       + '<div class="wg-seed">🌱 tohum ' + (w.seed >>> 0) + ' · 🗓️ ' + new Date(w.created).toLocaleDateString('tr-TR') + '</div>'
       + '<div class="wg-btns"><button class="wg-play" type="button">▶ ' + (isAct ? 'Devam Et' : 'Oyna') + '</button>'
+      + '<button class="wg-share" type="button" title="Multiplayer olarak paylaş">🌐</button>'
       + '<button class="wg-del' + (delArm === w.id ? ' armed' : '') + '" type="button">'
       + (delArm === w.id ? '⚠️ Emin?' : '🗑') + '</button></div></div>';
     card.querySelector('.wg-play').addEventListener('click', () => enterWorld(w.id));
+    card.querySelector('.wg-share').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!activeWorld || activeWorld.id !== w.id) enterWorld(w.id);
+      else if (!started) startGame();
+      MP.openPanel();
+    });
     card.querySelector('.wg-del').addEventListener('click', () => {
       if (delArm !== w.id) { delArm = w.id; renderWorlds(board); return; }
       delArm = null; deleteWorld(w.id);
@@ -8682,6 +8689,8 @@ function doCreateWorld() {
   const x = $('wcClose'), ok = $('wcCreate'), dice = $('wcSeedRnd'), si = $('wcSeed'), cl = $('qdClaim');
   if (x) x.addEventListener('click', closeWorldCreate);
   if (ok) ok.addEventListener('click', doCreateWorld);
+  const oksh = $('wcCreateShare');
+  if (oksh) oksh.addEventListener('click', () => { doCreateWorld(); MP.openPanel(); });
   if (cl) cl.addEventListener('click', claimQuestReward);
   if (dice) dice.addEventListener('click', () => {
     const s = newSeed();
@@ -8750,6 +8759,33 @@ function mpApplyRoomSeed(seed) {
   saveGame();
   toast('🌍 Dünya oda tohumuna göre kuruldu (seed ' + seed + ')');
 }
+/* Çok oyunculu dünyaya KATILINCA: yerel dünyayı host'un tohumuna hizala.
+   Aynı tohumlu yerel dünya varsa ona geç; yoksa yeni dünya oluştur; sınır doluysa aktif dünyayı yeniden kur. */
+function mpJoinWorld(seed, worldName) {
+  seed = (seed >>> 0) || 0;
+  const match = worlds.find(w => ((w.seed >>> 0) === seed));
+  if (match) {
+    if (!activeWorld || activeWorld.id !== match.id) enterWorld(match.id);
+    else if (!started) startGame();
+    return;
+  }
+  if (worlds.length < MAX_WORLDS) {
+    const w = newWorld((worldName ? worldName + ' (MP)' : 'Çok Oyunculu Dünya'), 'normal', seed);
+    applyWorld(w); startGame();
+    toast('🌍 Çok oyunculu dünya yerel olarak oluşturuldu');
+    return;
+  }
+  if (activeWorld) {
+    activeWorld.seed = seed;
+    generateWorld(seed);
+    pendingMapMarks = []; restoreMapMarks([]);
+    ship.x = 0; ship.z = 0; ship.v = 0;
+    if (!started) startGame();
+    saveGame();
+  } else {
+    toast('⚠️ Dünya sınırı dolu — çok oyunculu dünyaya katılamadın');
+  }
+}
 MP.init({
   scene, camera,
   toast,
@@ -8760,8 +8796,8 @@ MP.init({
   shipName: (i) => { try { const m = getModel(i); return m ? m.name : ''; } catch (e) { return ''; } },
   shipCount: () => builders.length,
   getSeed: () => activeWorld ? (activeWorld.seed >>> 0) : 0,
-  getWorldName: () => activeWorld ? activeWorld.name : '',
-  applyRoomSeed: mpApplyRoomSeed,
+  getActiveWorld: () => activeWorld ? { id: activeWorld.id, name: activeWorld.name, seed: activeWorld.seed >>> 0 } : null,
+  joinWorld: mpJoinWorld,
   playHorn: hornSound,
 });
 

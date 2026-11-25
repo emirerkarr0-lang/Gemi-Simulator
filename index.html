@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -66,6 +66,16 @@
 <div id="modeHud"></div>
 <!-- ÇOK OYUNCULU göstergesi — yalnız bağlıyken görünür -->
 <div class="hud panel z-10" id="mpHud" style="display:none"><span>🌐</span> <b id="mpHudCount">0</b> kaptan</div>
+
+<!-- OYUN İÇİ SOHBET — sol orta; yalnız bir dünyaya bağlıyken görünür -->
+<div id="mpChatHud">
+  <div class="mch-head">💬 Sohbet</div>
+  <div id="mpChatLog" class="mch-log"></div>
+  <div class="mch-row">
+    <input id="mpChatHudInput" type="text" maxlength="160" placeholder="Mesaj yaz... (Enter)" autocomplete="off">
+    <button id="mpChatHudSend" type="button" title="Gönder">➤</button>
+  </div>
+</div>
 
 <!-- SANDBOX PANELİ — yalnız sandbox dünyasında; 🧪 düğmesiyle açılır/kapanır -->
 <div id="sandboxPanel" style="display:none">
@@ -160,6 +170,7 @@
       </div>
       <div class="wc-foot">
         <span id="wcCount" class="wc-count">1 / 5 dünya</span>
+        <button id="wcCreateShare" class="wf-share" type="button" title="Oluştur ve multiplayer paylaş">🌐</button>
         <button id="wcCreate" class="wc-create" type="button">🧭 Dünyayı Oluştur</button>
       </div>
     </div>
@@ -172,30 +183,34 @@
     <button id="mpClose" class="wc-x" type="button" title="Kapat">✕</button>
     <div class="mp-titlewrap">
       <div class="wc-title">🌐 Çok Oyunculu</div>
-      <div class="wc-sub">Aynı odadaki kaptanlarla aynı denizde seyret. Herkesin <b>aynı dünya tohumunda</b> olması gerekir.</div>
+      <div class="wc-sub">Sunucuya bağlan, paylaşılan bir dünyayı seç, oyuncu ismini ve şifreyi girip katıl. Kendi dünyanı “Paylaş” ile açıp arkadaşlarını bekleyebilirsin.</div>
     </div>
     <div class="mp-grid">
       <div class="mp-col">
-        <label class="wc-lbl" for="mpName">Kaptan Adı</label>
-        <input id="mpName" class="wc-input" type="text" maxlength="18" placeholder="Kaptan" autocomplete="off">
-        <label class="wc-lbl" for="mpRoom">Oda Adı</label>
-        <input id="mpRoom" class="wc-input" type="text" maxlength="24" placeholder="genel" autocomplete="off">
         <label class="wc-lbl" for="mpUrl">Sunucu Adresi</label>
-        <input id="mpUrl" class="wc-input" type="text" placeholder="ws://localhost:8080" autocomplete="off">
-        <div class="mp-seedbox">
-          <div class="mp-seedrow"><span>Senin tohumun</span><b id="mpMySeed">—</b></div>
-          <div class="mp-seedrow"><span>Oda tohumu</span><b id="mpRoomSeed">—</b></div>
+        <div class="mp-urlrow">
+          <input id="mpUrl" class="wc-input" type="text" placeholder="wss://..." autocomplete="off">
+          <button id="mpConnect" class="wc-create mp-connectbtn" type="button">🔌 Bağlan</button>
         </div>
-        <div id="mpSeedNote" class="mp-seednote" style="display:none"></div>
-        <div class="mp-actions">
-          <button id="mpConnect" class="wc-create" type="button">🔌 Bağlan</button>
-          <button id="mpDisconnect" class="wc-create mp-danger" type="button" style="display:none">⛔ Ayrıl</button>
+        <div class="mp-whead">
+          <span class="wc-lbl" style="margin:0">Paylaşılan Dünyalar</span>
+          <button id="mpRefresh" class="mp-mini" type="button" title="Yenile">↻</button>
         </div>
-        <button id="mpAlign" class="menu-btn mp-align" type="button" style="display:none">🌍 Oda Dünyasını Yükle</button>
-        <div class="mp-hint">Sunucuyu çalıştır: <code>npm install</code> → <code>npm start</code>. Arkadaşların aynı adrese bağlanmalı (LAN için bilgisayarının IP'sini yaz, örn. <code>ws://192.168.1.10:8080</code>).</div>
+        <div id="mpWorlds" class="mp-worlds"></div>
+        <div id="mpHostBox" class="mp-hostbox" style="display:none">
+          <div class="mp-hosttitle">📤 Paylaşılacak dünya</div>
+          <div id="mpHostName" class="mp-hostname">—</div>
+        </div>
       </div>
       <div class="mp-col">
-        <div class="wc-lbl">Oyuncular <span id="mpCount" class="mp-badge">0</span></div>
+        <label class="wc-lbl" for="mpName">Oyuncu İsmi</label>
+        <input id="mpName" class="wc-input" type="text" maxlength="18" placeholder="Kaptan" autocomplete="off">
+        <label class="wc-lbl" for="mpPass">Şifre <span class="mp-opt">(paylaşırken boş = şifresiz)</span></label>
+        <input id="mpPass" class="wc-input" type="password" maxlength="32" placeholder="••••" autocomplete="off">
+        <button id="mpJoin" class="wc-create" type="button" disabled>🎮 Dünyaya Bağlan</button>
+        <button id="mpShare" class="menu-btn mp-share" type="button" disabled>📤 Bu Dünyayı Paylaş ve Bekle</button>
+        <button id="mpLeave" class="menu-btn mp-leave" type="button" style="display:none">⛔ Dünyadan Ayrıl</button>
+        <div class="wc-lbl" style="margin-top:8px">Kaptanlar <span id="mpCount" class="mp-badge">0</span></div>
         <div id="mpPlayers" class="mp-players"></div>
         <div class="wc-lbl">Sohbet</div>
         <div id="mpChat" class="mp-chat"></div>
@@ -398,6 +413,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=29"></script>
+<script type="module" src="script.js?v=30"></script>
 </body>
 </html>

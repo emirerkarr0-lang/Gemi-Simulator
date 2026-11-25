@@ -1,34 +1,37 @@
 import * as THREE from 'three';
 
 /* ============================================================
-   ÇOK OYUNCULU (MULTIPLAYER) — İSTEMCİ TARAFI
+   ÇOK OYUNCULU — DÜNYA TABANLI İSTEMCİ
    ------------------------------------------------------------
-   Diğer kaptanların gemilerini WebSocket üzerinden alıp sahnede
-   "hayalet gemi" olarak gösterir. Sunucu yalnız aktarım (relay)
-   yapar; oyun fiziği her istemcide kendi içinde çalışır.
+   Akış: sunucu adresine bağlan → paylaşılan dünyaları listele →
+   birini seç → oyuncu adı + şifre → katıl. Host ise dünyasını
+   "paylaş" ile açar ve oyuncu bekler. Diğer gemiler hayalet çizilir.
    ============================================================ */
 
 const CFG_KEY = 'acikdeniz_mp_v1';
-const SEND_HZ = 12;                 // saniyede gönderim
-const SEND_DT = 1 / SEND_HZ;
-const PEER_TIMEOUT = 8;             // sn: haber alınamazsa oyuncu düşürülür
-const MAX_CHAT = 60;
+const SEND_HZ = 12, SEND_DT = 1 / SEND_HZ;
+const PEER_TIMEOUT = 8, MAX_CHAT = 40;
 
 const S = {
   deps: null,
   ws: null,
-  connected: false,
-  joined: false,
+  socketReady: false,      // sunucuya bağlı (lobide)
+  joined: false,           // bir dünyanın içinde
   myId: null,
-  room: '',
-  name: 'Kaptan',
+  roomId: null,
+  roomName: '',
   serverSeed: 0,
-  peers: new Map(),                 // id -> peer
-  ui: {},                           // DOM referansları
+  isHost: false,
+  peers: new Map(),
+  worlds: [],
+  selectedId: null,
+  hostTarget: null,
+  ui: {},
   sendAcc: 0,
   lastShip: -1,
   chat: [],
-  cfg: { name: 'Kaptan', room: 'genel', url: '' },
+  cfg: { name: 'Kaptan', url: '' },
+  chatHudOn: false,
 };
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,18 +44,17 @@ function angLerp(a, b, t) {
 const $id = id => document.getElementById(id);
 const nowSec = () => performance.now() / 1000;
 
-/* ---- localStorage ayarları ---- */
 function loadCfg() {
-  try {
-    const raw = localStorage.getItem(CFG_KEY);
-    if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') S.cfg = Object.assign(S.cfg, o); }
-  } catch (_) {}
+  try { const raw = localStorage.getItem(CFG_KEY); if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') S.cfg = Object.assign(S.cfg, o); } } catch (_) {}
 }
-function saveCfg() {
-  try { localStorage.setItem(CFG_KEY, JSON.stringify(S.cfg)); } catch (_) {}
+function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(S.cfg)); } catch (_) {} }
+
+function defaultUrl() {
+  const host = (location.hostname && location.hostname !== '') ? location.hostname : 'localhost';
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  return proto + '://' + host + ':8080';
 }
 
-/* ---- Durum satırı ---- */
 function setStatus(text, kind) {
   const el = S.ui.status;
   if (!el) return;
@@ -60,55 +62,65 @@ function setStatus(text, kind) {
   el.className = 'mp-status' + (kind ? ' mp-' + kind : '');
 }
 
-/* ---- Panel aç/kapa ---- */
+/* ---- Panel / form ---- */
 function openPanel() {
   if (!S.ui.panel) return;
+  S.hostTarget = S.deps ? S.deps.getActiveWorld() : null;
   prefillInputs();
-  refreshSeedUI();
+  updateHostBox();
+  renderWorlds();
   renderPlayers();
   renderChat();
+  refreshUI();
   S.ui.panel.classList.add('open');
-  syncButtons();
+  if (S.socketReady) requestList();
 }
-function closePanel() {
-  if (S.ui.panel) S.ui.panel.classList.remove('open');
-}
+function closePanel() { if (S.ui.panel) S.ui.panel.classList.remove('open'); }
 
-/* ---- Form alanlarını doldur ---- */
-function defaultUrl() {
-  const host = (location.hostname && location.hostname !== '') ? location.hostname : 'localhost';
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return proto + '://' + host + ':8080';
-}
 function prefillInputs() {
   if (S.ui.name) S.ui.name.value = S.cfg.name || '';
-  if (S.ui.room) S.ui.room.value = S.cfg.room || 'genel';
   if (S.ui.url) S.ui.url.value = S.cfg.url || defaultUrl();
 }
+function playerName() {
+  const n = (S.ui.name && S.ui.name.value || '').trim().slice(0, 18) || 'Kaptan';
+  S.cfg.name = n; saveCfg();
+  return n;
+}
+function shipIdx() { return S.deps ? (S.deps.getLocal().idx | 0) : 0; }
 
-/* ---- Tohum kutusu ---- */
-function refreshSeedUI() {
-  const mySeed = S.deps ? (S.deps.getSeed() >>> 0) : 0;
-  if (S.ui.mySeed) S.ui.mySeed.textContent = mySeed ? mySeed : '—';
-  if (S.ui.roomSeed) S.ui.roomSeed.textContent = S.serverSeed ? S.serverSeed : '—';
-  const mismatch = S.connected && S.serverSeed && mySeed && (S.serverSeed >>> 0) !== (mySeed >>> 0);
-  if (S.ui.align) S.ui.align.style.display = mismatch ? '' : 'none';
-  if (S.ui.seedNote) {
-    S.ui.seedNote.style.display = mismatch ? '' : 'none';
-    if (mismatch) S.ui.seedNote.textContent = '⚠️ Odadaki diğer oyuncularla aynı denizde olmak için oda tohumunu yükle.';
-  }
+function updateHostBox() {
+  const box = S.ui.hostBox, nm = S.ui.hostName;
+  const w = S.hostTarget;
+  if (box) box.style.display = (w && S.socketReady && !S.joined) ? '' : 'none';
+  if (nm) nm.textContent = w ? (w.name + '  ·  🌱 ' + (w.seed >>> 0)) : '—';
 }
 
-/* ---- Bağlantı düğmelerini duruma göre göster ---- */
-function syncButtons() {
-  const on = S.connected || S.joined;
-  if (S.ui.connect) S.ui.connect.style.display = on ? 'none' : '';
-  if (S.ui.disconnect) S.ui.disconnect.style.display = on ? '' : 'none';
-  if (S.ui.hud) S.ui.hud.style.display = S.connected ? '' : 'none';
+/* ---- Bağlantı düğmesi/durum ---- */
+function refreshUI() {
+  const lbl = S.ui.connect;
+  if (lbl) lbl.textContent = S.socketReady ? '↻ Yenile' : '🔌 Bağlan';
+  updateJoinBtn();
+  updateHostBox();
+  const hud = S.ui.hud;
+  if (hud) hud.style.display = S.joined ? '' : 'none';
+  if (S.ui.leaveBtn) S.ui.leaveBtn.style.display = S.joined ? '' : 'none';
+  if (S.ui.shareBtn) S.ui.shareBtn.disabled = !S.socketReady || S.joined;
+  if (S.ui.joinBtn) S.ui.joinBtn.style.display = S.joined ? 'none' : '';
+  updateHudCount();
+}
+function updateJoinBtn() {
+  const b = S.ui.joinBtn;
+  if (!b) return;
+  const can = S.socketReady && !!S.selectedId && !S.joined;
+  b.disabled = !can;
+  b.textContent = can ? '🎮 Seçili Dünyaya Bağlan' : '🎮 Dünyaya Bağlan';
+}
+function updateHudCount() {
+  if (S.ui.hudCount) S.ui.hudCount.textContent = String(S.joined ? (S.peers.size + 1) : 0);
 }
 
 /* ============================================================
-   BAĞLANTI
+   BAĞLANTI & EYLEMLER
    ============================================================ */
 function send(obj) {
   if (!S.ws || S.ws.readyState !== 1) return;
@@ -116,30 +128,21 @@ function send(obj) {
 }
 
 function connect() {
-  if (S.ws && (S.ws.readyState === 0 || S.ws.readyState === 1)) return;   // zaten bağlı/bağlanıyor
-
-  const name = (S.ui.name && S.ui.name.value || '').trim().slice(0, 18) || 'Kaptan';
-  const room = (S.ui.room && S.ui.room.value || '').trim().slice(0, 24) || 'genel';
+  if (S.ws && (S.ws.readyState === 0 || S.ws.readyState === 1)) { requestList(); return; }
   const url = (S.ui.url && S.ui.url.value || '').trim() || defaultUrl();
-
-  if (!/^wss?:\/\//i.test(url)) { setStatus('Sunucu adresi ws:// ile başlamalı', 'err'); return; }
-
-  S.cfg = { name, room, url };
-  saveCfg();
-  S.name = name; S.room = room;
-
-  const local = S.deps ? S.deps.getLocal() : { idx: 0 };
+  if (!/^wss?:\/\//i.test(url)) { setStatus('Adres ws:// veya wss:// ile başlamalı', 'err'); return; }
+  S.cfg.url = url; saveCfg();
   setStatus('Bağlanıyor: ' + url, 'wait');
 
   let ws;
-  try { ws = new WebSocket(url); }
-  catch (e) { setStatus('Bağlanılamadı: ' + e.message, 'err'); return; }
+  try { ws = new WebSocket(url); } catch (e) { setStatus('Bağlanılamadı: ' + e.message, 'err'); return; }
   S.ws = ws;
 
   ws.onopen = () => {
     if (S.ws !== ws) return;
-    setStatus('Katılınıyor...', 'wait');
-    send({ t: 'join', name, room, seed: S.deps ? (S.deps.getSeed() >>> 0) : 0, ship: local.idx | 0 });
+    S.socketReady = true;
+    setStatus('Bağlandı ✓ · paylaşılan dünyalar yükleniyor...', 'ok');
+    refreshUI(); requestList();
   };
   ws.onmessage = ev => {
     if (S.ws !== ws) return;
@@ -149,25 +152,48 @@ function connect() {
   ws.onerror = () => { if (S.ws === ws) setStatus('Bağlantı hatası — sunucu çalışıyor mu?', 'err'); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
-    onDisconnected('Bağlantı kapandı');
+    S.ws = null; S.socketReady = false; S.worlds = [];
+    leaveState('Bağlantı kapandı');
+    setStatus('Bağlantı kapandı', '');
+    renderWorlds(); refreshUI();
   };
 }
 
-function disconnect() {
-  const ws = S.ws;
-  S.ws = null;
-  if (ws) { try { ws.onclose = null; ws.close(); } catch (_) {} }
-  onDisconnected('Ayrıldın');
+function requestList() {
+  if (!S.socketReady) { connect(); return; }
+  send({ t: 'list' });
 }
-
-function onDisconnected(reason) {
-  S.connected = false; S.joined = false; S.myId = null; S.serverSeed = 0;
+function selectWorld(id) {
+  S.selectedId = (S.selectedId === id) ? null : id;
+  renderWorlds(); updateJoinBtn();
+}
+function joinSelected() {
+  if (!S.socketReady) { setStatus('Önce sunucuya bağlan', 'err'); return; }
+  if (!S.selectedId) { setStatus('Önce bir dünya seç', 'warn'); return; }
+  setStatus('Dünyaya katılınıyor...', 'wait');
+  send({ t: 'joinworld', worldId: S.selectedId, password: (S.ui.pass && S.ui.pass.value) || '', name: playerName(), ship: shipIdx() });
+}
+function shareWorld() {
+  if (!S.socketReady) { setStatus('Önce sunucuya bağlan', 'err'); return; }
+  if (S.joined) { setStatus('Zaten bir dünyadasın; önce ayrıl', 'warn'); return; }
+  const w = S.hostTarget || (S.deps && S.deps.getActiveWorld());
+  if (!w) { setStatus('Paylaşmak için açık bir dünya olmalı', 'err'); return; }
+  setStatus('Dünyan paylaşılıyor...', 'wait');
+  send({
+    t: 'hostworld', worldId: w.id, worldName: w.name, seed: w.seed,
+    password: (S.ui.pass && S.ui.pass.value) || '', name: playerName(), ship: shipIdx(),
+  });
+}
+function leaveWorld() {
+  send({ t: 'leave' });
+  leaveState('Dünyadan ayrıldın');
+  requestList();
+}
+function leaveState(reason) {
+  S.joined = false; S.myId = null; S.roomId = null; S.roomName = ''; S.serverSeed = 0; S.isHost = false;
   for (const id of [...S.peers.keys()]) removePeer(id);
-  setStatus(reason || 'Bağlı değil', '');
-  syncButtons();
-  refreshSeedUI();
-  renderPlayers();
-  if (S.ui.hudCount) S.ui.hudCount.textContent = '0';
+  setStatus(reason || 'Bağlı değil', S.socketReady ? 'ok' : '');
+  renderPlayers(); refreshUI(); updateChatHud();
 }
 
 /* ============================================================
@@ -176,44 +202,56 @@ function onDisconnected(reason) {
 function handleMessage(m) {
   if (!m || typeof m.t !== 'string') return;
   switch (m.t) {
+    case 'worlds': {
+      S.worlds = Array.isArray(m.worlds) ? m.worlds : [];
+      if (S.selectedId && !S.worlds.some(w => w.id === S.selectedId)) S.selectedId = null;
+      renderWorlds(); updateJoinBtn();
+      if (!S.joined) setStatus('Bağlandı ✓ · ' + S.worlds.length + ' paylaşılan dünya', 'ok');
+      break;
+    }
     case 'welcome': {
-      S.myId = m.id;
-      S.connected = true; S.joined = true;
-      S.room = m.room || S.room;
-      S.serverSeed = (m.seed >>> 0) || 0;
-      for (const p of (m.players || [])) {
-        const peer = makePeer(p.id, p.name, p.ship);
-        if (peer && typeof p.x === 'number') { peer.tx = p.x; peer.tz = p.z; }
-      }
-      syncButtons();
-      refreshSeedUI();
-      renderPlayers();
-      const mySeed = S.deps ? (S.deps.getSeed() >>> 0) : 0;
-      if (S.serverSeed && mySeed && S.serverSeed !== mySeed) {
-        setStatus('Bağlı ✓ · ⚠️ Dünya tohumu farklı', 'warn');
-        if (S.deps && S.deps.toast) S.deps.toast('⚠️ Oda tohumu (' + S.serverSeed + ') seninkinden farklı. "Oda Dünyasını Yükle" ile eşitle.', 'warn');
+      S.myId = m.id; S.joined = true;
+      S.roomId = m.worldId; S.roomName = m.worldName || 'Dünya';
+      S.serverSeed = (m.seed >>> 0) || 0; S.isHost = !!m.youAreHost;
+      for (const id of [...S.peers.keys()]) removePeer(id);
+      for (const p of (m.players || [])) makePeer(p.id, p.name, p.ship);
+      renderPlayers(); refreshUI(); updateChatHud();
+      if (!S.isHost) {
+        if (S.deps && S.deps.joinWorld) S.deps.joinWorld(S.serverSeed, S.roomName);
+        closePanel();
+        if (S.deps && S.deps.toast) S.deps.toast('🌐 "' + S.roomName + '" dünyasına bağlandın');
+        setStatus('Bağlı ✓ · ' + S.roomName, 'ok');
       } else {
-        setStatus('Bağlı ✓ · oda: ' + S.room, 'ok');
+        if (S.deps && S.deps.toast) S.deps.toast('📤 "' + S.roomName + '" paylaşılıyor — oyuncu bekleniyor');
+        setStatus('📤 Dünya paylaşılıyor — oyuncu bekleniyor', 'ok');
       }
-      if (S.deps && S.deps.toast) S.deps.toast('🌐 Çok oyunculu: "' + S.room + '" odasına katıldın');
       break;
     }
     case 'join': {
-      makePeer(m.id, m.name, m.ship);
-      renderPlayers();
-      if (S.deps && S.deps.toast) S.deps.toast('⛵ ' + (m.name || 'Kaptan') + ' odaya katıldı');
+      makePeer(m.id, m.name, m.ship); renderPlayers(); updateHudCount();
+      if (S.deps && S.deps.toast) S.deps.toast('⛵ ' + (m.name || 'Kaptan') + ' dünyaya katıldı');
       break;
     }
     case 'leave': {
       const p = S.peers.get(m.id);
       if (p && S.deps && S.deps.toast) S.deps.toast('👋 ' + p.name + ' ayrıldı');
-      removePeer(m.id);
-      renderPlayers();
+      removePeer(m.id); renderPlayers(); updateHudCount();
+      break;
+    }
+    case 'hostgone': {
+      if (S.deps && S.deps.toast) S.deps.toast('⚠️ Dünyayı paylaşan kaptan ayrıldı');
+      leaveState('Host ayrıldı');
+      requestList();
+      break;
+    }
+    case 'error': {
+      setStatus('⚠️ ' + (m.msg || 'Hata'), 'err');
+      if (S.deps && S.deps.toast) S.deps.toast('⚠️ ' + (m.msg || 'Hata'));
       break;
     }
     case 'state': {
       let p = S.peers.get(m.id);
-      if (!p) { p = makePeer(m.id, m.name, m.ship); if (!p) return; renderPlayers(); }   // ıskalanan/geri dönen eş
+      if (!p) { p = makePeer(m.id, m.name, m.ship); if (!p) return; renderPlayers(); }
       p.tx = +m.x || 0; p.tz = +m.z || 0; p.tth = +m.th || 0; p.tv = +m.v || 0;
       if (!p.hasState) { p.x = p.tx; p.z = p.tz; p.th = p.tth; p.hasState = true; }
       if (typeof m.name === 'string' && m.name) p.name = m.name;
@@ -223,26 +261,14 @@ function handleMessage(m) {
       p.lastT = nowSec();
       break;
     }
-    case 'ship': {
-      const p = S.peers.get(m.id);
-      if (p) setPeerShip(p, m.ship);
-      break;
-    }
-    case 'chat': {
-      pushChat(m.name || 'Kaptan', m.msg, m.id === S.myId);
-      break;
-    }
-    case 'horn': {
-      if (m.id !== S.myId && S.deps && S.deps.playHorn) {
-        try { S.deps.playHorn(); } catch (_) {}
-      }
-      break;
-    }
+    case 'ship': { const p = S.peers.get(m.id); if (p) setPeerShip(p, m.ship); break; }
+    case 'chat': { pushChat(m.name || 'Kaptan', m.msg, m.id === S.myId); break; }
+    case 'horn': { if (m.id !== S.myId && S.deps && S.deps.playHorn) { try { S.deps.playHorn(); } catch (_) {} } break; }
   }
 }
 
 /* ============================================================
-   EŞ GEMİLER (diğer oyuncuların gemileri)
+   EŞ GEMİLER
    ============================================================ */
 function buildTag(name) {
   const text = String(name || 'Kaptan').slice(0, 18);
@@ -251,8 +277,7 @@ function buildTag(name) {
   let ctx = cv.getContext('2d');
   ctx.font = '800 ' + fs + 'px system-ui,Segoe UI,sans-serif';
   const w = Math.ceil(ctx.measureText(text).width) + pad * 2;
-  cv.width = Math.max(64, w);
-  cv.height = fs + pad * 2;
+  cv.width = Math.max(64, w); cv.height = fs + pad * 2;
   ctx = cv.getContext('2d');
   ctx.font = '800 ' + fs + 'px system-ui,Segoe UI,sans-serif';
   ctx.fillStyle = 'rgba(6,20,36,0.72)';
@@ -267,53 +292,30 @@ function buildTag(name) {
   ctx.fillText(text, cv.width / 2, cv.height / 2 + 1);
 
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 2;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 2;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   const sp = new THREE.Sprite(mat);
   const k = 0.016;
   sp.scale.set(cv.width * k, cv.height * k, 1);
-  sp.renderOrder = 999;
-  sp.visible = false;
+  sp.renderOrder = 999; sp.visible = false;
   return sp;
 }
 
 function makePeer(id, name, shipIdx) {
-  if (S.peers.has(id)) {
-    const ex = S.peers.get(id);
-    if (name) ex.name = name;
-    return ex;
-  }
+  if (S.peers.has(id)) { const ex = S.peers.get(id); if (name) ex.name = name; return ex; }
   if (!S.deps) return null;
   const idx = Math.max(0, Math.min((S.deps.shipCount() - 1) | 0, shipIdx | 0));
-  let group;
-  try { group = S.deps.cloneShip(idx); }
-  catch (e) { group = null; }
+  let group; try { group = S.deps.cloneShip(idx); } catch (e) { group = null; }
   if (!group) return null;
-
-  group.visible = false;
-  group.position.set(0, 0, 0);
-  group.rotation.set(0, 0, 0, 'YXZ');
-
-  // Gemi yüksekliğine göre isim etiketi yüksekliği
+  group.visible = false; group.position.set(0, 0, 0); group.rotation.set(0, 0, 0, 'YXZ');
   let tagH = 8;
-  try {
-    const bb = new THREE.Box3().setFromObject(group);
-    tagH = Math.max(5, (bb.max.y - bb.min.y) + 3);
-  } catch (_) {}
-
+  try { const bb = new THREE.Box3().setFromObject(group); tagH = Math.max(5, (bb.max.y - bb.min.y) + 3); } catch (_) {}
   const tag = buildTag(name);
-  S.deps.scene.add(group);
-  S.deps.scene.add(tag);
-
+  S.deps.scene.add(group); S.deps.scene.add(tag);
   const peer = {
-    id, name: name || 'Kaptan', ship: idx,
-    group, tag, tagH,
-    tx: 0, tz: 0, tth: 0, tv: 0,
-    x: 0, z: 0, th: 0, v: 0, hull: 100,
-    hasState: false,
-    phase: Math.random() * Math.PI * 2,
-    lastT: nowSec(),
+    id, name: name || 'Kaptan', ship: idx, group, tag, tagH,
+    tx: 0, tz: 0, tth: 0, tv: 0, x: 0, z: 0, th: 0, v: 0, hull: 100,
+    hasState: false, phase: Math.random() * Math.PI * 2, lastT: nowSec(),
   };
   S.peers.set(id, peer);
   updateHudCount();
@@ -329,50 +331,36 @@ function setPeerShip(peer, shipIdx) {
     S.deps.scene.remove(peer.group);
     const g = S.deps.cloneShip(idx);
     g.visible = peer.hasState;
-    g.position.copy(peer.group.position);
-    g.rotation.copy(peer.group.rotation);
-    S.deps.scene.add(g);
-    peer.group = g;
+    g.position.copy(peer.group.position); g.rotation.copy(peer.group.rotation);
+    S.deps.scene.add(g); peer.group = g;
   } catch (_) {}
 }
 
 function removePeer(id) {
   const p = S.peers.get(id);
   if (!p) return;
-  if (S.deps) {
-    try { S.deps.scene.remove(p.group); } catch (_) {}
-    try { S.deps.scene.remove(p.tag); } catch (_) {}
-  }
-  // Tag kendi dokusunu kullanır → belleği serbest bırak. Gemi klonu geometri/malzemeyi
-  // orijinalle paylaştığı için dispose EDİLMEZ.
-  try {
-    if (p.tag.material) { if (p.tag.material.map) p.tag.material.map.dispose(); p.tag.material.dispose(); }
-  } catch (_) {}
+  if (S.deps) { try { S.deps.scene.remove(p.group); } catch (_) {} try { S.deps.scene.remove(p.tag); } catch (_) {} }
+  try { if (p.tag.material) { if (p.tag.material.map) p.tag.material.map.dispose(); p.tag.material.dispose(); } } catch (_) {}
   S.peers.delete(id);
   updateHudCount();
 }
 
-function updateHudCount() {
-  if (S.ui.hudCount) S.ui.hudCount.textContent = String(S.peers.size);
-}
-
-/* ---- Kare güncellemesi: kendi durumunu gönder + eşleri yumuşak çiz ---- */
+/* ============================================================
+   KARE GÜNCELLEMESİ
+   ============================================================ */
 function update(dt) {
   if (!S.deps) return;
 
-  // Kendi durumumuzu düzenli gönder
-  if (S.connected && S.ws && S.ws.readyState === 1) {
+  if (S.joined && S.ws && S.ws.readyState === 1) {
     S.sendAcc += dt;
     if (S.sendAcc >= SEND_DT) {
       S.sendAcc = 0;
       const l = S.deps.getLocal();
       send({ t: 'state', x: l.x, z: l.z, th: l.th, v: l.v, hull: l.hull, ship: l.idx });
-      if (l.idx !== S.lastShip) {
-        S.lastShip = l.idx;
-        send({ t: 'ship', ship: l.idx });
-      }
+      if (l.idx !== S.lastShip) { S.lastShip = l.idx; send({ t: 'ship', ship: l.idx }); }
     }
   }
+  updateChatHud();
 
   if (!S.peers.size) return;
   const time = S.deps.getTime();
@@ -383,17 +371,13 @@ function update(dt) {
   for (const p of [...S.peers.values()]) {
     const stale = (now - p.lastT) > PEER_TIMEOUT;
     if (!p.hasState || stale) {
-      // Uzun süre haber yoksa gemiyi gizle ama kaydı SİLME: state tekrar gelince geri görünür.
-      // Gerçek ayrılmalar sunucudan gelen 'leave' ile temizlenir.
       if (stale && p.group.visible) { p.group.visible = false; p.tag.visible = false; }
       continue;
     }
-
     p.x = lerp(p.x, p.tx, k);
     p.z = lerp(p.z, p.tz, k);
     p.th = angLerp(p.th, p.tth, kth);
     p.v = lerp(p.v, p.tv, k);
-
     const y = S.deps.waveH(p.x, p.z, time) - 0.1;
     p.group.position.set(p.x, y, p.z);
     const roll = Math.sin(time * 1.4 + p.phase) * 0.02 * (1 + Math.min(1, Math.abs(p.v) * 0.08));
@@ -403,123 +387,152 @@ function update(dt) {
   }
 }
 
+/* In-game sohbet paneli: yalnız dünyadayken ve oyun ekranındayken görünür */
+function updateChatHud() {
+  const hud = S.ui.chatHud;
+  if (!hud) return;
+  const inMenu = document.body.classList.contains('in-menu');
+  const inHarbor = document.body.classList.contains('harbor-open');
+  const show = S.joined && !inMenu && !inHarbor;
+  if (show !== S.chatHudOn) {
+    S.chatHudOn = show;
+    hud.classList.toggle('on', show);
+  }
+}
+
 /* ============================================================
-   ARAYÜZ (oyuncu listesi + sohbet)
+   ARAYÜZ: dünyalar, oyuncular
    ============================================================ */
 function shipLabel(idx) {
   try { return S.deps && S.deps.shipName ? S.deps.shipName(idx) : ''; } catch (_) { return ''; }
 }
+function displayName() {
+  return (S.ui.name && S.ui.name.value || '').trim() || S.cfg.name || 'Kaptan';
+}
+
+function renderWorlds() {
+  const box = S.ui.worlds; if (!box) return;
+  if (!S.socketReady) { box.innerHTML = '<div class="mp-empty">🌐 Önce sunucuya bağlan</div>'; return; }
+  if (!S.worlds.length) { box.innerHTML = '<div class="mp-empty">Şu an paylaşılan dünya yok.<br>Bir dünyayı “Paylaş” ile aç.</div>'; return; }
+  box.innerHTML = S.worlds.map(w => {
+    const sel = w.id === S.selectedId;
+    return '<button type="button" class="mp-world' + (sel ? ' sel' : '') + '" data-wid="' + esc(w.id) + '">'
+      + '<span class="mp-wico">🌍</span>'
+      + '<span class="mp-wmain"><span class="mp-wname">' + esc(w.name) + '</span>'
+      + '<span class="mp-wmeta">' + (w.players | 0) + ' kaptan · ' + (w.locked ? '🔒 şifreli' : '🔓 şifresiz') + '</span></span>'
+      + '<span class="mp-wgo">' + (sel ? '✔ Seçili' : 'Seç') + '</span></button>';
+  }).join('');
+}
+
+function playerRow(ico, name, ship, self) {
+  return '<div class="mp-player' + (self ? ' me' : '') + '"><span class="mp-pico">' + ico + '</span>'
+    + '<div class="mp-pmain"><div class="mp-pname">' + esc(name) + (self ? ' <i>(sen)</i>' : '') + '</div>'
+    + '<div class="mp-pship">' + esc(ship) + '</div></div></div>';
+}
 
 function renderPlayers() {
-  const box = S.ui.players;
-  if (!box) return;
-  if (!S.connected && S.peers.size === 0) {
-    box.innerHTML = '<div class="mp-empty">Bağlı değil</div>';
-    if (S.ui.count) S.ui.count.textContent = '0';
-    return;
-  }
-  const rows = [];
-  const myIdx = S.deps ? (S.deps.getLocal().idx | 0) : 0;
-  rows.push('<div class="mp-player me"><span class="mp-pico">🧭</span><div class="mp-pmain"><div class="mp-pname">'
-    + esc(S.name || S.cfg.name || 'Kaptan') + ' <i>(sen)</i></div><div class="mp-pship">'
-    + esc(shipLabel(myIdx)) + '</div></div></div>');
-  for (const p of S.peers.values()) {
-    rows.push('<div class="mp-player"><span class="mp-pico">⛵</span><div class="mp-pmain"><div class="mp-pname">'
-      + esc(p.name) + '</div><div class="mp-pship">' + esc(shipLabel(p.ship)) + '</div></div></div>');
-  }
+  const box = S.ui.players; if (!box) return;
+  if (!S.joined) { box.innerHTML = '<div class="mp-empty">Bir dünyaya bağlı değilsin</div>'; if (S.ui.count) S.ui.count.textContent = '0'; return; }
+  const rows = [playerRow('🧭', displayName(), shipLabel(shipIdx()), true)];
+  for (const p of S.peers.values()) rows.push(playerRow('⛵', p.name, shipLabel(p.ship), false));
   box.innerHTML = rows.join('');
   if (S.ui.count) S.ui.count.textContent = String(1 + S.peers.size);
 }
 
+/* ============================================================
+   SOHBET (panel + oyun içi)
+   ============================================================ */
 function renderChat() {
-  const box = S.ui.chat;
-  if (!box) return;
-  if (!S.chat.length) { box.innerHTML = '<div class="mp-empty">Henüz mesaj yok</div>'; return; }
-  box.innerHTML = S.chat.map(c =>
-    '<div class="mp-line' + (c.self ? ' me' : '') + '"><b>' + esc(c.name) + '</b> ' + esc(c.msg) + '</div>'
-  ).join('');
-  box.scrollTop = box.scrollHeight;
+  const html = S.chat.length
+    ? S.chat.map(c => '<div class="mp-line' + (c.self ? ' me' : '') + '"><b>' + esc(c.name) + '</b> ' + esc(c.msg) + '</div>').join('')
+    : '<div class="mp-empty">Henüz mesaj yok</div>';
+  [S.ui.chat, S.ui.chatHudLog].forEach(box => {
+    if (!box) return;
+    box.innerHTML = html;
+    box.scrollTop = box.scrollHeight;
+  });
 }
-
 function pushChat(name, msg, self) {
   S.chat.push({ name: String(name || 'Kaptan'), msg: String(msg || ''), self: !!self });
   if (S.chat.length > MAX_CHAT) S.chat.shift();
   renderChat();
 }
-
-function sendChat() {
-  const input = S.ui.chatInput;
+function sendChatFrom(input) {
   if (!input) return;
   const msg = input.value.trim();
   if (!msg) return;
-  if (!S.connected) { setStatus('Sohbet için önce bağlan', 'err'); return; }
+  if (!S.joined) { setStatus('Sohbet için önce bir dünyaya bağlan', 'err'); return; }
   send({ t: 'chat', msg });
   input.value = '';
+  if (input === S.ui.chatHudInput) input.blur();   // yazdıktan sonra oyuna dön
 }
 
-/* ---- Korna iletimi (script.js horn() içinden çağrılır) ---- */
-function hornRelay() {
-  if (S.connected) send({ t: 'horn' });
-}
+/* ---- Korna (script.js horn() içinden) ---- */
+function hornRelay() { if (S.joined) send({ t: 'horn' }); }
 
 /* ============================================================
-   BAŞLATMA (script.js tarafından bir kez çağrılır)
+   BAŞLATMA
    ============================================================ */
 export function init(deps) {
   S.deps = deps;
   loadCfg();
-
   const ui = S.ui;
   ui.panel = $id('mpPanel');
-  ui.name = $id('mpName');
-  ui.room = $id('mpRoom');
+  ui.close = $id('mpClose');
   ui.url = $id('mpUrl');
   ui.connect = $id('mpConnect');
-  ui.disconnect = $id('mpDisconnect');
-  ui.align = $id('mpAlign');
-  ui.mySeed = $id('mpMySeed');
-  ui.roomSeed = $id('mpRoomSeed');
-  ui.seedNote = $id('mpSeedNote');
+  ui.refresh = $id('mpRefresh');
+  ui.worlds = $id('mpWorlds');
+  ui.name = $id('mpName');
+  ui.pass = $id('mpPass');
+  ui.joinBtn = $id('mpJoin');
+  ui.shareBtn = $id('mpShare');
+  ui.leaveBtn = $id('mpLeave');
+  ui.hostBox = $id('mpHostBox');
+  ui.hostName = $id('mpHostName');
   ui.players = $id('mpPlayers');
   ui.count = $id('mpCount');
   ui.chat = $id('mpChat');
   ui.chatInput = $id('mpChatInput');
   ui.chatSend = $id('mpChatSend');
   ui.status = $id('mpStatus');
-  ui.close = $id('mpClose');
   ui.hud = $id('mpHud');
   ui.hudCount = $id('mpHudCount');
+  ui.chatHud = $id('mpChatHud');
+  ui.chatHudLog = $id('mpChatLog');
+  ui.chatHudInput = $id('mpChatHudInput');
+  ui.chatHudSend = $id('mpChatHudSend');
 
   const menuBtn = $id('menuMulti');
   if (menuBtn) menuBtn.addEventListener('click', openPanel);
   if (ui.close) ui.close.addEventListener('click', closePanel);
   if (ui.connect) ui.connect.addEventListener('click', connect);
-  if (ui.disconnect) ui.disconnect.addEventListener('click', disconnect);
-  if (ui.align) ui.align.addEventListener('click', () => {
-    if (!S.serverSeed) return;
-    if (S.deps && S.deps.applyRoomSeed) S.deps.applyRoomSeed(S.serverSeed);
-    setTimeout(refreshSeedUI, 250);
+  if (ui.refresh) ui.refresh.addEventListener('click', requestList);
+  if (ui.joinBtn) ui.joinBtn.addEventListener('click', joinSelected);
+  if (ui.shareBtn) ui.shareBtn.addEventListener('click', shareWorld);
+  if (ui.leaveBtn) ui.leaveBtn.addEventListener('click', leaveWorld);
+  if (ui.hud) ui.hud.addEventListener('click', openPanel);
+  if (ui.worlds) ui.worlds.addEventListener('click', e => {
+    const b = e.target.closest('.mp-world');
+    if (b && b.dataset.wid) selectWorld(b.dataset.wid);
   });
-  if (ui.chatSend) ui.chatSend.addEventListener('click', sendChat);
-  if (ui.chatInput) {
-    ui.chatInput.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); sendChat(); }
-    });
-  }
+  if (ui.chatSend) ui.chatSend.addEventListener('click', () => sendChatFrom(ui.chatInput));
+  if (ui.chatInput) ui.chatInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); sendChatFrom(ui.chatInput); }
+  });
+  if (ui.chatHudSend) ui.chatHudSend.addEventListener('click', () => sendChatFrom(ui.chatHudInput));
+  if (ui.chatHudInput) ui.chatHudInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); sendChatFrom(ui.chatHudInput); }
+    if (e.key === 'Escape') { e.preventDefault(); ui.chatHudInput.blur(); }
+  });
 
-  // ESC: panel açıksa yalnız paneli kapat (oyunun ESC işleyicisine gitmesin)
+  // ESC: yalnız panel açıksa kapat (oyunun ESC işleyicisine gitmesin)
   addEventListener('keydown', e => {
-    if (e.key === 'Escape' && ui.panel && ui.panel.classList.contains('open')) {
-      closePanel();
-      e.stopPropagation();
-    }
+    if (e.key === 'Escape' && ui.panel && ui.panel.classList.contains('open')) { closePanel(); e.stopPropagation(); }
   }, true);
 
   prefillInputs();
-  refreshSeedUI();
-  syncButtons();
-  renderPlayers();
-  renderChat();
+  renderWorlds(); renderPlayers(); renderChat(); refreshUI(); updateChatHud();
   setStatus('Bağlı değil', '');
 }
 
@@ -527,14 +540,9 @@ export function init(deps) {
    DIŞA AÇILAN API
    ============================================================ */
 export const MP = {
-  init,
-  update,
-  connect,
-  disconnect,
-  hornRelay,
-  refreshSeedUI,
-  openPanel,
-  closePanel,
-  isConnected: () => S.connected,
+  init, update, hornRelay,
+  openPanel, closePanel,
+  connect, requestList, shareWorld,
+  isJoined: () => S.joined,
   peerCount: () => S.peers.size,
 };

@@ -736,6 +736,9 @@ body.in-menu .hud{display:none!important}
 .wg-del{padding:8px 11px;border-radius:9px;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;
   color:#ffd7d7;background:rgba(120,20,20,.5);border:1px solid rgba(255,90,90,.45)}
 .wg-del:hover{background:rgba(160,30,30,.6)}
+.wg-share{padding:8px 10px;border-radius:9px;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;
+  color:#cfe9ff;background:rgba(31,162,255,.22);border:1px solid rgba(143,216,255,.45)}
+.wg-share:hover{background:rgba(31,162,255,.4)}
 .wg-del.armed{background:linear-gradient(135deg,#ff6b6b,#c0392b);color:#fff;border-color:transparent}
 .wg-new{align-items:center;justify-content:center;gap:6px;min-height:186px;cursor:pointer;color:#cfe4f7;
   border:1px dashed rgba(143,216,255,.4);background:rgba(6,20,36,.45)}
@@ -1530,4 +1533,57 @@ body.harbor-open #sbToggle{display:none !important}
 #mpHud{position:fixed;right:12px;bottom:184px;padding:5px 11px;font-size:12px;font-weight:800;color:#bfe4ff;z-index:10}
 #mpHud b{color:#7ef0b0}
 @media (max-width:720px){ .mp-grid{grid-template-columns:1fr;gap:14px} .mp-card{padding:18px 16px} }
+
+/* ---- ÇOK OYUNCULU: dünya listesi + paylaşım ---- */
+.mp-urlrow{display:flex;gap:8px}
+.mp-urlrow .wc-input{flex:1;min-width:0}
+.mp-connectbtn{flex:0 0 auto;padding:11px 14px;font-size:13px}
+.mp-whead{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.mp-mini{width:30px;height:30px;border-radius:9px;border:1px solid rgba(143,216,255,.3);background:rgba(255,255,255,.07);color:#bfe4ff;font-size:16px;cursor:pointer;line-height:1}
+.mp-mini:hover{background:rgba(31,162,255,.25)}
+.mp-worlds{display:flex;flex-direction:column;gap:7px;max-height:230px;overflow-y:auto;padding:2px;margin-top:6px;
+  scrollbar-width:thin;scrollbar-color:rgba(140,205,255,.35) transparent}
+.mp-world{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font-family:inherit;cursor:pointer;
+  padding:10px 12px;border-radius:12px;background:rgba(6,20,36,.55);border:1px solid rgba(255,255,255,.12);color:#eaf6ff;transition:all .15s}
+.mp-world:hover{border-color:rgba(31,162,255,.5);background:rgba(12,44,72,.6)}
+.mp-world.sel{border-color:rgba(126,240,176,.6);background:rgba(10,52,40,.6);box-shadow:inset 0 0 0 1px rgba(126,240,176,.25)}
+.mp-wico{font-size:18px;flex-shrink:0}
+.mp-wmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.mp-wname{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-wmeta{font-size:10.5px;color:#9fbdd6}
+.mp-wgo{font-size:11px;font-weight:900;color:#8fd8ff;flex-shrink:0}
+.mp-world.sel .mp-wgo{color:#7ef0b0}
+.mp-hostbox{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(31,162,255,.1);border:1px dashed rgba(143,216,255,.4)}
+.mp-hosttitle{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:900;color:#8fd8ff}
+.mp-hostname{font-size:13px;font-weight:800;color:#eaf6ff;margin-top:3px}
+.mp-opt{font-size:9.5px;font-weight:600;letter-spacing:0;text-transform:none;color:#9fbdd6}
+.mp-share{margin-top:8px;width:100%}
+.mp-share:disabled{opacity:.5;cursor:not-allowed}
+.mp-leave{margin-top:8px;width:100%;border-color:rgba(255,120,120,.5);color:#ffd0d0;background:rgba(120,30,30,.35)}
+
+/* ---- OYUN İÇİ SOHBET (sol orta) ---- */
+#mpChatHud{display:none;position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:14;width:250px;
+  flex-direction:column;gap:6px;padding:9px 10px;border-radius:14px;
+  background:rgba(6,20,36,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid rgba(143,216,255,.22);box-shadow:0 10px 30px rgba(0,0,0,.35);color:#eaf6ff}
+#mpChatHud.on{display:flex}
+.mch-head{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:900;color:#8fd8ff}
+.mch-log{display:flex;flex-direction:column;gap:4px;max-height:170px;overflow-y:auto;font-size:12px;
+  scrollbar-width:thin;scrollbar-color:rgba(140,205,255,.35) transparent}
+.mch-row{display:flex;gap:6px}
+.mch-row input{flex:1;min-width:0;padding:7px 10px;border-radius:9px;border:1px solid rgba(143,216,255,.28);
+  background:rgba(4,14,24,.8);color:#eaf6ff;font-family:inherit;font-size:12px;outline:none}
+.mch-row input:focus{border-color:#1fa2ff;box-shadow:0 0 0 2px rgba(31,162,255,.2)}
+.mch-row button{width:36px;flex-shrink:0;border-radius:9px;border:1px solid rgba(143,216,255,.3);
+  background:rgba(31,162,255,.22);color:#eaf6ff;cursor:pointer;font-size:14px}
+.mch-row button:hover{background:rgba(31,162,255,.4)}
+body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
+/* sohbet paneli kamerayı engellemesin: yalnız mesaj satırı tıklanabilir */
+#mpChatHud{pointer-events:none}
+#mpChatHud .mch-row{pointer-events:auto}
+
+/* dünya oluşturma: "Oluştur ve paylaş" */
+.wf-share{flex:0 0 auto;width:48px;border-radius:13px;border:1px solid rgba(143,216,255,.45);
+  background:rgba(31,162,255,.22);color:#cfe9ff;font-size:18px;cursor:pointer}
+.wf-share:hover{background:rgba(31,162,255,.4)}
 

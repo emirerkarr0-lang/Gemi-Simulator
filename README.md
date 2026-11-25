@@ -257,3 +257,16 @@ Aynı odadaki kaptanlar birbirinin gemisini gerçek zamanlı görür. Oyun fizi�
 - Uzun süre veri gelmeyen (sekme arka plandayken vb.) gemiler gizlenir, veri gelince tekrar görünür; odadan çıkış sunucunun `leave` mesajıyla temizlenir.
 - Sohbet ve **korna** (`H`) odadaki herkese iletilir.
 - **Kontrol:** Değişiklikten sonra `node --check multiplayer.js`, `node --check server.js` ve `node --check script.js` ile sözdizimi doğrulanabilir.
+## v32 — Multiplayer v2: Dünya tabanlı paylaşım + şifre + oyun içi sohbet
+
+Önceki "oda adı" modeli yerine **dünya tabanlı** akış:
+
+- **Paylaş (host):** Dünya kartındaki **🌐** butonu ya da oluşturma ekranındaki **🌐 Oluştur & Paylaş** → o dünya açılır, Çok Oyunculu paneli gelir. "📤 Bu Dünyayı Paylaş ve Bekle" ile dünya sunucuda bir oda olarak açılır (şifre alanı boşsa şifresiz). Host oyuncu bekler; katılanlar gemileriyle görünür.
+- **Katıl:** Menü → 🌐 Çok Oyunculu → **Sunucu Adresi** (ör. `wss://gemi-simulator.onrender.com`) → **Bağlan**. Sunucudaki **paylaşılan dünyalar listelenir** (ad, kaptan sayısı, 🔒/🔓). Bir dünya seç, **Oyuncu İsmi + Şifre** gir, **🎮 Dünyaya Bağlan**.
+- **Dünya hizası:** Katılınca yerel dünya host'un tohumuna göre hizalanır: aynı tohumlu yerel dünya varsa ona geçilir, yoksa `(MP)` adlı yeni dünya oluşturulur; dünya sınırı doluysa aktif dünya yeniden kurulur.
+- **Şifre:** Oda şifresi sunucuda tutulur; yanlış şifre reddedilir (`badpass`). Host ayrılırsa oda kapanır ve konuklara `hostgone` gider.
+- **Oyun içi sohbet:** Bağlıyken ekranın **sol ortasında** sohbet paneli (`#mpChatHud`) çıkar; Enter ile gönderilir, boşlukta tıklayıp yazılır. Panel içinde de bir sohbet kutusu vardır. `H` kornası odadaki herkese iletilir.
+- **Sunucu protokolü:**
+  - İstemci → Sunucu: `{t:'list'}`, `{t:'hostworld', worldId, worldName, seed, password, name, ship}`, `{t:'joinworld', worldId, password, name, ship}`, `{t:'state'|'ship'|'chat'|'horn'|'leave'}`
+  - Sunucu → İstemci: `{t:'worlds', worlds[]}`, `{t:'welcome', id, worldId, worldName, seed, youAreHost, players[]}`, `{t:'join'|'leave'|'hostgone'|'error'|'state'|'chat'|'horn'}`
+- **Not:** `server.js` değişti → Render'da **yeniden deploy** gerekir (GitHub push + Render auto-deploy). Oyun Netlify'da, relay Render'da kalır; panelde sadece `wss://` adresini bir kez girmen yeter.
