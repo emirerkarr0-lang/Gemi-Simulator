@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=23';
-import { MP } from './multiplayer.js?v=4';
+import { MP } from './multiplayer.js?v=5';
 
 /* ============================================================
    YARDIMCILAR
@@ -8783,6 +8783,18 @@ loadSettings();
 applySettings();
 migrateLegacy();
 loadWorldSaves();
+// Eski sürümlerde KONUKLARDA oluşan "(MP)" dünyalarını temizle (kurucunun dünyası kaydedilmesin)
+{
+  const before = worlds.length;
+  for (let i = worlds.length - 1; i >= 0; i--) {
+    const w = worlds[i];
+    if (w && (/\s\(MP\)$/.test(w.name) || w.name === 'Çok Oyunculu Dünya')) {
+      try { localStorage.removeItem(worldSaveKey(w.id)); } catch (_) {}
+      worlds.splice(i, 1);
+    }
+  }
+  if (worlds.length !== before) saveWorlds();
+}
 { // son oynanan dünyayı (yoksa ilk dünyayı) yükle
   let lastId = null;
   try { lastId = localStorage.getItem(LASTW_KEY); } catch (e) {}
@@ -8829,32 +8841,41 @@ function mpApplyRoomSeed(seed) {
   saveGame();
   toast('🌍 Dünya oda tohumuna göre kuruldu (seed ' + seed + ')');
 }
-/* Çok oyunculu dünyaya KATILINCA: yerel dünyayı host'un tohumuna hizala.
-   Aynı tohumlu yerel dünya varsa ona geç; yoksa yeni dünya oluştur; sınır doluysa aktif dünyayı yeniden kur. */
+/* Çok oyunculu dünyaya KATILINCA: aynı tohumlu YEREL dünya varsa onu kullan.
+   Yoksa KALICI dünya oluşturmayız — geçici (kaydedilmeyen) MP dünyası açarız ki
+   konuğun Dünyalar listesi kirlenmesin. Çıkışta geçici dünya silinir, önceki dünyaya dönülür. */
+let mpTempWorldId = null, mpPrevWorldId = null;
 function mpJoinWorld(seed, worldName) {
   seed = (seed >>> 0) || 0;
   const match = worlds.find(w => ((w.seed >>> 0) === seed));
   if (match) {
+    mpTempWorldId = null;
     if (!activeWorld || activeWorld.id !== match.id) enterWorld(match.id, true);
     else if (!started) startGame();
     return;
   }
-  if (worlds.length < MAX_WORLDS) {
-    const w = newWorld((worldName ? worldName + ' (MP)' : 'Çok Oyunculu Dünya'), 'normal', seed);
-    applyWorld(w); startGame();
-    toast('🌍 Çok oyunculu dünya yerel olarak oluşturuldu');
-    return;
+  mpPrevWorldId = activeWorld ? activeWorld.id : null;
+  const tmp = {
+    id: 'mp' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36),
+    name: (worldName || 'Çok Oyunculu Dünya'), mode: 'normal', seed,
+    created: Date.now(), save: null, mp: true,
+  };
+  mpTempWorldId = tmp.id;
+  applyWorld(tmp);
+  startGame();
+}
+function mpGuestCleanup() {
+  if (mpTempWorldId) {
+    try { localStorage.removeItem(worldSaveKey(mpTempWorldId)); } catch (_) {}
+    const prev = mpPrevWorldId ? worlds.find(w => w.id === mpPrevWorldId) : null;
+    mpTempWorldId = null; mpPrevWorldId = null;
+    if (prev) { applyWorld(prev); }
+    else { activeWorld = null; try { localStorage.removeItem(LASTW_KEY); } catch (_) {} }
   }
-  if (activeWorld) {
-    activeWorld.seed = seed;
-    generateWorld(seed);
-    pendingMapMarks = []; restoreMapMarks([]);
-    ship.x = 0; ship.z = 0; ship.v = 0;
-    if (!started) startGame();
-    saveGame();
-  } else {
-    toast('⚠️ Dünya sınırı dolu — çok oyunculu dünyaya katılamadın');
-  }
+  // Misafirde "Devam Et" kalksın (kurucunun dünyasına devam edilemesin)
+  started = false; everStarted = false;
+  try { pauseGame(); } catch (_) {}
+  const st = $('menuStart'); if (st) st.textContent = 'Oyuna Başla';
 }
 /* ---- MP: dünya kilidi, senkron, para, hazine işaretleme ---- */
 function mpWorldLocked() {
@@ -8915,6 +8936,7 @@ MP.init({
   kickToMenu: () => { try { pauseGame(); } catch (_) {} },
   freshStartMP: mpFreshStart,
   spawnAt: mpSpawnAt,
+  mpGuestCleanup,
   playHorn: hornSound,
 });
 

@@ -190,6 +190,7 @@ function shareWorld() {
   });
 }
 function leaveWorld() {
+  guestCleanup();
   if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
   send({ t: 'leave' });
   leaveState('Dünyadan ayrıldın');
@@ -199,6 +200,7 @@ function leaveWorld() {
 }
 function currentWorldId() { return S.roomId; }
 function stopMP() {
+  guestCleanup();
   if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
   if (S.joined) send({ t: S.isHost ? 'closeroom' : 'leave' });
   leaveState('MP kapatıldı');
@@ -213,6 +215,10 @@ function leaveState(reason) {
   if (S.deps && S.deps.setMirror) S.deps.setMirror(false);
   setStatus(reason || 'Bağlı değil', S.socketReady ? 'ok' : '');
   renderPlayers(); refreshUI(); updateChatHud();
+}
+/* Misafir çıkışında geçici MP dünyasını temizle (host'un dünyası kaydedilmesin) */
+function guestCleanup() {
+  if (!S.isHost && S.deps && S.deps.mpGuestCleanup) { try { S.deps.mpGuestCleanup(); } catch (_) {} }
 }
 
 /* ============================================================
@@ -263,6 +269,7 @@ function handleMessage(m) {
     }
     case 'hostgone': {
       if (S.deps && S.deps.toast) S.deps.toast('⚠️ Dünyayı paylaşan kaptan ayrıldı — ana menüye dönülüyor');
+      guestCleanup();
       if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
       leaveState('Host ayrıldı');
       closePanel();
@@ -272,6 +279,7 @@ function handleMessage(m) {
     }
     case 'kicked': {
       if (S.deps && S.deps.toast) S.deps.toast('⛔ ' + (m.reason || 'Odadan atıldın'));
+      guestCleanup();
       if (S.deps && S.deps.saveNow) { try { S.deps.saveNow(); } catch (_) {} }
       leaveState('Odadan atıldın');
       closePanel();
@@ -280,6 +288,7 @@ function handleMessage(m) {
       break;
     }
     case 'roomclosed': {
+      guestCleanup();
       leaveState('Dünya kapatıldı');
       closePanel();
       if (S.deps && S.deps.kickToMenu) { try { S.deps.kickToMenu(); } catch (_) {} }

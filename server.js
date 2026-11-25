@@ -54,6 +54,7 @@ wss.on('connection', (ws) => {
   let isHost = false;
 
   function closeRoom(r) {
+    r.alive = false;
     broadcast(r, { t: 'hostgone' });
     for (const [, p] of r.players) p.room = null;
     rooms.delete(r.id);
@@ -62,9 +63,11 @@ wss.on('connection', (ws) => {
   function detach() {
     if (!room) return;
     const r = room;
-    r.players.delete(id);
-    if (isHost) closeRoom(r);
-    else broadcast(r, { t: 'leave', id });
+    if (r.alive) {
+      r.players.delete(id);
+      if (isHost) closeRoom(r);
+      else broadcast(r, { t: 'leave', id });
+    }
     room = null; isHost = false;
   }
 
@@ -82,7 +85,7 @@ wss.on('connection', (ws) => {
       }
 
       case 'hostworld': {
-        if (room) { send(ws, { t: 'error', code: 'inroom', msg: 'Zaten bir dünyadasın.' }); return; }
+        if (room) { if (room.alive) { send(ws, { t: 'error', code: 'inroom', msg: 'Zaten bir dünyadasın.' }); return; } room = null; isHost = false; }
         if (!id) id = String(nextId++);
         name = (String(m.name || 'Kaptan').trim().slice(0, 18)) || 'Kaptan';
         ship = m.ship | 0;
@@ -96,7 +99,7 @@ wss.on('connection', (ws) => {
             id: wid, name: String(m.worldName || 'Dünya').slice(0, 24),
             seed: (m.seed >>> 0) || 0, password: String(m.password || ''),
             hostId: id, hostName: name, players: new Map(),
-            banned: new Set(), maxPlayers: maxP, fresh,
+            banned: new Set(), maxPlayers: maxP, fresh, alive: true,
           };
           rooms.set(wid, r);
         } else {
@@ -114,7 +117,7 @@ wss.on('connection', (ws) => {
       }
 
       case 'joinworld': {
-        if (room) { send(ws, { t: 'error', code: 'inroom', msg: 'Zaten bir dünyadasın.' }); return; }
+        if (room) { if (room.alive) { send(ws, { t: 'error', code: 'inroom', msg: 'Zaten bir dünyadasın.' }); return; } room = null; isHost = false; }
         if (!id) id = String(nextId++);
         name = (String(m.name || 'Kaptan').trim().slice(0, 18)) || 'Kaptan';
         ship = m.ship | 0;
@@ -136,7 +139,7 @@ wss.on('connection', (ws) => {
       }
 
       case 'state': {
-        if (!room) return;
+        if (!room || !room.alive) return;
         const p = room.players.get(id); if (!p) return;
         p.state = { x: +m.x || 0, z: +m.z || 0, th: +m.th || 0, v: +m.v || 0 };
         if (typeof m.hull === 'number') p.hull = m.hull;
@@ -146,7 +149,7 @@ wss.on('connection', (ws) => {
       }
 
       case 'ship': {
-        if (!room) return;
+        if (!room || !room.alive) return;
         const p = room.players.get(id); if (!p) return;
         p.ship = m.ship | 0;
         broadcast(room, { t: 'ship', id, ship: p.ship }, id);
@@ -154,7 +157,7 @@ wss.on('connection', (ws) => {
       }
 
       case 'chat': {
-        if (!room) return;
+        if (!room || !room.alive) return;
         const msg = String(m.msg || '').slice(0, 200);
         if (!msg) return;
         broadcast(room, { t: 'chat', id, name, msg });
@@ -162,7 +165,7 @@ wss.on('connection', (ws) => {
       }
 
       case 'horn': {
-        if (!room) return;
+        if (!room || !room.alive) return;
         broadcast(room, { t: 'horn', id }, id);
         break;
       }
@@ -174,17 +177,17 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'treasureTaken': {
-        if (!room) return;
+        if (!room || !room.alive) return;
         broadcast(room, { t: 'treasureTaken', idx: m.idx | 0 }, id);
         break;
       }
       case 'barrelTaken': {
-        if (!room) return;
+        if (!room || !room.alive) return;
         broadcast(room, { t: 'barrelTaken', bid: String(m.bid) }, id);
         break;
       }
       case 'sendmoney': {
-        if (!room) return;
+        if (!room || !room.alive) return;
         const to = String(m.to || '');
         const amt = Math.floor(+m.amount || 0);
         if (to === id || amt <= 0 || amt > 100000000) return;
