@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -64,6 +64,8 @@
 <div id="fpsRow" style="display:none">FPS: <b id="fpsTxt">—</b> <span id="fpsMs"></span></div>
 <div id="dockPrompt"></div>
 <div id="modeHud"></div>
+<!-- ÇOK OYUNCULU göstergesi — yalnız bağlıyken görünür -->
+<div class="hud panel z-10" id="mpHud" style="display:none"><span>🌐</span> <b id="mpHudCount">0</b> kaptan</div>
 
 <!-- SANDBOX PANELİ — yalnız sandbox dünyasında; 🧪 düğmesiyle açılır/kapanır -->
 <div id="sandboxPanel" style="display:none">
@@ -161,6 +163,49 @@
         <button id="wcCreate" class="wc-create" type="button">🧭 Dünyayı Oluştur</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ÇOK OYUNCULU PANEL (modal) -->
+<div id="mpPanel">
+  <div class="mp-card">
+    <button id="mpClose" class="wc-x" type="button" title="Kapat">✕</button>
+    <div class="mp-titlewrap">
+      <div class="wc-title">🌐 Çok Oyunculu</div>
+      <div class="wc-sub">Aynı odadaki kaptanlarla aynı denizde seyret. Herkesin <b>aynı dünya tohumunda</b> olması gerekir.</div>
+    </div>
+    <div class="mp-grid">
+      <div class="mp-col">
+        <label class="wc-lbl" for="mpName">Kaptan Adı</label>
+        <input id="mpName" class="wc-input" type="text" maxlength="18" placeholder="Kaptan" autocomplete="off">
+        <label class="wc-lbl" for="mpRoom">Oda Adı</label>
+        <input id="mpRoom" class="wc-input" type="text" maxlength="24" placeholder="genel" autocomplete="off">
+        <label class="wc-lbl" for="mpUrl">Sunucu Adresi</label>
+        <input id="mpUrl" class="wc-input" type="text" placeholder="ws://localhost:8080" autocomplete="off">
+        <div class="mp-seedbox">
+          <div class="mp-seedrow"><span>Senin tohumun</span><b id="mpMySeed">—</b></div>
+          <div class="mp-seedrow"><span>Oda tohumu</span><b id="mpRoomSeed">—</b></div>
+        </div>
+        <div id="mpSeedNote" class="mp-seednote" style="display:none"></div>
+        <div class="mp-actions">
+          <button id="mpConnect" class="wc-create" type="button">🔌 Bağlan</button>
+          <button id="mpDisconnect" class="wc-create mp-danger" type="button" style="display:none">⛔ Ayrıl</button>
+        </div>
+        <button id="mpAlign" class="menu-btn mp-align" type="button" style="display:none">🌍 Oda Dünyasını Yükle</button>
+        <div class="mp-hint">Sunucuyu çalıştır: <code>npm install</code> → <code>npm start</code>. Arkadaşların aynı adrese bağlanmalı (LAN için bilgisayarının IP'sini yaz, örn. <code>ws://192.168.1.10:8080</code>).</div>
+      </div>
+      <div class="mp-col">
+        <div class="wc-lbl">Oyuncular <span id="mpCount" class="mp-badge">0</span></div>
+        <div id="mpPlayers" class="mp-players"></div>
+        <div class="wc-lbl">Sohbet</div>
+        <div id="mpChat" class="mp-chat"></div>
+        <div class="mp-chatrow">
+          <input id="mpChatInput" class="wc-input" type="text" maxlength="160" placeholder="Mesaj yaz... (Enter)" autocomplete="off">
+          <button id="mpChatSend" class="mp-send" type="button" title="Gönder">➤</button>
+        </div>
+      </div>
+    </div>
+    <div id="mpStatus" class="mp-status">Bağlı değil</div>
   </div>
 </div>
 
@@ -315,6 +360,7 @@
       <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button class="menu-btn" data-shop="Balık Defteri">Balık Defteri</button>
+      <button id="menuMulti" class="menu-btn">🌐 Çok Oyunculu</button>
       <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
       <div class="menu-ship">
         <button id="prevShip" class="menu-arrow">◀</button>
@@ -352,6 +398,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=28"></script>
+<script type="module" src="script.js?v=29"></script>
 </body>
 </html>

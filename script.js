@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=23';
+import { MP } from './multiplayer.js?v=1';
 
 /* ============================================================
    YARDIMCILAR
@@ -1964,7 +1965,8 @@ function thunder() {
   const g = AC.createGain(); g.gain.setValueAtTime(0.0001,AC.currentTime); g.gain.exponentialRampToValueAtTime(1.6,AC.currentTime+0.15); g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+3.5);
   s.connect(f).connect(g).connect(audio.alertBus || audio.master); s.start(0,Math.random()*1.5); s.stop(AC.currentTime+3.6);
 }
-function horn() {
+/* Korna sesi (yalnız yerel çalar — çok oyunculuda eko olmasın diye ayrı tutulur). */
+function hornSound() {
   if (!AC) return;
   const m = models[ship.idx], base = m.kind === 'engine' ? 82 : 196;
   [base, base*1.25].forEach(fr => {
@@ -1974,6 +1976,8 @@ function horn() {
     o.connect(f).connect(g).connect(audio.alertBus || audio.master); o.start(); o.stop(AC.currentTime+1.5);
   });
 }
+/* Korna tuşu: yerel ses + diğer oyunculara ilet (relay). */
+function horn() { try { MP.hornRelay(); } catch (_) {} hornSound(); }
 function beep() {
   if (!AC) return;
   const o = AC.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(660,AC.currentTime); o.frequency.exponentialRampToValueAtTime(1320,AC.currentTime+0.15);
@@ -8724,6 +8728,43 @@ if (everStarted) $('menuStart').textContent = 'Devam Et';
 syncMenuWorldButtons();
 updateWorkerHud();
 onFov(); updateMoney(); applyItems();
+/* ============================================================
+   ÇOK OYUNCULU BAŞLATMA
+   ------------------------------------------------------------
+   multiplayer.js'e sahne, gemi durumu ve yardımcı fonksiyonları
+   enjekte eder. Aynı odadaki herkesin aynı dünyada olması için
+   "Oda dünyasını yükle" oda tohumunu yerel dünyaya uygular.
+   ============================================================ */
+function mpApplyRoomSeed(seed) {
+  seed = (seed >>> 0) || 0;
+  if (!seed) { toast('⚠️ Oda tohumu bilinmiyor'); return; }
+  if (!activeWorld) { toast('🌍 Önce bir dünya oluştur'); return; }
+  if (!menuOpen) pauseGame();                 // güvenli taraf: menüye dön
+  activeWorld.seed = seed;
+  generateWorld(seed);                         // adalar/hazineler/sürüler yeni tohuma göre kurulur
+  pendingMapMarks = [];
+  restoreMapMarks([]);
+  // Gemiyi güvenli açık suya al (bir adanın içine denk gelmesin)
+  ship.x = 0; ship.z = 0; ship.v = 0; ship.thr = 0;
+  if (ISLANDS.some(I => Math.hypot(ship.x - I.x, ship.z - I.z) < I.R * 1.05)) { ship.x = 160; ship.z = 0; }
+  saveGame();
+  toast('🌍 Dünya oda tohumuna göre kuruldu (seed ' + seed + ')');
+}
+MP.init({
+  scene, camera,
+  toast,
+  waveH,
+  getTime: () => T,
+  getLocal: () => ({ x: ship.x, z: ship.z, th: ship.th, v: ship.v, idx: ship.idx, hull: ship.hull, hullMax: ship.hullMax }),
+  cloneShip: (i) => cloneNoLights(getModel(i).group),
+  shipName: (i) => { try { const m = getModel(i); return m ? m.name : ''; } catch (e) { return ''; } },
+  shipCount: () => builders.length,
+  getSeed: () => activeWorld ? (activeWorld.seed >>> 0) : 0,
+  getWorldName: () => activeWorld ? activeWorld.name : '',
+  applyRoomSeed: mpApplyRoomSeed,
+  playHorn: hornSound,
+});
+
 let lastUpd = -1;   // son simüle edilen karenin zaman damgası (performance.now, ms)
 function animate() {
   requestAnimationFrame(animate);
@@ -8745,6 +8786,7 @@ function animate() {
   if (SETTINGS.fps) updateFPS(dt);
   updateEnvironment(dt);
   updateShip(dt);
+  MP.update(dt);                                     // çok oyunculu: kendi durumunu gönder + eş gemileri çiz
   updateWorkers(dt);
   const paused = menuOpen;                            // ana menü / duraklatma
   // Menü / liman / mini oyun / harita açılınca imleç kilidi bırakılır (tıklanabilir arayüz)

@@ -229,3 +229,31 @@ CULL.drop(obj);            // sahneden kalkan nesneyi kayıttan düşür
 - **Gemi tamir ekranı:** limanda tamir başlatılınca arka plan kararır; ekranda **beyaz çekiç + beyaz gemi animasyonu** ve büyük **«Gemi Tamir Ediliyor»** yazısı, yanında **ilerleme %** ve **kalan süre** görünür (`#repairOverlay`, `updateRepair`). Süre hasarla orantılıdır (1.5–15 sn). 3D çekiç kaldırıldı.
 - **Sandbox menüsü (🧪 düğmesiyle aç/kapa):** zaman ileri/geri, **zaman hızlandır/yavaşlat** (×0.25–×10), **zaman durdur/devam**, hava durumu, gemi hızı (×0.25–×6), gemi dayanıklılık (±30), anında tamir, tüm yükseltmeler, tüm olta/kürek/eşya, tüm gemiler, envantere rastgele eşya ekle/boşalt, limanlar arası teleport ve dünyayı sıfırlama.
 - **Spawn:** gemi, varil, balık ve **nadirlik seçilebilir hazine** (Sıradan/Nadir/Efsanevi/Mitik); «Sahneyi Temizle» doğan modelleri kaldırır (`sbSpawn`, `sbSpawnFish`, `sbSpawnChest`, `sbClear`).
+## v31 — Çok Oyunculu (Multiplayer)
+
+Aynı odadaki kaptanlar birbirinin gemisini gerçek zamanlı görür. Oyun fiziği/ekonomi her istemcide çalışır; küçük bir **WebSocket relay sunucusu** (`server.js`) yalnız gemi durumlarını (konum / yön / hız / gemi tipi) aktarır.
+
+- **İstemci:** `multiplayer.js` — diğer oyuncuların gemilerini `cloneNoLights(getModel(idx).group)` ile sahneye **hayalet gemi** olarak ekler, 12 Hz'de kendi durumunu yollar, gelen durumları yumuşak interpolasyonla çizer ve dalgaya oturtur. Gemilerin üstünde **isim etiketi** (`THREE.Sprite`, Canvas doku) bulunur.
+- **Sunucu:** `server.js` — oda tabanlı relay. `join`, `state`, `ship`, `chat`, `horn` mesajlarını işler; `welcome` / `join` / `leave` / `state` yayınlar. Ölü bağlantılar 30 sn'de bir ping ile temizlenir.
+
+### Kurulum & çalıştırma
+1. `npm install` — yalnızca `ws` bağımlılığını kurar.
+2. `npm start` — sunucu `ws://localhost:8080` üzerinde açılır (`PORT` ortam değişkeniyle değiştirilebilir).
+3. Oyunu ayrı bir statik sunucuyla aç (VS Code Live Server vb.).
+4. Menü → **🌐 Çok Oyunculu** → kaptan adı + oda adı + sunucu adresi → **Bağlan**.
+
+### Aynı dünyada oynamak
+- Herkes **aynı dünya tohumunda** olmalıdır. Oda tohumunu **odaya ilk katılan** belirler ve sunucu bunu yeni gelenlere bildirir.
+- Tohumlar farklıysa panelde uyarı ve **🌍 Oda Dünyasını Yükle** düğmesi görünür; düğme senin dünyanı oda tohumuna göre yeniden kurar (adalar/hazineler yeni tohuma göre dağıtılır, gemi güvenli açık suya alınır).
+- **LAN:** arkadaşların `ws://<BILGISAYAR_IP>:8080` yazmalı (örn. `ws://192.168.1.10:8080`). İşletim sistemi güvenlik duvarında 8080 portunu açmayı unutma.
+
+### Protokol (JSON)
+- İstemci → Sunucu: `{t:'join', room, name, seed, ship}`, `{t:'state', x, z, th, v, hull, ship}`, `{t:'ship', ship}`, `{t:'chat', msg}`, `{t:'horn'}`.
+- Sunucu → İstemci: `{t:'welcome', id, seed, players}`, `{t:'join', id, name, ship}`, `{t:'leave', id}`, `{t:'state', id, name, x, z, th, v, hull, ship}`, `{t:'chat', id, name, msg}`, `{t:'horn', id}`.
+
+### Özellikler & sınırlamalar
+- Diğer gemiler **hayalet**tir: içinden geçilir, fiziksel çarpışma / ortak ekonomi / ticaret yoktur.
+- Gemi **tipi** senkronize edilir; boya/yükseltmeler senkronize edilmez.
+- Uzun süre veri gelmeyen (sekme arka plandayken vb.) gemiler gizlenir, veri gelince tekrar görünür; odadan çıkış sunucunun `leave` mesajıyla temizlenir.
+- Sohbet ve **korna** (`H`) odadaki herkese iletilir.
+- **Kontrol:** Değişiklikten sonra `node --check multiplayer.js`, `node --check server.js` ve `node --check script.js` ile sözdizimi doğrulanabilir.

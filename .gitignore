@@ -1,0 +1,3 @@
+node_modules/
+_mptest*.cjs
+npm-debug.log*
