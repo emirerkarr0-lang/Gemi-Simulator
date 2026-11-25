@@ -11,6 +11,8 @@ import * as THREE from 'three';
 const CFG_KEY = 'acikdeniz_mp_v1';
 const SEND_HZ = 12, SEND_DT = 1 / SEND_HZ;
 const PEER_TIMEOUT = 8, MAX_CHAT = 40;
+const DEFAULT_URL = 'wss://gemi-simulator.onrender.com/';
+const PEER_COLORS = ['#ff6b6b', '#ffd24a', '#7ef0b0', '#8fd8ff', '#c08cff', '#ff9f45', '#4ad6ff', '#ff7ad9', '#b6ff6b', '#ff8fb1'];
 
 const S = {
   deps: null,
@@ -32,6 +34,7 @@ const S = {
   chat: [],
   cfg: { name: 'Kaptan', url: '' },
   chatHudOn: false,
+  worldAcc: 0,
 };
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,11 +52,7 @@ function loadCfg() {
 }
 function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(S.cfg)); } catch (_) {} }
 
-function defaultUrl() {
-  const host = (location.hostname && location.hostname !== '') ? location.hostname : 'localhost';
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return proto + '://' + host + ':8080';
-}
+function defaultUrl() { return DEFAULT_URL; }
 
 function setStatus(text, kind) {
   const el = S.ui.status;
@@ -192,6 +191,8 @@ function leaveWorld() {
 function leaveState(reason) {
   S.joined = false; S.myId = null; S.roomId = null; S.roomName = ''; S.serverSeed = 0; S.isHost = false;
   for (const id of [...S.peers.keys()]) removePeer(id);
+  S.worldAcc = 0;
+  if (S.deps && S.deps.setMirror) S.deps.setMirror(false);
   setStatus(reason || 'Bağlı değil', S.socketReady ? 'ok' : '');
   renderPlayers(); refreshUI(); updateChatHud();
 }
@@ -213,6 +214,7 @@ function handleMessage(m) {
       S.myId = m.id; S.joined = true;
       S.roomId = m.worldId; S.roomName = m.worldName || 'Dünya';
       S.serverSeed = (m.seed >>> 0) || 0; S.isHost = !!m.youAreHost;
+      if (S.deps && S.deps.setMirror) S.deps.setMirror(!S.isHost);   // konuk: hava/dünyayı host'tan alır
       for (const id of [...S.peers.keys()]) removePeer(id);
       for (const p of (m.players || [])) makePeer(p.id, p.name, p.ship);
       renderPlayers(); refreshUI(); updateChatHud();
@@ -264,13 +266,28 @@ function handleMessage(m) {
     case 'ship': { const p = S.peers.get(m.id); if (p) setPeerShip(p, m.ship); break; }
     case 'chat': { pushChat(m.name || 'Kaptan', m.msg, m.id === S.myId); break; }
     case 'horn': { if (m.id !== S.myId && S.deps && S.deps.playHorn) { try { S.deps.playHorn(); } catch (_) {} } break; }
+    case 'world': { if (!S.isHost && S.joined && S.deps && S.deps.applyWorldState) { try { S.deps.applyWorldState(m); } catch (_) {} } break; }
+    case 'treasureTaken': { if (S.deps && S.deps.markTreasureTaken) { try { S.deps.markTreasureTaken(m.idx | 0); } catch (_) {} } break; }
+    case 'barrelTaken': { if (S.deps && S.deps.removeBarrel) { try { S.deps.removeBarrel(String(m.bid)); } catch (_) {} } break; }
+    case 'money': {
+      const amt = Math.max(0, Math.floor(+m.amount || 0));
+      if (amt && S.deps && S.deps.addMoney) S.deps.addMoney(amt);
+      if (S.deps && S.deps.toast) S.deps.toast('💰 ' + (m.fromName || 'Bir kaptan') + ' sana ' + amt + ' ₺ gönderdi');
+      break;
+    }
+    case 'moneySent': {
+      const amt = Math.max(0, Math.floor(+m.amount || 0));
+      if (amt && S.deps && S.deps.addMoney) S.deps.addMoney(-amt);
+      if (S.deps && S.deps.toast) S.deps.toast('💸 ' + (m.toName || 'Kaptan') + '\'a ' + amt + ' ₺ gönderdin');
+      break;
+    }
   }
 }
 
 /* ============================================================
    EŞ GEMİLER
    ============================================================ */
-function buildTag(name) {
+function buildTag(name, color) {
   const text = String(name || 'Kaptan').slice(0, 18);
   const fs = 44, pad = 20;
   const cv = document.createElement('canvas');
@@ -287,7 +304,7 @@ function buildTag(name) {
   ctx.lineTo(cv.width, cv.height - r); ctx.quadraticCurveTo(cv.width, cv.height, cv.width - r, cv.height);
   ctx.lineTo(r, cv.height); ctx.quadraticCurveTo(0, cv.height, 0, cv.height - r);
   ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(143,216,255,0.65)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.strokeStyle = color || 'rgba(143,216,255,0.65)'; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = '#eaf6ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, cv.width / 2, cv.height / 2 + 1);
 
@@ -310,10 +327,11 @@ function makePeer(id, name, shipIdx) {
   group.visible = false; group.position.set(0, 0, 0); group.rotation.set(0, 0, 0, 'YXZ');
   let tagH = 8;
   try { const bb = new THREE.Box3().setFromObject(group); tagH = Math.max(5, (bb.max.y - bb.min.y) + 3); } catch (_) {}
-  const tag = buildTag(name);
+  const color = PEER_COLORS[S.peers.size % PEER_COLORS.length];
+  const tag = buildTag(name, color);
   S.deps.scene.add(group); S.deps.scene.add(tag);
   const peer = {
-    id, name: name || 'Kaptan', ship: idx, group, tag, tagH,
+    id, name: name || 'Kaptan', ship: idx, group, tag, tagH, color,
     tx: 0, tz: 0, tth: 0, tv: 0, x: 0, z: 0, th: 0, v: 0, hull: 100,
     hasState: false, phase: Math.random() * Math.PI * 2, lastT: nowSec(),
   };
@@ -360,6 +378,15 @@ function update(dt) {
       if (l.idx !== S.lastShip) { S.lastShip = l.idx; send({ t: 'ship', ship: l.idx }); }
     }
   }
+  // Host: dünya durumunu (hava/saat/alınan hazineler/variller) periyodik yayınla
+  if (S.joined && S.isHost && S.deps && S.deps.getWorldState) {
+    S.worldAcc += dt;
+    if (S.worldAcc >= 1.5) {
+      S.worldAcc = 0;
+      try { send(Object.assign({ t: 'world' }, S.deps.getWorldState())); } catch (_) {}
+    }
+  }
+
   updateChatHud();
 
   if (!S.peers.size) return;
@@ -431,6 +458,7 @@ function playerRow(ico, name, ship, self) {
 }
 
 function renderPlayers() {
+  updatePayList();
   const box = S.ui.players; if (!box) return;
   if (!S.joined) { box.innerHTML = '<div class="mp-empty">Bir dünyaya bağlı değilsin</div>'; if (S.ui.count) S.ui.count.textContent = '0'; return; }
   const rows = [playerRow('🧭', displayName(), shipLabel(shipIdx()), true)];
@@ -470,6 +498,41 @@ function sendChatFrom(input) {
 /* ---- Korna (script.js horn() içinden) ---- */
 function hornRelay() { if (S.joined) send({ t: 'horn' }); }
 
+/* ---- Dünya olayları (script.js içinden çağrılır) ---- */
+function treasureTaken(idx) { if (S.joined) send({ t: 'treasureTaken', idx: idx | 0 }); }
+function barrelTaken(bid) { if (S.joined) send({ t: 'barrelTaken', bid: String(bid) }); }
+
+/* ---- Haritada diğer kaptanlar (isim + renk) ---- */
+function mapPeers() {
+  const out = [];
+  for (const p of S.peers.values()) {
+    if (!p.hasState) continue;
+    out.push({ name: p.name, x: p.x, z: p.z, color: p.color || '#8fd8ff' });
+  }
+  return out;
+}
+
+/* ---- Para transferi ---- */
+function updatePayList() {
+  const sel = S.ui.payTo; if (!sel) return;
+  const cur = sel.value;
+  const opts = ['<option value="">Kaptan seç…</option>'];
+  for (const p of S.peers.values()) opts.push('<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>');
+  sel.innerHTML = opts.join('');
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+function sendMoney() {
+  if (!S.joined) { setStatus('Para göndermek için bir dünyaya bağlan', 'err'); return; }
+  const to = S.ui.payTo && S.ui.payTo.value;
+  if (!to) { setStatus('Kaptan seç', 'warn'); return; }
+  const amt = Math.floor(+(S.ui.payAmt && S.ui.payAmt.value) || 0);
+  if (!(amt > 0)) { setStatus('Geçerli miktar gir', 'warn'); return; }
+  const have = S.deps && S.deps.getMoney ? S.deps.getMoney() : 0;
+  if (amt > have) { setStatus('Yetersiz kasa', 'err'); return; }
+  send({ t: 'sendmoney', to, amount: amt });
+  if (S.ui.payAmt) S.ui.payAmt.value = '';
+}
+
 /* ============================================================
    BAŞLATMA
    ============================================================ */
@@ -502,6 +565,10 @@ export function init(deps) {
   ui.chatHudLog = $id('mpChatLog');
   ui.chatHudInput = $id('mpChatHudInput');
   ui.chatHudSend = $id('mpChatHudSend');
+  ui.urlReset = $id('mpUrlReset');
+  ui.payTo = $id('mpPayTo');
+  ui.payAmt = $id('mpPayAmt');
+  ui.paySend = $id('mpPaySend');
 
   const menuBtn = $id('menuMulti');
   if (menuBtn) menuBtn.addEventListener('click', openPanel);
@@ -512,6 +579,13 @@ export function init(deps) {
   if (ui.shareBtn) ui.shareBtn.addEventListener('click', shareWorld);
   if (ui.leaveBtn) ui.leaveBtn.addEventListener('click', leaveWorld);
   if (ui.hud) ui.hud.addEventListener('click', openPanel);
+  if (ui.urlReset) ui.urlReset.addEventListener('click', () => {
+    if (ui.url) ui.url.value = DEFAULT_URL;
+    S.cfg.url = DEFAULT_URL; saveCfg();
+    setStatus('Sunucu adresi varsayılana sıfırlandı', 'ok');
+  });
+  if (ui.paySend) ui.paySend.addEventListener('click', sendMoney);
+  if (ui.payAmt) ui.payAmt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendMoney(); } });
   if (ui.worlds) ui.worlds.addEventListener('click', e => {
     const b = e.target.closest('.mp-world');
     if (b && b.dataset.wid) selectWorld(b.dataset.wid);
@@ -543,6 +617,7 @@ export const MP = {
   init, update, hornRelay,
   openPanel, closePanel,
   connect, requestList, shareWorld,
+  treasureTaken, barrelTaken, mapPeers, sendMoney,
   isJoined: () => S.joined,
   peerCount: () => S.peers.size,
 };

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -190,6 +190,7 @@
         <label class="wc-lbl" for="mpUrl">Sunucu Adresi</label>
         <div class="mp-urlrow">
           <input id="mpUrl" class="wc-input" type="text" placeholder="wss://..." autocomplete="off">
+          <button id="mpUrlReset" class="mp-mini" type="button" title="Varsayılan adrese sıfırla">↺</button>
           <button id="mpConnect" class="wc-create mp-connectbtn" type="button">🔌 Bağlan</button>
         </div>
         <div class="mp-whead">
@@ -217,6 +218,14 @@
         <div class="mp-chatrow">
           <input id="mpChatInput" class="wc-input" type="text" maxlength="160" placeholder="Mesaj yaz... (Enter)" autocomplete="off">
           <button id="mpChatSend" class="mp-send" type="button" title="Gönder">➤</button>
+        </div>
+        <div class="wc-lbl" style="margin-top:8px">Para Gönder</div>
+        <div class="mp-pay">
+          <select id="mpPayTo" class="wc-input mp-select"></select>
+          <div class="mp-payrow">
+            <input id="mpPayAmt" class="wc-input" type="number" min="1" step="1" placeholder="Miktar ₺" autocomplete="off">
+            <button id="mpPaySend" class="mp-send" type="button" title="Gönder">💸</button>
+          </div>
         </div>
       </div>
     </div>
@@ -413,6 +422,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=30"></script>
+<script type="module" src="script.js?v=31"></script>
 </body>
 </html>

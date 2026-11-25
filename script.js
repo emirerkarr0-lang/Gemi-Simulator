@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=23';
-import { MP } from './multiplayer.js?v=2';
+import { MP } from './multiplayer.js?v=3';
 
 /* ============================================================
    YARDIMCILAR
@@ -1713,19 +1713,37 @@ function makeBarrel() {
   return g;
 }
 let barrelTimer = 45;
+let barrelSeq = 0;
+function mpSpawnBarrelAt(x, z, bid) {
+  const g = makeBarrel(); scene.add(g);
+  barrels.push({ g, x, z, bid: String(bid), ph: rnd(0, 6.28),
+    item: CULL.add(g, { cy: 0.6, r: 3, range: () => 220, tag: 'barrel' }) });
+}
 function spawnBarrel() {
   const a = rnd(0, 6.283), d = rnd(70, 150);
-  const x = ship.x + Math.cos(a) * d, z = ship.z + Math.sin(a) * d;
-  const g = makeBarrel(); scene.add(g);
-  barrels.push({ g, x, z, ph: rnd(0, 6.28),
-    item: CULL.add(g, { cy: 0.6, r: 3, range: () => 220, tag: 'barrel' }) });
+  mpSpawnBarrelAt(ship.x + Math.cos(a) * d, ship.z + Math.sin(a) * d, 'h' + (++barrelSeq));
+}
+function mpRemoveBarrel(bid) {
+  bid = String(bid);
+  for (let i = barrels.length - 1; i >= 0; i--) {
+    if (String(barrels[i].bid) === bid) { CULL.drop(barrels[i].g); scene.remove(barrels[i].g); barrels.splice(i, 1); }
+  }
+}
+function mpReconcileBarrels(list) {
+  const want = new Map((list || []).map(o => [String(o.bid), o]));
+  for (let i = barrels.length - 1; i >= 0; i--) {
+    if (!want.has(String(barrels[i].bid))) { CULL.drop(barrels[i].g); scene.remove(barrels[i].g); barrels.splice(i, 1); }
+  }
+  for (const o of (list || [])) {
+    if (!barrels.some(b => String(b.bid) === String(o.bid))) mpSpawnBarrelAt(+o.x || 0, +o.z || 0, String(o.bid));
+  }
 }
 function updateEvents(dt, t) {
   // --- yüzen variller: belirli aralıkla doğar, gemiyle üzerinden geçince toplanır ---
   barrelTimer -= dt;
   if (barrelTimer <= 0) {
     barrelTimer = rnd(70, 150);
-    if (barrels.length < 2 && started && !menuOpen) spawnBarrel();
+    if (!mpMirror && barrels.length < 2 && started && !menuOpen) spawnBarrel();
   }
   for (let i = barrels.length - 1; i >= 0; i--) {
     const b = barrels[i];
@@ -1739,6 +1757,7 @@ function updateEvents(dt, t) {
       beep(); saveGame();
       toast('🛢️ Yüzen varil alındı — envanterden aç');
       CULL.drop(b.g); scene.remove(b.g); barrels.splice(i, 1);
+      if (b.bid) { try { MP.barrelTaken(b.bid); } catch (_) {} }
     }
   }
 }
@@ -1746,7 +1765,7 @@ function updateEvents(dt, t) {
 /* ============================================================
    HAZİNELER
 ============================================================ */
-const TOTAL_TREASURE = 20;
+const TOTAL_TREASURE = 64;   // genel: bazıları adalara yakın, bazıları uzak — tohumla dağılır
 const treasures = [];
 // Hazine kaliteleri (kazma zorluğu + ödül kalitesi bu belirler)
 const TREASURE_R = ['Sıradan','Nadir','Efsanevi','Mistik'];
@@ -1787,12 +1806,13 @@ function makeTreasure(x,z,q,isMap) {
 }
 function placeTreasures() {
   treasures.forEach(t => { CULL.drop(t.g); scene.remove(t.g); }); treasures.length = 0;
+  const nearCount = Math.min(28, ISLANDS.length * 2);
   for (let i = 0; i < TOTAL_TREASURE; i++) {
     let x, z, tries = 0;
     do {
-      if (i < 12 && ISLANDS.length) { const I = ISLANDS[i%ISLANDS.length], a = wr(0,6.28), r = I.R*wr(1.25,1.8); x = I.x+Math.cos(a)*r; z = I.z+Math.sin(a)*r; }
+      if (i < nearCount && ISLANDS.length) { const I = ISLANDS[i%ISLANDS.length], a = wr(0,6.28), r = I.R*wr(1.25,2.0); x = I.x+Math.cos(a)*r; z = I.z+Math.sin(a)*r; }
       else { const a = wr(0,6.28), r = wr(120,2900); x = Math.cos(a)*r; z = Math.sin(a)*r; }
-    } while (nearIsland(x,z,1.15) && ++tries < 40);
+    } while (nearIsland(x,z,1.15) && ++tries < 60);
     treasures.push(makeTreasure(x,z));
   }
 }
@@ -2048,6 +2068,7 @@ const WEATHER = {
 };
 const WX_ORDER = ['clear','cloudy','rain','storm','fog'];
 let wxName = 'clear', tgt = { ...WEATHER.clear }, cur = { ...WEATHER.clear };
+let mpMirror = false;   // MP konuğu: hava durumunu host'tan alır (rastgele değiştirmez)
 let windAng = 0.3, tod = 10, T = 0, cloudOff = new THREE.Vector2();
 let day = 1;
 let wxTimer = rnd(300, 360);   // hava ~5–6 dk sabit kalır (çok sık değişmesin)
@@ -2084,12 +2105,14 @@ function updateEnvironment(dt) {
   if (tod >= 24) { tod -= 24; day++; onNewDay(); }
   updateMarket();
   // rastgele hava değişimi — SEYREK: her hava ~5–6 dk sürer; sakin hava (açık/bulutlu) daha olası
-  wxTimer -= dt;
-  if (wxTimer <= 0) {
-    const others = WX_ORDER.filter(w => w !== wxName);
-    const calm = others.filter(w => w === 'clear' || w === 'cloudy');
-    const pool = (calm.length && Math.random() < 0.65) ? calm : others;
-    setWeather(pool[(Math.random() * pool.length) | 0]);   // setWeather zamanlayıcıyı yeniden kurar
+  if (!mpMirror) {                       // MP konuğu hava durumunu host'tan alır
+    wxTimer -= dt;
+    if (wxTimer <= 0) {
+      const others = WX_ORDER.filter(w => w !== wxName);
+      const calm = others.filter(w => w === 'clear' || w === 'cloudy');
+      const pool = (calm.length && Math.random() < 0.65) ? calm : others;
+      setWeather(pool[(Math.random() * pool.length) | 0]);   // setWeather zamanlayıcıyı yeniden kurar
+    }
   }
   // güneş
   const a = (tod-6)/24*Math.PI*2;
@@ -2637,6 +2660,7 @@ function collectTreasure(tr, h) {
   checkAchievements();
   toast('✨ Hazine bulundu! Envanterden sandığı açıp madenleri limanda sat');
   $('scoreTxt') && ($('scoreTxt').textContent = score + ' / ' + TOTAL_TREASURE);
+  try { const ti = treasures.indexOf(tr); if (ti >= 0) MP.treasureTaken(ti); } catch (_) {}
   saveGame();
 }
 
@@ -2879,6 +2903,16 @@ function drawMini() {
     c.beginPath(); c.arc(x,y,r,0,7); c.strokeStyle = 'rgba(60,230,255,.8)'; c.lineWidth = 1.2; c.stroke();
     c.beginPath(); c.arc(x,y,2.2,0,7); c.fillStyle = '#3ce6ff'; c.fill();
   }
+  // MP: diğer kaptanlar (renkli nokta)
+  try {
+    const ps = MP.mapPeers ? MP.mapPeers() : [];
+    for (const p of ps) {
+      const x = W/2 + (p.x - ship.x) * k, y = W/2 + (p.z - ship.z) * k;
+      if (Math.hypot(x - W/2, y - W/2) > W/2 - 3) continue;
+      c.beginPath(); c.arc(x, y, 3.2, 0, 7); c.fillStyle = p.color; c.fill();
+      c.lineWidth = 1; c.strokeStyle = 'rgba(0,0,0,.55)'; c.stroke();
+    }
+  } catch (_) {}
   c.restore();
   c.strokeStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.arc(W/2,W/2,W/2-1,0,7); c.stroke();
   c.save(); c.translate(W/2,W/2); c.rotate(Math.atan2(Math.sin(ship.th),-Math.cos(ship.th))); c.beginPath(); c.moveTo(0,-8); c.lineTo(5,6); c.lineTo(0,3); c.lineTo(-5,6); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.restore();
@@ -3708,6 +3742,7 @@ function syncMenuWorldButtons() {
   if (cw) cw.style.display = none ? '' : 'none';
 }
 function createWorld(name, mode, seed) {
+  if (mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — ayrılana kadar yeni dünya oluşturamazsın'); return; }
   if (worlds.length >= MAX_WORLDS) { toast('⚠️ En fazla ' + MAX_WORLDS + ' dünya oluşturabilirsin'); return; }
   if (activeWorld) saveGame();          // yeni dünyaya geçmeden önce mevcut dünyanın son hâli yazılır
   const w = newWorld(name, mode, seed);
@@ -3715,7 +3750,8 @@ function createWorld(name, mode, seed) {
   startGame();
   toast('🌍 "' + w.name + '" dünyası oluşturuldu — iyi seyirler!');
 }
-function enterWorld(id) {
+function enterWorld(id, force) {
+  if (!force && mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — önce dünyadan ayrıl'); return; }
   const w = worlds.find(x => x.id === id); if (!w) return;
   if (activeWorld && activeWorld.id !== id) saveGame();   // aktif dünyanın son halini yaz
   applyWorld(w);
@@ -3723,6 +3759,7 @@ function enterWorld(id) {
   toast('🌍 "' + w.name + '" yüklendi');
 }
 function deleteWorld(id) {
+  if (mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — dünya silemezsin'); return; }
   const i = worlds.findIndex(x => x.id === id); if (i < 0) return;
   const nm = worlds[i].name;
   const wasActive = activeWorld && activeWorld.id === id;
@@ -4265,6 +4302,20 @@ function drawBigMap() {
       if (info) info.textContent = (routeTo.cargo ? '📦 Kargo rotası' : '🧭 Rota') + ' · ' + Math.round(dist) + ' m · ~' + eta + ' dk';
     } else if (info) info.textContent = 'Rotayı görmek için haritaya tıkla · sağ tık: temizle';
   }
+  // MP: diğer kaptanlar (renkli + isim)
+  try {
+    const ps = MP.mapPeers ? MP.mapPeers() : [];
+    for (const p of ps) {
+      const x = X(p.x), y = Y(p.z);
+      if (x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
+      c.save(); c.translate(x, y);
+      c.beginPath(); c.arc(0, 0, 6, 0, 7); c.fillStyle = p.color; c.fill();
+      c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,.55)'; c.stroke();
+      c.restore();
+      c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = p.color; c.fillText(p.name, x, y - 14);
+    }
+  } catch (_) {}
   // gemi
   c.save(); c.translate(X(ship.x), Y(ship.z)); c.rotate(Math.PI - ship.th);
   c.beginPath(); c.moveTo(0,-9); c.lineTo(6,7); c.lineTo(0,4); c.lineTo(-6,7); c.closePath(); c.fillStyle = '#18c6f5'; c.fill(); c.restore();
@@ -5328,6 +5379,12 @@ function renderWorlds(board) {
   head.innerHTML = '<span class="wgal-title">🌍 Dünyalar</span>'
     + '<span class="wgal-count">' + worlds.length + ' / ' + MAX_WORLDS + '</span>';
   wrap.appendChild(head);
+  const wLocked = mpWorldLocked();
+  if (wLocked) {
+    const b = document.createElement('div'); b.className = 'wgal-locked';
+    b.textContent = '🌐 Çok oyunculu dünyadasın — ayrılana kadar dünya oluşturma/değiştirme kapalı.';
+    wrap.appendChild(b);
+  }
   if (!worlds.length) {
     const e = document.createElement('div'); e.className = 'q-hint';
     e.textContent = 'Henüz dünya yok — sağdaki kartla ilk dünyanı oluştur.';
@@ -5361,11 +5418,12 @@ function renderWorlds(board) {
       if (delArm !== w.id) { delArm = w.id; renderWorlds(board); return; }
       delArm = null; deleteWorld(w.id);
     });
+    if (wLocked) card.querySelectorAll('button').forEach(b => { b.disabled = true; b.style.opacity = '.5'; b.style.cursor = 'not-allowed'; });
     gal.appendChild(card);
   });
   const add = document.createElement('button');
   add.type = 'button'; add.className = 'wg-card wg-new';
-  add.disabled = worlds.length >= MAX_WORLDS;
+  add.disabled = wLocked || worlds.length >= MAX_WORLDS;
   add.innerHTML = '<span class="wg-plus">' + (worlds.length >= MAX_WORLDS ? '🔒' : '➕') + '</span>'
     + '<span class="wg-newt">'
     + (worlds.length >= MAX_WORLDS ? 'Dünya sınırı (' + MAX_WORLDS + ')' : 'Yeni Dünya Oluştur') + '</span>';
@@ -8660,6 +8718,7 @@ function renderWcModes() {
   });
 }
 function openWorldCreate() {
+  if (mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — önce dünyadan ayrıl'); return; }
   const el = $('worldCreate'); if (!el) return;
   if (worlds.length >= MAX_WORLDS) { toast('⚠️ En fazla ' + MAX_WORLDS + ' dünya oluşturabilirsin'); return; }
   wcState.mode = 'normal';
@@ -8765,7 +8824,7 @@ function mpJoinWorld(seed, worldName) {
   seed = (seed >>> 0) || 0;
   const match = worlds.find(w => ((w.seed >>> 0) === seed));
   if (match) {
-    if (!activeWorld || activeWorld.id !== match.id) enterWorld(match.id);
+    if (!activeWorld || activeWorld.id !== match.id) enterWorld(match.id, true);
     else if (!started) startGame();
     return;
   }
@@ -8786,6 +8845,30 @@ function mpJoinWorld(seed, worldName) {
     toast('⚠️ Dünya sınırı dolu — çok oyunculu dünyaya katılamadın');
   }
 }
+/* ---- MP: dünya kilidi, senkron, para, hazine işaretleme ---- */
+function mpWorldLocked() {
+  try { return MP.isJoined ? MP.isJoined() : false; } catch (_) { return false; }
+}
+function mpAddMoney(d) { d = Math.round(+d || 0); if (!d) return; money += d; updateMoney(); saveGame(); }
+function mpGetWorldState() {
+  return {
+    tod, day, wx: wxName,
+    taken: treasures.map((t, i) => (t.got ? i : -1)).filter(i => i >= 0),
+    barrels: barrels.map(b => ({ bid: b.bid, x: +b.x.toFixed(1), z: +b.z.toFixed(1) })),
+  };
+}
+function mpMarkTreasureTaken(idx) {
+  const tr = treasures[idx]; if (!tr || tr.got) return;
+  tr.got = true; tr.g.visible = false; CULL.hide(tr.g);
+}
+function mpApplyWorldState(s) {
+  if (!s) return;
+  if (typeof s.wx === 'string' && WEATHER[s.wx] && s.wx !== wxName) setWeather(s.wx);
+  if (typeof s.tod === 'number' && isFinite(s.tod) && Math.abs(tod - s.tod) > 0.3) tod = s.tod;
+  if (typeof s.day === 'number' && s.day > 0 && s.day !== day) day = s.day | 0;
+  if (Array.isArray(s.taken)) for (const i of s.taken) mpMarkTreasureTaken(i | 0);
+  if (Array.isArray(s.barrels)) mpReconcileBarrels(s.barrels);
+}
 MP.init({
   scene, camera,
   toast,
@@ -8798,6 +8881,14 @@ MP.init({
   getSeed: () => activeWorld ? (activeWorld.seed >>> 0) : 0,
   getActiveWorld: () => activeWorld ? { id: activeWorld.id, name: activeWorld.name, seed: activeWorld.seed >>> 0 } : null,
   joinWorld: mpJoinWorld,
+  getMoney: () => money,
+  addMoney: mpAddMoney,
+  applyWorldState: mpApplyWorldState,
+  setMirror: (v) => { mpMirror = !!v; },
+  spawnBarrelAt: mpSpawnBarrelAt,
+  removeBarrel: mpRemoveBarrel,
+  getWorldState: mpGetWorldState,
+  markTreasureTaken: mpMarkTreasureTaken,
   playHorn: hornSound,
 });
 

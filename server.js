@@ -158,6 +158,34 @@ wss.on('connection', (ws) => {
         break;
       }
 
+      /* ---- HOST: dünya durumu (hava/saat/alınan hazineler/variller) ---- */
+      case 'world': {
+        if (!room || !isHost) return;
+        broadcast(room, { t: 'world', tod: m.tod, day: m.day, wx: m.wx, taken: m.taken, barrels: m.barrels }, id);
+        break;
+      }
+      case 'treasureTaken': {
+        if (!room) return;
+        broadcast(room, { t: 'treasureTaken', idx: m.idx | 0 }, id);
+        break;
+      }
+      case 'barrelTaken': {
+        if (!room) return;
+        broadcast(room, { t: 'barrelTaken', bid: String(m.bid) }, id);
+        break;
+      }
+      case 'sendmoney': {
+        if (!room) return;
+        const to = String(m.to || '');
+        const amt = Math.floor(+m.amount || 0);
+        if (to === id || amt <= 0 || amt > 100000000) return;
+        const tp = room.players.get(to);
+        if (!tp) { send(ws, { t: 'error', code: 'notarget', msg: 'Kaptan bulunamadı.' }); return; }
+        send(tp.ws, { t: 'money', from: id, fromName: name, amount: amt });
+        send(ws, { t: 'moneySent', toName: tp.name, amount: amt });
+        break;
+      }
+
       case 'leave': { detach(); break; }
     }
   });

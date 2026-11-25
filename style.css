@@ -1587,3 +1587,12 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
   background:rgba(31,162,255,.22);color:#cfe9ff;font-size:18px;cursor:pointer}
 .wf-share:hover{background:rgba(31,162,255,.4)}
 
+/* dünya listesi kilidi + para gönder */
+.wgal-locked{margin:6px 0;padding:9px 12px;border-radius:11px;font-size:11.5px;font-weight:700;line-height:1.4;
+  color:#ffd48a;background:rgba(90,60,10,.3);border:1px solid rgba(255,200,90,.35)}
+.mp-pay{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.mp-select{appearance:none;cursor:pointer}
+.mp-payrow{display:flex;gap:6px}
+.mp-payrow .wc-input{flex:1;min-width:0}
+.mp-payrow .mp-send{width:44px}
+
