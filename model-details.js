@@ -129,7 +129,7 @@ export function improveShip(model, index) {
     const s = z / (L / 2);
     // Gemi başına incelme katsayısı. Yeni gemiler eklendiğinde tabloda boşluk olursa
     // NaN üretmemesi için güvenli varsayılana (2) düşer.
-    const TAPER = [2, 1.5, 2.2, 2.4, 1.7, 2.6, 1.85, 1.65, 2.0, 2.1];
+    const TAPER = [2, 1.5, 2.2, 2.4, 1.7, 2.6, 1.85, 1.65, 2.0, 2.1, 1.8, 2.0, 2.8, 2.6, 2.2, 2.0, 1.9, 1.9, 2.9, 2.5];
     const taper = (TAPER[index] !== undefined) ? TAPER[index] : 2;
     return B / 2 * (1 - Math.pow(Math.max(s, 0), taper)) * (1 - 0.3 * Math.max(-s, 0) ** 2);
   };

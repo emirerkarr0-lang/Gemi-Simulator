@@ -20,6 +20,8 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 - **Gemi Mağazası** kart listesi; bir gemiye basınca **3D önizleme** yuvarlak zeminin tam ortasında döner ve altındaki `#shipStats` panelinde **hız / ivme / manevra / dayanıklılık** barları ile boy, genişlik, tip ve tonaj yazar (`shipStatValues`, `shipStatRefs`, `showShipStats`, `hideShipStats`).
 - Önizleme ortalaması `contactPoint(obj, box)` ile **taban temas noktasına** göre yapılır; eğik duran oltalar/kürekler artık dairenin dışına taşmaz. Model `previewSpin` sarıcı grubu üzerinden kendi yerinde döner, kamera sabittir.
 - **Gemi Yükseltmeleri** satın alındığı anda gemide 3D olarak görünür (`applyUpgrades`): pervane (`buildPropUnit` — seviyeye göre kanat sayısı ve yarıçap, üst seviyede kavitasyon halkası), gövde güçlendirme (`buildHullPlate` — perçinli zırh plakaları + altın kuşak + baş/kıç takviyesi) ve radar (`buildRadarUnit` — dönen bar/çanak anten + artan görüş mesafesi).
+- **20 gemi & kategorili mağaza:** Toplam 20 gemi (`builders`) 7 kategoriye ayrılır (`SHIP_CATS` / `SHIP_CAT`): **⚡ Hız, ⛵ Yelkenli, 📦 Kargo, 🛳️ Yolcu, 🎣 Balıkçı, 🛥️ Lüks, ⚔️ Savaş**. `renderShips` her bölümü ayrı başlıkla çizer ve gemileri **ucuzdan pahalıya** sıralar. Yeni gemiler: Hücumbot, Sürat Katamaranı, Konteyner Gemisi, Petrol Tankeri, Yolcu Feribotu, Trol Teknesi, Ahşap Gulet, Trimaran, Savaş Firkateyni, Mega Yat. Mevcut gemi fiyatları **%40 artırıldı**.
+- **10 yeni eşya** (`ITEMS`, benzersiz 3D modelleriyle): Dürbün (+görüş menzili), Sonar (+balık şansı), Altın Kanca (+%25 balık değeri), Çapa (fırtına hasarı ×0.5), Kargo Vinci (+4 kargo), Hız Astarı (+%6 hız), Takviye Plakaları (+20 gövde), Tüccar Mührü (+%15 satış), Tamir Takımı (−%30 tamir ücreti), Otomatik Tulumba (seyirde yavaş onarım). Eşyalar `items` kaydına eklenir ve `resetRun` hepsini sıfırlar.
 
 ## Borsa (Borsa Radyosu)
 
@@ -40,6 +42,7 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 - Bitki örtüsü türleri: **palmiye, çam (buzulda karla kaplı ton), buz kütlesi, kristal küme (emissive), kuru ağaç, kaya** (`buildIslandProps`). Volkanik/mercan gibi biyomlarda kaya tonu ve çam tonu `BIOME_PROP` ile değişir.
 - Minimap, büyük harita ve dünya oluşturma 3D önizlemesi adaları **biyom renkleriyle** çizer.
 - Su shader'ı 16 ada slotunu destekler (`uIsl[16]`, `uIslN` ile sınırlanır) → kıyı köpüğü/sığ su tüm adalarda çalışır.
+- **Güvenli doğuş (deniz/ada kontrolü):** Gemi, ada yerleşimi rastgele olduğu için eskiden bazen adanın kara parçasının içinde/tepesinde doğabiliyordu (başlangıç noktası adaya denk geliyordu). Artık `seaClearance`/`isSeaAt`/`findSeaSpawn` yardımcıları konumu **gerçek kıyı hattına** (`shoreAt`) göre ölçer: dünya oluştururken/çok oyunculuya katılırken gemi **daima açık denize** yerleşir (kıyıdan `SPAWN_CLEAR`=26 birim uzak); kayıttan yüklerken yalnızca gerçekten karaya oturmuş konum kurtarılır, limana yanaşmış gemi (`dock` ≈ 30 açıklık) yerinde kalır.
 
 ## Hazineler (nadirliğe göre modeller)
 

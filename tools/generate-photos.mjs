@@ -18,6 +18,12 @@
  * NOT: Oyun Three.js'i CDN'den yüklediği için bu betiği çalıştırırken
  * internet bağlantısı gerekir. Betik, proje kökünde geçici bir yerel HTTP
  * sunucusu açar ve oyunu oradan yükler.
+ *
+ * OTOMATİK ALGILAMA: Gemi ve eşya sayısı ELLE girilmez. Betik, oyun içindeki
+ * `window.__exportCardPhotos()` fonksiyonunu çağırır; o fonksiyon script.js'teki
+ * `builders` (gemiler) ve `ITEMS` (eşyalar) dizilerinin TAMAMINI gezer. Bu yüzden
+ * yeni eklenen 10 gemi (ship0..ship19) ve 10 eşya (item<hâd>..) fotoğrafı
+ * otomatik olarak üretilir — ayrıca liste güncellemek GEREKMEZ.
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -91,6 +97,9 @@ const safe = k => k.replace(/[^a-z0-9._-]+/gi, '__').toLowerCase();
     n++;
   }
   fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  const nShips = Object.keys(photos || {}).filter(k => k.startsWith('ship')).length;
+  const nItems = Object.keys(photos || {}).filter(k => k.startsWith('item')).length;
+  console.log(`   🚢 ${nShips} gemi · 🛍️ ${nItems} eşya fotoğrafı`);
   console.log(`✅ Tamam: ${n} PNG → assets/photos/  (manifest.json dahil)`);
 
   await browser.close();
