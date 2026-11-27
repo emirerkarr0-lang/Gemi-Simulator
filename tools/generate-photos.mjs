@@ -24,6 +24,11 @@
  * `builders` (gemiler) ve `ITEMS` (eşyalar) dizilerinin TAMAMINI gezer. Bu yüzden
  * yeni eklenen 10 gemi (ship0..ship19) ve 10 eşya (item<hâd>..) fotoğrafı
  * otomatik olarak üretilir — ayrıca liste güncellemek GEREKMEZ.
+ *
+ * PNG'LERİ SİLERSEN NE OLUR? assets/photos altındaki tüm PNG'leri silsen bile
+ * bu betiği yeniden çalıştırmak TÜM görselleri (gemi, eşya, olta, kürek, balık,
+ * maden, sandık, varil, kaptan, yükseltme) ve manifest.json'u sıfırdan üretir.
+ * Oyun çalışma anında da (PNG yoksa) kart görselini offscreen render ile üretir.
  */
 import http from 'node:http';
 import fs from 'node:fs';
