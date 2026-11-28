@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=39">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -147,12 +147,7 @@
 </div>
 <div id="workerPop"></div>
 
-<!-- BALIK SÜRÜSÜ BONUS MİNİ OYUNU (ara sıra balık yakalayınca açılır) -->
-<div id="schoolGame">
-  <div class="sc-head">🐟 <b>Balık Sürüsü!</b> · Skor <b id="scScore">0</b></div>
-  <div id="scArea"></div>
-  <div class="sc-hint">Balıklara hızlıca tıkla · Kalan <b id="scTime">5</b> sn</div>
-</div>
+<!-- (Balık Sürüsü bonus oyunu kaldırıldı) -->
 
 <!-- AKTİF GÖREV — üstte kalan görev toast'ı -->
 <div id="questTrack" class="hud"></div>
@@ -386,6 +381,7 @@
   </div>
   <div id="csReelPanel">
     <div id="csReelHead">🎰 Ödül Kaydırma Bandı</div>
+    <button id="csFast" type="button" style="display:none">⚡ Hızlandır</button>
     <div id="csReel">
       <div id="csReelStrip"></div>
       <div id="csReelMark"></div>
@@ -412,12 +408,10 @@
       <!-- Hiç dünya yokken (ilk giriş) yukarıdaki iki düğme yerine bu görünür -->
       <button id="menuCreateWorld" class="menu-btn" style="display:none">Dünya Oluştur</button>
       <button id="btnShop" class="menu-btn">Mağaza</button>
-      <button class="menu-btn" data-shop="Görevler">Görevler</button>
       <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button class="menu-btn" data-shop="Balık Defteri">Balık Defteri</button>
       <button class="menu-btn" data-shop="Kaptanlık">Kaptanlık</button>
-      <button class="menu-btn" data-shop="Hızlı Seyahat">Hızlı Seyahat</button>
       <button id="menuMulti" class="menu-btn">Çok Oyunculu</button>
       <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
       <div class="menu-ship">
@@ -455,6 +449,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=40"></script>
+<script type="module" src="script.js?v=44"></script>
 </body>
 </html>

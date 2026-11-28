@@ -3826,7 +3826,7 @@ function addHarborRep(id, n = 1) {
 }
 let market = {}, marketDirty = false, marketNews = [];
 const stats = { fish:0, treasure:0, chest:0, ore:0, sold:0, paddle:0, workerDeliveries:0,
-  tourneyWins:0, fasttravel:0, shark:0 };   // görev/başarım ilerlemesi
+  tourneyWins:0, shark:0 };   // görev/başarım ilerlemesi
 /* ---- KAPTAN SEVİYESİ (LEVEL) VE KİLİT AÇMA ----
    Görevler, başarımlar, balık/hazine/kargo ve mini oyunlar XP verir. Seviye
    yükseldikçe bazı özelliklerin kilidi açılır (UNLOCKS). XP eğrisi doğrusal:
@@ -3836,7 +3836,6 @@ const LEVEL_MAX = 40;
 const xpNeeded = l => 100 + (l - 1) * 60;
 const ach = {};                              // kazanılan başarımlar (id → true)
 const UNLOCKS = [
-  { lv:2,  id:'fasttravel',        name:'Hızlı Seyahat',     desc:'Ana menü → Hızlı Seyahat: limanlara ücretle ışınlan' },
   { lv:3,  id:'item:sonar',        name:'Sonar',             desc:'Eşyalar mağazasında Sonar satışa açılır' },
   { lv:4,  id:'item:fanus',        name:'Fanus',             desc:'Eşyalar mağazasında Fanus satışa açılır' },
   { lv:5,  id:'upg:turbo',         name:'Turbo Yükseltmesi', desc:'Gemi Yükseltmeleri → Turbo açılır' },
@@ -4097,6 +4096,7 @@ function resetRun() {
   questIdx = 0; activeQuest = null; activeQuestBase = 0; pendingQuestReward = null;
   score = 0; everStarted = false;
   level = 1; xp = 0; Object.keys(ach).forEach(k => delete ach[k]);
+  sharkPity = 0;
   boostT = 0; boostCd = 0;
   tod = 10; wxName = 'clear'; tgt = { ...WEATHER.clear }; cur = { ...WEATHER.clear };
   if (miniG) { miniG = null; $('fishGame').classList.remove('open'); }
@@ -4466,6 +4466,11 @@ function startMini(f, q) {
   if (type === 2) { fw = 0.075; gw = Math.max(0.26, 0.40 - f.r*0.03); spd = 0.40 + f.r*0.12; }
   miniG = { f, type, q:(q || 0), fw, gw, spd, fp:(type === 2 ? 0.5 : 0.5 - p.fw/2), gp:rnd(0.05, 0.6),
             prog:(type === 0 ? 0.35 : 0), t:0, wT:0, wV:spd, hits:0, need:3, mash:0, click:false };
+  // ZORLUK: balığın DEĞERİ + nadirliği arttıkça "mash" (hızlı tıkla) ve "timing" (vurgu) zorlaşır.
+  // Tip 0 (basılı tut) ve köpek balığı hariç — onlar olduğu gibi kalır.
+  const dv = clamp((f.value || 0) / 1400, 0, 1) * 0.65 + (f.r || 0) / 3 * 0.35;
+  if (type === 1) { miniG.mashGain = 0.12 - dv * 0.05; miniG.drainMul = 1 + dv * 2.4; }
+  if (type === 2) { miniG.need = 3 + Math.round(dv * 3); miniG.tol = 0.32 - dv * 0.16; miniG.spd *= (1 + dv * 0.9); miniG.wV = miniG.spd; }
   $('fgName').textContent = '🎣 ' + f.name;
   $('fgRarity').textContent = RARITY[f.r];
   $('fgRarity').style.color = RARITY_COL[f.r];
@@ -4473,7 +4478,7 @@ function startMini(f, q) {
   $('fgRed').style.width = (miniG.fw*100) + '%';
   const hintEl = $('fgHint');
   if (hintEl) hintEl.textContent = miniG.type === 0 ? 'Basılı tut: sağa · Bırak: sola'
-    : miniG.type === 1 ? 'Hızlıca tıkla: makarayı çevir' : 'Yeşil alana gelince tıkla — 3 kez tuttur';
+    : miniG.type === 1 ? 'Hızlıca tıkla: makarayı çevir' : ('Yeşil alana gelince tıkla — ' + miniG.need + ' kez tuttur');
   const fgc = $('fishGame'); if (fgc) fgc.classList.toggle('mash', miniG.type === 1);
   $('fgPct').textContent = Math.round(miniG.prog*100) + '%';
   const fgEl = $('fishGame'); if (fgEl) fgEl.style.setProperty('--rar', RARITY_COL[f.r]);
@@ -4507,15 +4512,14 @@ function endMini(win) {
   miniG = null;
   $('fishGame').classList.remove('open');
   clearPreview();
-  if (win && !sandbox && Math.random() < 0.12) startSchoolGame();   // bonus sürü mini oyunu
 }
 function updateMini(dt) {
   if (!miniG) return;
   const el = miniG;
   el.t += dt;
   if (el.type === 1) {
-    el.prog += (el.mash || 0) * 0.12; el.mash = 0;
-    el.prog = clamp(el.prog - dt*0.24, 0, 1);
+    el.prog += (el.mash || 0) * (el.mashGain || 0.12); el.mash = 0;
+    el.prog = clamp(el.prog - dt * 0.24 * (el.drainMul || 1), 0, 1);
     $('fgProgress').style.width = (el.prog*100) + '%';
     $('fgPct').textContent = Math.round(el.prog*100) + '%';
     $('fgProgress').style.background = 'linear-gradient(90deg,#14e0a0,#18c6f5)';
@@ -4533,7 +4537,7 @@ function updateMini(dt) {
       // genişliğine göre ölçülür — eskiden yeşil barın yarısıydı ve kırmızı bar daha
       // ince olduğu için hiçbir tıklama SAYILMIYORDU (bu düzeltildi).
       // Kolaylaştırıldı: eşik 0.5 → 0.32, gereken tutturma 5 → 3 (miniG.need)
-      const hit = ov2 >= el.fw * 0.32;
+      const hit = ov2 >= el.fw * (el.tol == null ? 0.32 : el.tol);
       el.hits = clamp(el.hits + (hit ? 1 : -1), 0, el.need);
       el.gp = rnd(0.05, 0.95 - el.gw);
       if (hit) { const bar = $('fgBar'); if (bar) { bar.classList.add('hit'); setTimeout(() => bar.classList.remove('hit'), 170); } }
@@ -4642,16 +4646,17 @@ function finishCast() {
    Oltaya nadiren köpek balığı gelir. Bu mücadelede oyuncu YÖN TUŞLARINA
    sırayla basar: ekranda rastgele bir yön dizisi (W/A/S/D veya ok tuşları)
    gösterilir ve süre dolmadan doğru sırayla tamamlanmalıdır.
-     · 10 tur vardır; tuş sayısı tur ilerledikçe artar (1 → 2 → 3 → 4).
-     · 10. tur FİNALDİR: dört yönün tamamını içeren 5 tuşluk özel kombinasyon.
+     · 20 tur vardır; tuş sayısı tur ilerledikçe artar (1 → 8).
+     · 20. tur FİNALDİR: dört yönün tamamını içeren 8 tuşluk özel kombinasyon.
      · Yanlış tuş veya süre dolması OLTA DAYANIKLILIĞINI düşürür; dayanıklılık
        sıfıra inerse mevcut kırılma sistemi çalışır (rodDur=0 → olta kırıldı).
-     · 10 turun tamamı geçilirse mevcut köpek balığı ödülü/ekonomisi aynen işler.
+     · 20 turun tamamı geçilirse mevcut köpek balığı ödülü/ekonomisi aynen işler.
    Kombinasyonlar her mücadelede rastgele üretilir. */
 let sharkG = null;
-const SHARK_ROUNDS = 10;                          // toplam tur
-const SHARK_FAILS = 3;                            // olta bu kadar hatalı hamlede kırılır
-const SK_LEN = [1, 1, 2, 2, 3, 3, 4, 4, 4, 5];    // tur başına tuş sayısı (10. tur = FİNAL)
+let sharkPity = 0;   // her 20 atışta 1 köpek balığı garantisi
+const SHARK_ROUNDS = 20;                          // toplam tur (20 aşama — zorlaştırıldı)
+const SHARK_FAILS = 4;                            // kaç yanlış/süre aşımı hakkı var (4 hak)
+const SK_LEN = [1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8];   // tur başına tuş sayısı
 // Yön tanımları: hem harf (WASD) hem ok tuşu aynı yönü tetikler
 const SK_DIRS = [
   { id:'W', glyph:'▲', col:1, row:0, keys:['KeyW', 'ArrowUp'] },
@@ -4751,9 +4756,7 @@ function startSharkGame(rod, quality) {
   };
   const renderHud = () => {                           // tur · ilerleme · olta dayanıklılığı
     roundEl.textContent = String(Math.min(st.round, SHARK_ROUNDS));
-    let p = '';
-    for (let i = 0; i < SHARK_ROUNDS; i++) p += i < st.hits ? '🟩' : (i === st.hits ? '🟦' : '⬜');
-    pipsEl.textContent = p;
+    pipsEl.textContent = '✔ ' + st.hits + '/' + SHARK_ROUNDS;   // 20 aşama için kompakt ilerleme
     const cur = rod >= 0 ? Math.max(0, rodDur[rod]) : 0;
     durEl.textContent = cur + '/' + rodStart;
     const fr = clamp(cur / rodStart, 0, 1);
@@ -4786,14 +4789,17 @@ function startSharkGame(rod, quality) {
   const skCombo = (r) => {
     const len = SK_LEN[clamp(r, 1, SHARK_ROUNDS) - 1];
     const out = [];
-    if (r >= SHARK_ROUNDS) {                          // FİNAL: dört yönün hepsi + 1 ekstra tuş
+    if (r >= SHARK_ROUNDS) {                          // FİNAL: tüm yönler + ekstralar (en uzun dizi)
+      const need = Math.max(4, SK_LEN[SHARK_ROUNDS - 1]);
       const all = SK_DIRS.map(d => d.id);
       for (let i = all.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [all[i], all[j]] = [all[j], all[i]]; }
       out.push(...all);
-      let extra = SK_DIRS[(Math.random() * SK_DIRS.length) | 0].id;
-      const pos = (Math.random() * (out.length + 1)) | 0;
-      if (extra === out[pos - 1] || extra === out[pos]) extra = SK_DIRS[(SK_DIRS.findIndex(d => d.id === extra) + 1) % SK_DIRS.length].id;
-      out.splice(pos, 0, extra);                      // yan yana aynı tuş olmasın
+      while (out.length < need) {
+        let extra = SK_DIRS[(Math.random() * SK_DIRS.length) | 0].id;
+        const pos = (Math.random() * (out.length + 1)) | 0;
+        if (extra === out[pos - 1] || extra === out[pos]) extra = SK_DIRS[(SK_DIRS.findIndex(d => d.id === extra) + 1) % SK_DIRS.length].id;
+        out.splice(pos, 0, extra);                    // yan yana aynı tuş olmasın
+      }
       return out;
     }
     while (out.length < len) {
@@ -4807,7 +4813,7 @@ function startSharkGame(rod, quality) {
     st.round = r; st.phase = 'ready'; st.readyT = 0.62; st.t = 0;
     st.combo = skCombo(r); st.idx = 0; st.final = r >= SHARK_ROUNDS;
     // Süre: tuş sayısı arttıkça uzar, tur ilerledikçe kısalır → zorluk belirgin artar
-    st.tLimit = Math.max(1.7, (1.7 + 0.85 * st.combo.length) * (1 - 0.035 * (r - 1)) * (1 - 0.04 * q));
+    st.tLimit = Math.max(1.7, (1.7 + 0.78 * st.combo.length) * (1 - 0.02 * (r - 1)) * (1 - 0.04 * q));
     buildChips();
     renderHud(); renderChips(); renderKeys(); renderTimer();
     msgEl.textContent = st.final ? '🔥 FİNAL TUR — dört yönün hepsi bir arada!'
@@ -4894,8 +4900,13 @@ function doCast(quality) {
   if (knotsOf(ship.v) > MAX_FISH_KNOT) { toastThrottle('fishslow', 1600, '⚠️ Balık tutmak için yavaşla! (en fazla ' + MAX_FISH_KNOT + ' knot)'); return; }
   const ns2 = nearestSchool();
   if (!ns2.sc || ns2.d > 45) { toastThrottle('nofish', 2200, '🐟 Yakınlarda balık sürüsü yok! Haritadan sürüleri bul'); return; }
-  // Nadiren köpek balığı oltaya gelir → zorlu mini oyun (kaybedersen olta kırılır)
-  if (Math.random() < 0.07) { startSharkGame(r, Math.round((quality || 0) * 3)); return; }
+  // Köpek balığı: her 20 atışta 1 kez (garanti sayaç — rastgele değil)
+  sharkPity++;
+  if (sharkPity >= 20) {
+    sharkPity = 0;
+    startSharkGame(r, Math.round((quality || 0) * 3));
+    return;
+  }
   ensureFishingGfx();
   fishing = { t:0, need: RODS[r].time * (bait > 0 ? 0.6 : 1), bobber, line:fline, q:quality };
   bobber.visible = fline.visible = true;
@@ -5250,54 +5261,7 @@ function endDig(win) {
 $('digGame').addEventListener('mousedown', e => { e.preventDefault(); digPress(); });
 $('digGame').addEventListener('touchstart', e => { e.preventDefault(); digPress(); }, { passive:false });
 
-/* ---- BALIK SÜRÜSÜ BONUS MİNİ OYUNU ----
-   Ara sıra balık yakalayınca açılır: 5.5 sn içinde ekranda beliren balıklara
-   tıkla. Her balık para + XP verir. Kısa, tempolu bir "yakala" oyunu. */
-let schoolG = null;
-function startSchoolGame() {
-  if (schoolG) return;
-  const area = $('scArea'); if (!area) return;
-  area.innerHTML = '';
-  const sc = $('scScore'); if (sc) sc.textContent = '0';
-  const tm = $('scTime'); if (tm) tm.textContent = '5';
-  const sg = $('schoolGame'); if (sg) sg.classList.add('open');
-  schoolG = { t: 0, dur: 5.5, score: 0, spawnT: 0 };
-  for (let i = 0; i < 4; i++) spawnSchoolFish();
-}
-function spawnSchoolFish() {
-  const area = $('scArea'); if (!area || !schoolG) return;
-  if (area.childElementCount >= 8) return;
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'sc-fish';
-  b.textContent = ['🐟','🐠','🦐','🦑'][(Math.random() * 4) | 0];
-  b.style.left = (8 + Math.random() * 84) + '%';
-  b.style.top = (14 + Math.random() * 66) + '%';
-  b.addEventListener('click', () => {
-    if (!schoolG) return;
-    schoolG.score++;
-    const sc = $('scScore'); if (sc) sc.textContent = schoolG.score;
-    b.remove();
-  });
-  area.appendChild(b);
-}
-function updateSchoolGame(dt) {
-  if (!schoolG) return;
-  schoolG.t += dt;
-  const tm = $('scTime'); if (tm) tm.textContent = Math.max(0, Math.ceil(schoolG.dur - schoolG.t));
-  schoolG.spawnT -= dt;
-  if (schoolG.spawnT <= 0) { schoolG.spawnT = 0.5; spawnSchoolFish(); }
-  if (schoolG.t >= schoolG.dur) endSchoolGame();
-}
-function endSchoolGame() {
-  if (!schoolG) return;
-  const n = schoolG.score; schoolG = null;
-  const sg = $('schoolGame'); if (sg) sg.classList.remove('open');
-  const area = $('scArea'); if (area) area.innerHTML = '';
-  const gain = n * 60;
-  if (gain > 0) { money += gain; updateMoney(); }
-  addXp(10 + n * 4);
-  if (n > 0) toast('🐟 Sürü bonusu: ' + n + ' balık · +' + fmt(gain) + ' ₺');
-  saveGame();
-}
+/* (Balık Sürüsü bonus mini oyunu kaldırıldı) */
 
 /* ---- MAĞAZA EKRANLARI ---- */
 /* ---- GEMİ İSTATİSTİKLERİ (önizlemenin altındaki panel) ---- */
@@ -6222,95 +6186,72 @@ function renderSettingsRescue(body) {
   body.appendChild(info);
 }
 
-/* ---- KAPTANLIK: SEVİYE / KİLİT AÇMALAR / BAŞARIMLAR ---- */
+/* ---- KAPTANLIK: SEKMELER (Seviye / Başarımlar / Görevler) ---- */
+let captainTab = 'level';
 function renderCaptain(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
+  const tabs = document.createElement('div'); tabs.className = 'cap-tabs';
+  [['level','⭐ Seviye'], ['ach','🏅 Başarımlar'], ['quests','📋 Görevler']].forEach(([id, label]) => {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = 'cap-tab' + (captainTab === id ? ' sel' : '');
+    b.textContent = label;
+    b.addEventListener('click', () => { captainTab = id; renderCaptain(body); });
+    tabs.appendChild(b);
+  });
+  body.appendChild(tabs);
+
+  const host = document.createElement('div'); host.className = 'cap-tabbody';
+  body.appendChild(host);
+
+  if (captainTab === 'quests') { renderQuests(host); return; }   // görevler artık bu sekmelerin içinde
+
   const need = xpNeeded(level);
   const hero = document.createElement('div'); hero.className = 'cap-hero';
   hero.innerHTML = `<div class="cap-lvl">Lv ${level}</div>
     <div class="cap-meta"><div class="cap-title">⭐ Kaptan Rütbesi</div>
     <div class="cap-bar"><div style="width:${(clamp(xp / Math.max(1, need), 0, 1) * 100).toFixed(0)}%"></div></div>
     <div class="cr-d" style="margin-top:6px">${xp} / ${need} XP · sonraki seviyeye ${Math.max(0, need - xp)} XP</div></div>`;
-  body.appendChild(hero);
+  host.appendChild(hero);
 
-  const h1 = document.createElement('div'); h1.className = 'shop-head';
-  h1.innerHTML = '<span>🔓 Kilit Açmalar</span><span>Seviye ile açılır</span>';
-  body.appendChild(h1);
-  const rows = document.createElement('div'); rows.className = 'cap-rows';
-  UNLOCKS.forEach(u => {
-    const r = document.createElement('div');
-    const ok = level >= u.lv;
-    r.className = 'cap-row ' + (ok ? 'ok' : 'locked');
-    r.innerHTML = `<span class="cr-lv">${ok ? '✔ AÇIK' : 'Lv ' + u.lv}</span>`
-      + `<span class="cr-n">${esc(u.name)}<div class="cr-d">${esc(u.desc)}</div></span>`;
-    rows.appendChild(r);
-  });
-  body.appendChild(rows);
-
-  const h2 = document.createElement('div'); h2.className = 'shop-head';
-  const got = ACHIEVEMENTS.filter(a => ach[a.id]).length;
-  h2.innerHTML = `<span>🏅 Başarımlar</span><span>${got} / ${ACHIEVEMENTS.length}</span>`;
-  body.appendChild(h2);
-  const ar = document.createElement('div'); ar.className = 'cap-rows';
-  ACHIEVEMENTS.forEach(a => {
-    const r = document.createElement('div');
-    const ok = !!ach[a.id];
-    r.className = 'cap-row ' + (ok ? 'ok' : 'locked');
-    r.innerHTML = `<span class="cr-lv">${ok ? '🏅' : '🔒'}</span>`
-      + `<span class="cr-n">${esc(a.name)}<div class="cr-d">${esc(a.desc)} · +${a.xp} XP</div></span>`;
-    ar.appendChild(r);
-  });
-  body.appendChild(ar);
+  if (captainTab === 'level') {
+    const h1 = document.createElement('div'); h1.className = 'shop-head';
+    h1.innerHTML = '<span>🔓 Kilit Açmalar</span><span>Seviye ile açılır</span>';
+    host.appendChild(h1);
+    const rows = document.createElement('div'); rows.className = 'cap-rows';
+    UNLOCKS.forEach(u => {
+      const r = document.createElement('div');
+      const ok = level >= u.lv;
+      r.className = 'cap-row ' + (ok ? 'ok' : 'locked');
+      r.innerHTML = `<span class="cr-lv">${ok ? '✔ AÇIK' : 'Lv ' + u.lv}</span>`
+        + `<span class="cr-n">${esc(u.name)}<div class="cr-d">${esc(u.desc)}</div></span>`;
+      rows.appendChild(r);
+    });
+    host.appendChild(rows);
+  } else {
+    const h2 = document.createElement('div'); h2.className = 'shop-head';
+    const got = ACHIEVEMENTS.filter(a => ach[a.id]).length;
+    h2.innerHTML = `<span>🏅 Başarımlar</span><span>${got} / ${ACHIEVEMENTS.length}</span>`;
+    host.appendChild(h2);
+    const ar = document.createElement('div'); ar.className = 'cap-rows';
+    ACHIEVEMENTS.forEach(a => {
+      const r = document.createElement('div');
+      const ok = !!ach[a.id];
+      r.className = 'cap-row ' + (ok ? 'ok' : 'locked');
+      r.innerHTML = `<span class="cr-lv">${ok ? '🏅' : '🔒'}</span>`
+        + `<span class="cr-n">${esc(a.name)}<div class="cr-d">${esc(a.desc)} · +${a.xp} XP</div></span>`;
+      ar.appendChild(r);
+    });
+    host.appendChild(ar);
+  }
 
   const note = document.createElement('div'); note.className = 'shop-coming';
   note.textContent = 'XP kazan: balık tut, hazine topla, kargo teslim et, görev ve başarım tamamla.';
-  body.appendChild(note);
+  host.appendChild(note);
   const bb = $('buyBtn'); if (bb) bb.style.display = 'none';
   updateActionBar();
 }
 
-/* ---- HIZLI SEYAHAT (Lv 2 ile açılır) ---- */
-function fastTravelCost(dist) { return Math.round(150 + Math.max(0, dist) * 1.5); }
-function renderFastTravel(body) {
-  menuSel = null; clearPreview(); body.innerHTML = '';
-  const unlocked = isUnlocked('fasttravel');
-  const head = document.createElement('div'); head.className = 'shop-head';
-  head.innerHTML = `<span>🌀 Hızlı Seyahat</span><span>${unlocked ? 'Liman seç → ışınlan' : '🔒 Seviye 2 gerekli'}</span>`;
-  body.appendChild(head);
-  if (!harborIslands.length) {
-    const e = document.createElement('div'); e.className = 'shop-coming'; e.textContent = 'Hiç liman yok.';
-    body.appendChild(e); return;
-  }
-  harborIslands.forEach(I => {
-    const dock = I.dock || { x: I.x, z: I.z };
-    const dist = Math.hypot(ship.x - dock.x, ship.z - dock.z);
-    const cost = fastTravelCost(dist);
-    const name = I.harborName || I.name || 'Liman';
-    const row = document.createElement('div'); row.className = 'shop-row';
-    row.innerHTML = `<div class="travel-row"><div class="tv-meta"><div class="tv-n">⚓ ${esc(name)}</div>`
-      + `<div class="tv-d">${Math.round(dist)} m uzakta · ${fmt(cost)} ₺</div></div></div>`;
-    const b = document.createElement('button'); b.className = 'mini-btn'; b.type = 'button';
-    b.textContent = !unlocked ? '🔒 Lv 2' : (money < cost ? '💰 Yetersiz' : 'Işınlan →');
-    b.disabled = !unlocked || money < cost;
-    b.addEventListener('click', () => doFastTravel(I, cost));
-    row.appendChild(b);
-    body.appendChild(row);
-  });
-  const note = document.createElement('div'); note.className = 'shop-coming';
-  note.textContent = 'Işınlanma gemiyi limanın iskelesine götürür. Ücret uzaklıkla artar.';
-  body.appendChild(note);
-  const bb = $('buyBtn'); if (bb) bb.style.display = 'none';
-  updateActionBar();
-}
-function doFastTravel(I, cost) {
-  if (!isUnlocked('fasttravel')) { toast('🔒 Hızlı seyahat için Seviye 2 gerekli'); return; }
-  if (money < cost) { moneyWarn(); return; }
-  const dock = I.dock || { x: I.x, z: I.z };
-  money -= cost; stats.fasttravel = (stats.fasttravel || 0) + 1;
-  ship.x = dock.x; ship.z = dock.z; ship.v = 0; ship.thr = 0; ship.rud = 0; ship.yaw = 0;
-  updateMoney(); addXp(5); saveGame(); closeSub();
-  toast('🌀 Hızlı seyahat: ' + (I.harborName || I.name || 'Liman') + ' (−' + fmt(cost) + ' ₺)');
-}
+/* (HIZLI SEYAHAT KALDIRILDI) */
 
 /* ============================================================
    DÜNYA EKRANLARI (oluştur / seç / sil)
@@ -6683,6 +6624,20 @@ function renderInventory(board) {
   groupSec(barL, 'barrel', '🛢️', 'Variller');
   groupSec(trL, 'treasure', '📦', 'Hazineler');
 
+  // Birden çok hazine varsa "Tümünü Aç" — tüm sandıkların çevirme sayısı toplanır
+  if (trL.length > 1) {
+    const act = document.createElement('div'); act.className = 'invx-actions';
+    const totalSpins = trL.reduce((s, c) => s + clamp(2 + (c.q || 0), 2, 5), 0);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'invx-openall';
+    b.textContent = '🔓 Tümünü Aç (' + trL.length + ' sandık)';
+    b.addEventListener('click', () => startChestCutsceneAll());
+    act.appendChild(b);
+    const n = document.createElement('span'); n.className = 'invx-openall-n';
+    n.textContent = 'Toplam ' + totalSpins + ' çevirme';
+    act.appendChild(n);
+    wrap.appendChild(act);
+  }
+
   // eşyalar (mağazadan alınanlar)
   const ownedItems = ITEMS.filter(it => it.id === 'bait' ? bait > 0 : it.id === 'fanus' ? fanus.owned : !!items[it.id]);
   const itSec = document.createElement('section'); itSec.className = 'invx-sec';
@@ -6761,6 +6716,8 @@ document.addEventListener('click', e => {
 // "Oyunu Kaydet" düğmesi ana menüden çıkarıldı → Ayarlar ekranındaki kaydet düğmesi kullanılır.
 const _csDone = $('csDone');
 if (_csDone) _csDone.addEventListener('click', closeChestCutscene);
+const _csFast = $('csFast');
+if (_csFast) _csFast.addEventListener('click', () => { if (cutscene) { cutscene.fast = true; setFastBtn(false); } });
 $('prevShip').addEventListener('click', () => cycleOwnedShip(-1));
 $('nextShip').addEventListener('click', () => cycleOwnedShip(1));
 
@@ -8984,6 +8941,8 @@ function spinReel(ore, onDone) {
   const strip = $('csReelStrip'), wrap = $('csReel');
   clearReelTicks();
   strip.innerHTML = '';
+  const fastMode = !!(cutscene && cutscene.fast);       // ⚡ Hızlandır açıksa kısa dönüş
+  const ms = fastMode ? 650 : REEL_SPIN_MS;
   const N = 52, winI = 44;
   for (let i = 0; i < N; i++) strip.appendChild(makeReelCard(i === winI ? ore : ORES[(Math.random()*ORES.length)|0]));
   $('csReelPanel').classList.add('open');
@@ -8993,22 +8952,21 @@ function spinReel(ore, onDone) {
     const card = strip.children[winI];
     if (!card) { wrap.classList.remove('spinning'); onDone(); return; }
     const step = card.offsetWidth + 10;                 // kart genişliği + boşluk (CSS ile uyumlu)
-    // hedefin etrafında küçük "yakın kaçırma" payı → sanki az kalacakmış hissi
     const target = winI*step + card.offsetWidth/2 - wrap.clientWidth/2 + rnd(-26, 26);
     void strip.offsetWidth;                             // reflow → geçiş tetiklensin
-    strip.style.transition = 'transform ' + (REEL_SPIN_MS/1000) + 's cubic-bezier(.07,.66,.13,1.016)';
+    strip.style.transition = 'transform ' + (ms/1000) + 's cubic-bezier(.07,.66,.13,1.016)';
     strip.style.transform = 'translateX(' + (-target) + 'px)';
     // tık sesleri: yavaş başlar, sona yakın hızlanır
-    const slow = setInterval(reelTick, 130); reelTickIds.push(slow);
+    const slow = setInterval(reelTick, fastMode ? 55 : 130); reelTickIds.push(slow);
     setTimeout(() => {
       clearInterval(slow);
-      const fast = setInterval(reelTick, 62); reelTickIds.push(fast);
-      setTimeout(() => clearInterval(fast), 900);
-    }, REEL_SPIN_MS - 900);
+      const fastTick = setInterval(reelTick, fastMode ? 40 : 62); reelTickIds.push(fastTick);
+      setTimeout(() => clearInterval(fastTick), fastMode ? 220 : 900);
+    }, Math.max(0, ms - (fastMode ? 220 : 900)));
     setTimeout(() => {
       clearReelTicks(); wrap.classList.remove('spinning');
       card.classList.add('win'); onDone();
-    }, REEL_SPIN_MS + 130);
+    }, ms + 130);
   });
 }
 // Sırayla her ödül için bandı çevirir; bitince cutscene tamamlanır
@@ -9044,21 +9002,57 @@ function startChestCutscene(chestObj) {
   $('csReelStrip').innerHTML = '';
   $('csReelPanel').classList.remove('open');
   $('cutscene').classList.add('open');
+  setFastBtn(n > 3);                                  // 3'ten fazla çevirme → ⚡ Hızlandır
   const rh0 = $('csReelHead'); if (rh0) rh0.textContent = '🎰 Ödül Kaydırma Bandı · Kalan çevirme: ' + n;
+  beep();
+}
+function setFastBtn(on) { const b = $('csFast'); if (b) b.style.display = on ? 'inline-block' : 'none'; }
+/* Birden çok hazineyi tek seferde açar: tüm sandıkların çevirme sayısı toplanır */
+function startChestCutsceneAll() {
+  if (cutscene) return;
+  const chests = inv.filter(x => x.t === 'treasure');
+  if (chests.length < 2) return;
+  const queue = []; let total = 0, bestQ = 0;
+  for (const c of chests) {
+    const q = clamp(c.q || 0, 0, 3); if (q > bestQ) bestQ = q;
+    const n = clamp(2 + q, 2, 5);
+    for (let i = 0; i < n; i++) queue.push(pickOre(q));
+    total += n;
+  }
+  cutscene = { objs: chests.slice(), obj: null, q: bestQ, barrel: false, multi: true,
+               t: 0, idx: 0, reeling: false, done: false, queue, total };
+  const chest = buildOpenableChest(bestQ); cutsceneLid = chest.lid; showPreview(chest.g);
+  ORES.forEach(o => invPhoto('ore', o.name));
+  $('csTitle').textContent = '📦 ' + chests.length + ' Hazine Açılıyor...';
+  $('csSub').textContent = '📦 ' + chests.length + ' sandık · Toplam ' + total + ' çevirme';
+  $('csRewards').innerHTML = '';
+  $('csDone').style.display = 'none';
+  $('csReelStrip').innerHTML = '';
+  $('csReelPanel').classList.remove('open');
+  $('cutscene').classList.add('open');
+  const rh = $('csReelHead'); if (rh) rh.textContent = '🎰 Ödül Kaydırma Bandı · Kalan çevirme: ' + total;
+  setFastBtn(total > 3);
   beep();
 }
 function finishChestCutscene() {
   if (!cutscene || cutscene.done) return;
   const cs = cutscene; cs.done = true;
-  const i = inv.indexOf(cs.obj);
-  if (i >= 0) { inv.splice(i,1); cs.queue.forEach(o => { inv.push({ t:'ore', name:o.name, value:o.value }); oreSeen[o.name] = (oreSeen[o.name] | 0) + 1; }); }
-  if (!cs.barrel) stats.chest = (stats.chest || 0) + 1;   // varil sandık sayılmaz
-  stats.ore = (stats.ore || 0) + cs.queue.length;
-  addXp((cs.barrel ? 6 : 14) + cs.queue.length * 3);           // sandık/varil XP
+  const objs = cs.objs ? cs.objs.slice() : (cs.obj ? [cs.obj] : []);
+  let removed = 0;
+  for (const o of objs) { const i = inv.indexOf(o); if (i >= 0) { inv.splice(i, 1); removed++; } }
+  if (removed > 0) {
+    cs.queue.forEach(o => { inv.push({ t:'ore', name:o.name, value:o.value }); oreSeen[o.name] = (oreSeen[o.name] | 0) + 1; });
+  }
+  if (!cs.barrel && removed > 0) stats.chest = (stats.chest || 0) + removed;   // varil sandık sayılmaz
+  stats.ore = (stats.ore || 0) + (removed > 0 ? cs.queue.length : 0);
+  addXp((cs.barrel ? 6 : 14) + (removed > 0 ? cs.queue.length * 3 : 0));       // sandık/varil XP
   checkAchievements();
   updateMoney(); saveGame();
+  setFastBtn(false);
   $('csTitle').textContent = cs.barrel ? '🛢️ Varil Açıldı!' : '✨ Hazine Açıldı!';
-  $('csSub').textContent = 'İçinden çıkanlar envanterine eklendi';
+  $('csSub').textContent = cs.multi
+    ? cs.objs.length + ' sandık · toplam ' + cs.queue.length + ' çevirme tamamlandı'
+    : 'İçinden çıkanlar envanterine eklendi';
   $('csRewards').innerHTML = cs.queue.map(o =>
     `<div class="cs-ore"><span class="cs-dot" style="background:#${o.col.toString(16).padStart(6,'0')}"></span>${o.name}<b>${fmt(o.value)} ₺ <span class="avg">Ortalama</span></b></div>`).join('');
   $('csDone').style.display = 'inline-block';
@@ -9071,6 +9065,7 @@ function closeChestCutscene() {
   $('csReelPanel').classList.remove('open');
   $('csReel').classList.remove('spinning');
   $('csReelStrip').innerHTML = '';
+  setFastBtn(false);
   const rh1 = $('csReelHead'); if (rh1) rh1.textContent = '🎰 Ödül Kaydırma Bandı';
   clearPreview();
   if (curSub === 'Envanter') openSub('Envanter', true);
@@ -9585,12 +9580,12 @@ function openSub(name, keepSel) {
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
   const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Borsa':'📈',
-    'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçi Kaptanlar':'👷', 'Kaptanlık':'⭐', 'Hızlı Seyahat':'🌀' };
+    'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçi Kaptanlar':'👷', 'Kaptanlık':'⭐' };
   const label = name.indexOf('Ayarlar: ') === 0 ? name.slice(9) : name;   // Ayarlar alt ekranları
   $('subTitle').textContent = (icons[name] || '') + ' ' + label;
   // geniş ekranlar (envanter / görev / dünya / borsa) için panel genişletilir
   const ms = $('menuSub');
-  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','Envanter','Görevler','Dünyalar','Borsa','Ayarlar: Kontroller','Balık Defteri','İşçi Kaptanlar','Kaptanlık','Hızlı Seyahat'].includes(name));
+  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','Envanter','Dünyalar','Borsa','Ayarlar: Kontroller','Balık Defteri','İşçi Kaptanlar','Kaptanlık'].includes(name));
   body.innerHTML = '';
   if (name === 'Gemi Mağazası') renderShips(body);
   else if (name === 'Olta Mağazası') renderRods(body);
@@ -9600,11 +9595,9 @@ function openSub(name, keepSel) {
   else if (name === 'Eşyalar') renderItems(body);
   else if (name === 'Fanus') renderFanus(body);
   else if (name === 'Envanter') renderInventory(body);
-  else if (name === 'Görevler') renderQuests(body);
   else if (name === 'Borsa') renderBorsaMenu(body);
   else if (name === 'Balık Defteri') renderFishBook(body);
   else if (name === 'Kaptanlık') renderCaptain(body);
-  else if (name === 'Hızlı Seyahat') renderFastTravel(body);
   else if (name === 'Ayarlar') renderSettingsMenu(body);
   else if (name === 'Ayarlar: Grafikler') renderSettingsGfx(body);
   else if (name === 'Ayarlar: Kontroller') renderSettingsCtrl(body);
@@ -9946,7 +9939,7 @@ function completeQuest(q) {
   updateQuestTrack(true);
   saveGame();
   showQuestDone();
-  if (curSub === 'Görevler' && $('subBody')) renderQuests($('subBody'));
+  if (curSub === 'Kaptanlık' && $('subBody')) renderCaptain($('subBody'));
 }
 
 function showQuestDone() {
@@ -9970,7 +9963,7 @@ function claimQuestReward() {
   if (el) el.classList.remove('open');
   unmountMiniViewer($('qdStage'));
   updateQuestTrack(true);
-  if (curSub === 'Görevler' && $('subBody')) renderQuests($('subBody'));
+  if (curSub === 'Kaptanlık' && $('subBody')) renderCaptain($('subBody'));
 }
 
 function checkActiveQuest() {
@@ -10291,7 +10284,7 @@ function animate() {
   updateWorkers(dt);
   const paused = menuOpen;                            // ana menü / duraklatma
   // Menü / liman / mini oyun / harita açılınca imleç kilidi bırakılır (tıklanabilir arayüz)
-  if (document.pointerLockElement && (menuOpen || harborOpen || miniG || digG || mapOpen || cutscene || castG.active || sharkG || schoolG)) {
+  if (document.pointerLockElement && (menuOpen || harborOpen || miniG || digG || mapOpen || cutscene || castG.active || sharkG)) {
     try { document.exitPointerLock(); } catch (_) {}
   }
   if (menuOpen || miniG || digG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);
@@ -10334,7 +10327,6 @@ function animate() {
     }
   }
   if (miniG) updateMini(dt);
-  if (schoolG) updateSchoolGame(dt);                  // balık sürüsü bonus oyunu
   if (digG) updateDig(dt);
   // hazine açma cutscene'i (kapak animasyonu + büyüme efekti)
   if (cutscene) {

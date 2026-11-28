@@ -1488,23 +1488,30 @@ body.harbor-open #sbToggle{display:none !important}
 .cap-row .cr-d{font-size:11px; opacity:.75; color:#cfe6ff}
 .cap-row .cr-lv{font-size:11px; font-weight:900; color:#ffd24a; white-space:nowrap}
 .cap-row.ok .cr-lv{color:#5cf3c1}
+.cap-tabs{display:flex; gap:8px; margin:2px 0 12px}
+.cap-tab{flex:1; padding:9px 6px; border-radius:11px; cursor:pointer; font-family:inherit; font-size:13px; font-weight:900;
+  color:#cfe6ff; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12)}
+.cap-tab:hover{background:rgba(31,162,255,.18)}
+.cap-tab.sel{color:#04263a; background:linear-gradient(135deg,#5cf3c1,#0f9e6e); border-color:transparent}
 .appr-wrap{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
 .travel-row{display:flex; align-items:center; gap:10px}
 .travel-row .tv-meta{flex:1}
 .travel-row .tv-n{font-weight:800; color:#eaf6ff}
 .travel-row .tv-d{font-size:11px; opacity:.75}
 
-/* ---- BALIK SÜRÜSÜ BONUS MİNİ OYUNU ---- */
-#schoolGame{position:fixed; inset:0; z-index:124; display:none; background:rgba(0,20,40,.82); backdrop-filter:blur(3px)}
-#schoolGame.open{display:block}
-#schoolGame .sc-head{position:absolute; top:16px; left:50%; transform:translateX(-50%); font-weight:900;
-  font-size:18px; color:#fff; text-shadow:0 2px 10px rgba(0,0,0,.6)}
-#schoolGame .sc-hint{position:absolute; bottom:20px; left:50%; transform:translateX(-50%);
-  font-weight:800; color:#cfe6ff; font-size:14px}
-#scArea{position:absolute; inset:0}
-.sc-fish{position:absolute; transform:translate(-50%,-50%); font-size:34px; background:none; border:0; cursor:pointer;
-  filter:drop-shadow(0 3px 8px rgba(0,0,0,.6)); transition:transform .06s}
-.sc-fish:hover{transform:translate(-50%,-50%) scale(1.18)}
+/* (Balık Sürüsü bonus mini oyunu kaldırıldı) */
+
+/* ---- SANDIK: ⚡ Hızlandır + envanter "Tümünü Aç" ---- */
+#csFast{display:none; margin:0 auto 10px; padding:7px 16px; border-radius:10px; cursor:pointer;
+  font-family:inherit; font-size:14px; font-weight:900; color:#1a1300;
+  background:linear-gradient(135deg,#ffd24a,#ff8c1a); border:0; box-shadow:0 4px 14px rgba(255,150,0,.4)}
+#csFast:hover{filter:brightness(1.08)}
+.invx-actions{display:flex; align-items:center; gap:12px; margin:6px 0 2px}
+.invx-openall{padding:9px 16px; border-radius:11px; cursor:pointer; font-family:inherit; font-size:14px;
+  font-weight:900; color:#1a1300; background:linear-gradient(135deg,#ffd24a,#ff8c1a); border:0;
+  box-shadow:0 4px 14px rgba(255,150,0,.35)}
+.invx-openall:hover{filter:brightness(1.08)}
+.invx-openall-n{font-size:12px; font-weight:800; opacity:.8; color:#cfe6ff}
 @media (max-width:700px){ #repairOverlay .ro-text{font-size:24px} #repairOverlay .ro-anim{font-size:48px} #repairOverlay .ro-anim .ro-hammer{font-size:30px} }
 
 /* ---- KURTARMA EKRANI: arka plan kararır, her şey beyaz ---- */
