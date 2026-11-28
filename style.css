@@ -1464,6 +1464,47 @@ body.harbor-open #sbToggle{display:none !important}
 #repairOverlay .ro-text{font-size:34px; font-weight:900; letter-spacing:.02em; color:#fff; text-shadow:0 3px 18px rgba(0,0,0,.75)}
 #repairOverlay .ro-sub{margin-top:10px; font-size:16px; font-weight:800; color:#dfe9f5}
 #repairOverlay .ro-sub b{color:#ffd24a; font-variant-numeric:tabular-nums}
+
+/* ---- LEVEL JUICE: HUD seviye satırı + uçan "+XP" balonları ---- */
+#levelRow.flash{animation:lvlFlash .9s ease}
+@keyframes lvlFlash{0%,100%{background:transparent}30%{background:rgba(255,210,74,.28); box-shadow:0 0 14px rgba(255,210,74,.5)}}
+#xpFloatWrap{position:fixed; inset:0; pointer-events:none; z-index:95}
+.xp-float{position:absolute; top:38%; transform:translate(-50%,0); font-weight:900; font-size:16px;
+  color:#ffd24a; text-shadow:0 2px 10px rgba(0,0,0,.65); animation:xpUp 1s ease-out forwards}
+@keyframes xpUp{0%{opacity:0; transform:translate(-50%,12px)}18%{opacity:1}100%{opacity:0; transform:translate(-50%,-42px)}}
+/* Kaptanlık ekranı */
+.cap-hero{display:flex; align-items:center; gap:16px; padding:12px 14px; border-radius:14px;
+  background:linear-gradient(135deg,rgba(255,210,74,.14),rgba(31,162,255,.12)); border:1px solid rgba(255,210,74,.35)}
+.cap-lvl{font-size:38px; font-weight:900; color:#ffd24a; line-height:1; text-shadow:0 2px 14px rgba(255,180,0,.4)}
+.cap-meta{flex:1}
+.cap-title{font-weight:900; font-size:15px; color:#eaf6ff}
+.cap-bar{height:12px; border-radius:8px; background:rgba(255,255,255,.15); overflow:hidden; margin-top:6px}
+.cap-bar>div{height:100%; background:linear-gradient(90deg,#ffd24a,#ff8c1a); transition:width .2s}
+.cap-rows{display:flex; flex-direction:column; gap:6px; margin-top:10px}
+.cap-row{display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px;
+  background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08)}
+.cap-row.locked{opacity:.55}
+.cap-row .cr-n{flex:1; font-weight:800; color:#eaf6ff; font-size:13px}
+.cap-row .cr-d{font-size:11px; opacity:.75; color:#cfe6ff}
+.cap-row .cr-lv{font-size:11px; font-weight:900; color:#ffd24a; white-space:nowrap}
+.cap-row.ok .cr-lv{color:#5cf3c1}
+.appr-wrap{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+.travel-row{display:flex; align-items:center; gap:10px}
+.travel-row .tv-meta{flex:1}
+.travel-row .tv-n{font-weight:800; color:#eaf6ff}
+.travel-row .tv-d{font-size:11px; opacity:.75}
+
+/* ---- BALIK SÜRÜSÜ BONUS MİNİ OYUNU ---- */
+#schoolGame{position:fixed; inset:0; z-index:124; display:none; background:rgba(0,20,40,.82); backdrop-filter:blur(3px)}
+#schoolGame.open{display:block}
+#schoolGame .sc-head{position:absolute; top:16px; left:50%; transform:translateX(-50%); font-weight:900;
+  font-size:18px; color:#fff; text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#schoolGame .sc-hint{position:absolute; bottom:20px; left:50%; transform:translateX(-50%);
+  font-weight:800; color:#cfe6ff; font-size:14px}
+#scArea{position:absolute; inset:0}
+.sc-fish{position:absolute; transform:translate(-50%,-50%); font-size:34px; background:none; border:0; cursor:pointer;
+  filter:drop-shadow(0 3px 8px rgba(0,0,0,.6)); transition:transform .06s}
+.sc-fish:hover{transform:translate(-50%,-50%) scale(1.18)}
 @media (max-width:700px){ #repairOverlay .ro-text{font-size:24px} #repairOverlay .ro-anim{font-size:48px} #repairOverlay .ro-anim .ro-hammer{font-size:30px} }
 
 /* ---- KURTARMA EKRANI: arka plan kararır, her şey beyaz ---- */

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -18,6 +18,9 @@
   <div class="flex justify-between items-center mt-1"><span class="lbl">Saat</span><span id="todText" class="font-semibold text-sm">10:00</span></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Gün</span><span id="dayTxt" class="font-semibold text-sm">1</span></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Bölge</span><span id="regionTxt" class="text-xs font-semibold" style="color:#8fd8ff">—</span></div>
+  <div class="flex justify-between items-center mt-1" id="levelRow"><span class="lbl">Seviye</span><span id="levelTxt" class="font-semibold text-sm" style="color:#ffd24a">Lv 1</span></div>
+  <div class="thr mt-1"><div id="xpFill" style="width:0%;background:linear-gradient(90deg,#ffd24a,#ff8c1a)"></div></div>
+  <div class="text-xs mt-1 opacity-80">XP <b id="xpTxt">0 / 100</b></div>
   <div class="flex justify-between items-center mt-1"><span class="lbl">Turnuva</span><span id="tourneyTxt" class="text-xs font-semibold" style="color:#7ef0b0">0 / 5</span></div>
   <div class="lbl mt-3 mb-1">Kargo</div>
   <div class="thr"><div id="cargoFill" style="width:0%"></div></div>
@@ -55,6 +58,8 @@
 <div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px" title="Haritayı aç"></canvas></div>
 
 <div id="toastWrap"></div>
+<!-- UÇAN "+XP" BALONLARI (level juice) -->
+<div id="xpFloatWrap"></div>
 <!-- 1. ŞAHIS KAMERA NİŞANGÂHI — yalnız FPS modunda görünür (imleç ekran ortasında kilitli) -->
 <div id="fpsAim" aria-hidden="true"><span></span></div>
 <!-- Atmosfer katmanı: yağmur damlaları (JS yalnız opacity yazar) -->
@@ -141,6 +146,13 @@
   </div>
 </div>
 <div id="workerPop"></div>
+
+<!-- BALIK SÜRÜSÜ BONUS MİNİ OYUNU (ara sıra balık yakalayınca açılır) -->
+<div id="schoolGame">
+  <div class="sc-head">🐟 <b>Balık Sürüsü!</b> · Skor <b id="scScore">0</b></div>
+  <div id="scArea"></div>
+  <div class="sc-hint">Balıklara hızlıca tıkla · Kalan <b id="scTime">5</b> sn</div>
+</div>
 
 <!-- AKTİF GÖREV — üstte kalan görev toast'ı -->
 <div id="questTrack" class="hud"></div>
@@ -404,6 +416,8 @@
       <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
       <button class="menu-btn" data-shop="Envanter">Envanter</button>
       <button class="menu-btn" data-shop="Balık Defteri">Balık Defteri</button>
+      <button class="menu-btn" data-shop="Kaptanlık">Kaptanlık</button>
+      <button class="menu-btn" data-shop="Hızlı Seyahat">Hızlı Seyahat</button>
       <button id="menuMulti" class="menu-btn">Çok Oyunculu</button>
       <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
       <div class="menu-ship">
@@ -441,6 +455,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=39"></script>
+<script type="module" src="script.js?v=40"></script>
 </body>
 </html>

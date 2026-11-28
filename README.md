@@ -23,6 +23,16 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 - **20 gemi & kategorili mağaza:** Toplam 20 gemi (`builders`) 7 kategoriye ayrılır (`SHIP_CATS` / `SHIP_CAT`): **⚡ Hız, ⛵ Yelkenli, 📦 Kargo, 🛳️ Yolcu, 🎣 Balıkçı, 🛥️ Lüks, ⚔️ Savaş**. `renderShips` her bölümü ayrı başlıkla çizer ve gemileri **ucuzdan pahalıya** sıralar. Yeni gemiler: Hücumbot, Sürat Katamaranı, Konteyner Gemisi, Petrol Tankeri, Yolcu Feribotu, Trol Teknesi, Ahşap Gulet, Trimaran, Savaş Firkateyni, Mega Yat. Mevcut gemi fiyatları **%40 artırıldı**.
 - **10 yeni eşya** (`ITEMS`, benzersiz 3D modelleriyle): Dürbün (+görüş menzili), Sonar (+balık şansı), Altın Kanca (+%25 balık değeri), Çapa (fırtına hasarı ×0.5), Kargo Vinci (+4 kargo), Hız Astarı (+%6 hız), Takviye Plakaları (+20 gövde), Tüccar Mührü (+%15 satış), Tamir Takımı (−%30 tamir ücreti), Otomatik Tulumba (seyirde yavaş onarım). Eşyalar `items` kaydına eklenir ve `resetRun` hepsini sıfırlar.
 
+## Kaptan Seviyesi, Görevler v2 ve Başarımlar
+
+- **Seviye (Level) sistemi:** `level` / `xp` doğrusal eğriyle (`xpNeeded(l)=100+(l-1)*60`, en çok Lv 40) artar. XP kazanma: görev, başarım, balık, hazine, kargo teslimatı, sandık/varil, turnuva ve mini oyunlar. HUD'da **Lv + XP çubuğu**, menüde **⭐ Kaptanlık** ekranında ilerleme + kilit listesi + başarımlar.
+- **Seviye ile kilit açma (`UNLOCKS`):** Lv2 **Hızlı Seyahat**, Lv3 **Sonar**, Lv4 **Fanus**, Lv5 **Turbo**, Lv6 **Altın Kanca**, Lv8 **Tüccar Mührü**, Lv10 **Savaş Gemileri**. Mağazada kilitli öğeler "🔒 Seviye X gerekli" rozetiyle gösterilir ve satın alma engellenir.
+- **Görevler v2 (korsan yok):** Zincire **24 yeni görev** eklendi (`q18`–`q41`): balık, hazine, maden, keşif, kargo teslimatı, turnuva, filo, seviye, tür koleksiyonu… Yeni türler `questState`/`Q_COUNTER_KINDS` içinde (`deliver`, `tourney`, `shipCount`, `level`, `explore`, `fishSpecies`). Görev bitince para + **XP** (`q.xp`).
+- **Başarımlar geri geldi:** `ACHIEVEMENTS` (12 adet) `checkAchievements` ile XP + bildirim verir; `ach` kayda dahildir.
+- **Hızlı Seyahat (Lv 2):** ana menüde **🌀 Hızlı Seyahat**; liman seç, `150 ₺ + 1,5 ₺/m` ücretle iskeleye ışınlan.
+- **Mini oyun derinliği (J):** kazmada **“Kaya”** riski (o sırada tıklamak cezayı ve hızlı boşalmayı getirir); balıkta **seri (combo)** değer bonusu; ara sıra açılan **🐟 Balık Sürüsü** bonus oyunu (5,5 sn'de balıklara tıkla → para + XP).
+- **Juice (M):** uçan **+XP** balonları, seviye atlama parlaması, FOV'un hızla ölçeklenmesi, seri göstergesi.
+
 ## Kurtarma (Rescue)
 
 - **Ayarlar → 🆘 Kurtarma → «Gemiyi Kurtar»:** düğmeye basınca gemi **en yakın limana** çekilir. **Otomatik kurtarma yoktur**; yalnızca düğme ile çalışır (`rescueNowFromMenu` → `startRescue`).
