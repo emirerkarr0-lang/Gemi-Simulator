@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=36">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -129,6 +129,15 @@
     <div class="ro-anim"><span class="ro-ship">🚢</span><span class="ro-hammer">🔨</span></div>
     <div class="ro-text">Gemi Tamir Ediliyor</div>
     <div class="ro-sub"><b id="repairPct">0%</b> · kalan <b id="repairSec">0</b> sn</div>
+  </div>
+</div>
+
+<!-- KURTARMA EKRANI — arka plan kararır; ortada «Limana götürülüyor...» + beyaz ilerleme barı -->
+<div id="rescueOverlay">
+  <div class="rs-inner">
+    <div class="rs-text">Limana götürülüyor...</div>
+    <div class="rs-bar"><div class="rs-fill" id="rescueFill"></div></div>
+    <div class="rs-sub" id="rescueSub">—</div>
   </div>
 </div>
 <div id="workerPop"></div>
@@ -432,6 +441,6 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
-<script type="module" src="script.js?v=34"></script>
+<script type="module" src="script.js?v=39"></script>
 </body>
 </html>

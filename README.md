@@ -23,6 +23,13 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 - **20 gemi & kategorili mağaza:** Toplam 20 gemi (`builders`) 7 kategoriye ayrılır (`SHIP_CATS` / `SHIP_CAT`): **⚡ Hız, ⛵ Yelkenli, 📦 Kargo, 🛳️ Yolcu, 🎣 Balıkçı, 🛥️ Lüks, ⚔️ Savaş**. `renderShips` her bölümü ayrı başlıkla çizer ve gemileri **ucuzdan pahalıya** sıralar. Yeni gemiler: Hücumbot, Sürat Katamaranı, Konteyner Gemisi, Petrol Tankeri, Yolcu Feribotu, Trol Teknesi, Ahşap Gulet, Trimaran, Savaş Firkateyni, Mega Yat. Mevcut gemi fiyatları **%40 artırıldı**.
 - **10 yeni eşya** (`ITEMS`, benzersiz 3D modelleriyle): Dürbün (+görüş menzili), Sonar (+balık şansı), Altın Kanca (+%25 balık değeri), Çapa (fırtına hasarı ×0.5), Kargo Vinci (+4 kargo), Hız Astarı (+%6 hız), Takviye Plakaları (+20 gövde), Tüccar Mührü (+%15 satış), Tamir Takımı (−%30 tamir ücreti), Otomatik Tulumba (seyirde yavaş onarım). Eşyalar `items` kaydına eklenir ve `resetRun` hepsini sıfırlar.
 
+## Kurtarma (Rescue)
+
+- **Ayarlar → 🆘 Kurtarma → «Gemiyi Kurtar»:** düğmeye basınca gemi **en yakın limana** çekilir. **Otomatik kurtarma yoktur**; yalnızca düğme ile çalışır (`rescueNowFromMenu` → `startRescue`).
+- **Ücret mesafeye bağlı:** `200 ₺` taban + `2 ₺/m`; kasa yetmezse ücret yine düşülür ve **kasa eksiye** inebilir.
+- **Bekleme ekranı:** arka plan kararır; ortada beyaz «Limana götürülüyor...», altında beyaz ilerleme çubuğu (`#rescueOverlay`). Süre mesafeyle `5–40 sn` arasında değişir.
+- **Bitiş:** gemi iskeleye yanaştırılır ve liman ekranı açılır (`openHarbor`). İşlevler: `startRescue`, `updateRescue`, `finishRescue`, `renderSettingsRescue`.
+
 ## Borsa (Borsa Radyosu)
 
 - **Borsa Radyosu** eşyası alınınca ana menüde **Borsa** düğmesi görünür (yalnızca `items.radio` varken) ve limandaki borsa paneli açılır.
@@ -273,3 +280,16 @@ Aynı odadaki kaptanlar birbirinin gemisini gerçek zamanlı görür. Oyun fizi�
   - İstemci → Sunucu: `{t:'list'}`, `{t:'hostworld', worldId, worldName, seed, password, name, ship}`, `{t:'joinworld', worldId, password, name, ship}`, `{t:'state'|'ship'|'chat'|'horn'|'leave'}`
   - Sunucu → İstemci: `{t:'worlds', worlds[]}`, `{t:'welcome', id, worldId, worldName, seed, youAreHost, players[]}`, `{t:'join'|'leave'|'hostgone'|'error'|'state'|'chat'|'horn'}`
 - **Not:** `server.js` değişti → Render'da **yeniden deploy** gerekir (GitHub push + Render auto-deploy). Oyun Netlify'da, relay Render'da kalır; panelde sadece `wss://` adresini bir kez girmen yeter.
+## v35 — Köpek balığı mücadelesi (yeni mini oyun) + envanter görseli düzeltmesi
+
+- **Hata düzeltmesi (envanter çökmesi):** Köpek balığı ödülü envantere `{t:'fish', name:'Köpek Balığı'}` olarak ekleniyordu ama tür `FISH` tablosunda yoktu → envanter kartı görseli üretilirken `buildFishModel(undefined)` çağrılıp **`Cannot read properties of undefined (reading 'len')`** hatası veriyordu. Çözüm:
+  - `FISH` tablosuna **Köpek Balığı** eklendi (`value:2600`, `r:3`) ve `special:'shark'` ile işaretlendi. `special` türler normal olta rulosunda (`rollFish`) ve sandbox'ta rastgele çıkmaz — yalnız mücadele kazanılınca gelir; buna karşılık **balık defteri, envanter kartı ve limanda satış** bu tabloyu kullandığı için artık sorunsuz çalışır.
+  - `buildFishModel(f)` artık `f` yoksa **jenerik balık** üretir, `buildOreModel(o)` da `ORES[0]`a düşer; `getPhoto()` model kurulumu hata verirse kartta **yer tutucu görsel** gösterir (kart boş kalmaz, konsol `console.warn` ile uyarır).
+- **Köpek balığı 3D modeli (`makeSharkModel`):** torpido gövde + basık baş/burun, büyük üçgen sırt yüzgeci, ikinci sırt yüzgeci, heteroserkal (üst lop büyük) çatal kuyruk, geriye süpürülmüş göğüs yüzgeçleri, 4 solungaç yarığı, dişli ağız ve gözler. Envanter kartı, balık defteri ve 3D önizlemede kullanılır.
+- **Mini oyun (`startSharkGame`) — “DIRECTION CHALLENGE” (v36):** eski “hızlı tıkla / yeşil bara bas” mekaniği tamamen kaldırıldı, yerine **yön mücadelesi** geldi. Ödül, ekonomi, olta dayanıklılığı ve kırılma sistemi **aynı** bırakıldı; yalnızca oynanış değişti.
+  - Ekranın ortasında **büyük yön tuşları** (W üstte; A · S · D altta) ve üstünde **kombinasyon rozetleri** vardır. Girdi: `WASD` **veya** `↑ ← ↓ →` ya da ekrandaki tuşlara dokunma.
+  - **10 tur:** tuş sayısı tur ilerledikçe artar → `SK_LEN = [1,1,2,2,3,3,4,4,4,5]`. **10. tur FİNAL’dir:** dört yönün tamamını içeren **5 tuşluk** özel kombinasyon (altın rozetler + “🔥 FİNAL TUR” mesajı). Kombinasyonlar her mücadelede rastgele üretilir; üst üste aynı yön gelmez.
+  - **Görsel geri bildirim:** doğru basışta tuş **yeşil** parlar ve rozet dolar, yanlış basışta **kırmızı** efekt + tuş takımı sarsılır. Sıradaki tuş **nabız animasyonuyla** parlar; kombinasyon ilerlemesi rozetlerde `done / now` sınıflarıyla gösterilir.
+  - **Zorluk:** `tLimit = max(1.7, (1.7 + 0.85·tuşSayısı) · (1 − 0.035·(tur−1)) · (1 − 0.04·kalite))` → tuş sayısı artar, süre kısalır. Tur başında 0.62 sn “HAZIR” beklemesi vardır (sayaç o an durur).
+  - **Ceza / kırılma:** yanlış tuş veya süre dolması olta dayanıklılığını `ceil(başlangıç / 3)` kadar düşürür (3 hatalı hamlede olta gider) ve aynı tur **yeni rastgele kombinasyonla** tekrar başlar; dayanıklılık kaybı anında kaydedilir. Dayanıklılık **0** olunca mevcut kırılma sistemi çalışır (`rodDur[rod]=0` → “olta KIRILDI” bildirimi + mağaza yenileme). **10 turun tamamı** geçilirse mevcut ödül sistemi işler (`2600 + kalite·700 ₺`, `caught` defteri, başarımlar, kayıt).
+  - HUD: `TUR x/10`, 10 karelik ilerleme şeridi, **OLTA dayanıklılık çubuğu** (`kalan/başlangıç`), geri sayım çubuğu + saniye, mesaj satırı ve “Bırak (olta kırılır)” düğmesi. Mücadele açıkken oyun tuşları devre dışıdır (`if (sharkG) return;`); mini oyunun `keydown` dinleyicisi **capture** fazında çalışır.
