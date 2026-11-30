@@ -59,18 +59,38 @@
       '<span class="mh">🛡<b id="mhHull">—</b></span>' +
       '<span class="mh">⚡<b id="mhSpeed">—</b><small>kn</small></span>' +
       '<span class="mh">📦<b id="mhCargo">—</b></span>' +
+      '<span class="mh">🕒<b id="mhTime">—</b></span>' +
+      '<span class="mh">⭐<b id="mhLvl">—</b></span>' +
+      '<span class="mh">🧭<b id="mhHdg">—</b></span>' +
     '</div>' +
+    '<button id="fsBtn" type="button" title="Tam ekran">⛶</button>' +
     '<div id="joyBase"><div id="joyKnob"></div></div>' +
     '<div id="touchBtns">' +
       '<button type="button" data-k="KeyF">Olta</button>' +
       '<button type="button" data-k="KeyK" data-need="map">Harita</button>' +
       '<button type="button" data-k="ShiftLeft" data-need="turbo">Turbo</button>' +
       '<button type="button" data-k="KeyV" data-need="sonar">Sonar</button>' +
+      '<button type="button" data-k="KeyG" data-need="map">Seyir</button>' +
       '<button type="button" data-k="KeyH">Korna</button>' +
       '<button type="button" data-k="KeyE">Yanaş</button>' +
+      '<button type="button" data-k="KeyM">Ses</button>' +
       '<button type="button" class="menu" data-k="Escape">Menü</button>' +
     '</div>';
   document.body.appendChild(wrap);
+
+  // Tam ekran + (destekleniyorsa) yatay yön kilidi
+  var fsBtn = document.getElementById('fsBtn');
+  if (fsBtn) fsBtn.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    try {
+      if (!document.fullscreenElement) {
+        var pr = document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : null;
+        if (pr && pr.then) pr.then(function () {
+          try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {}); } catch (_) {}
+        }).catch(function () {});
+      } else if (document.exitFullscreen) document.exitFullscreen();
+    } catch (_) {}
+  });
 
   // Dikey mod: siyah ekran + "telefonu yataya çevir" animasyonu
   var rot = document.createElement('div'); rot.id = 'rotateHint';
@@ -88,15 +108,21 @@
   setInterval(refreshButtons, 800);
 
   // Kompakt mobil durum şeridi: para / gövde / hız (ağır HUD gizli)
-  var mhM = document.getElementById('mhMoney'), mhH = document.getElementById('mhHull'), mhS = document.getElementById('mhSpeed'), mhC = document.getElementById('mhCargo');
+  var mhM = document.getElementById('mhMoney'), mhH = document.getElementById('mhHull'), mhS = document.getElementById('mhSpeed'), mhC = document.getElementById('mhCargo'), mhT = document.getElementById('mhTime'), mhL = document.getElementById('mhLvl'), mhH = document.getElementById('mhHdg');
   function syncMobHud() {
     var g = function (id) { var e = document.getElementById(id); return e ? e.textContent.trim() : '—'; };
     if (mhM) mhM.textContent = g('moneyHud');
     if (mhH) mhH.textContent = g('hullTxt');
     if (mhS) mhS.textContent = g('speedTxt');
     if (mhC) mhC.textContent = g('cargoTxt');
+    if (mhT) mhT.textContent = g('todText');
+    if (mhL) mhL.textContent = g('levelTxt').replace(/^Lv\s*/i, '');
+    if (mhH) mhH.textContent = g('hdgTxt');
   }
   syncMobHud(); setInterval(syncMobHud, 300);
+
+  // Mobilde bir kez otomatik grafik optimizasyonu (FPS/batarya)
+  setTimeout(function () { try { if (window.__mobileOptimize) window.__mobileOptimize(); } catch (_) {} }, 2600);
 
   /* ---- Aksiyon butonları: basılı tut = tuş basılı ---- */
   wrap.querySelectorAll('#touchBtns button').forEach(function (b) {

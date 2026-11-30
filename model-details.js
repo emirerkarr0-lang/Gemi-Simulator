@@ -340,7 +340,7 @@ export function detailedChest() {
 
 export function detailedRod(i) {
   const g = new THREE.Group(), rod = new THREE.Group(); rod.rotation.z = 0.5; g.add(rod);
-  const length = [4.6, 5.2, 5.8, 6.4][i], colors = [0xa77f48, 0x27313c, 0x295f89, 0x624083];
+  const length = [4.6, 5.2, 5.8, 6.4, 7.0][i], colors = [0xa77f48, 0x27313c, 0x295f89, 0x624083, 0xd9a441];
   const shaft = withTexture(material(colors[i], i ? 0.4 : 0.85, i ? 0.25 : 0), i === 0 ? 'plank' : 'carbon', i === 0 ? 1 : 3, i === 0 ? 4 : 3);
   const metal = withTexture(material(i > 1 ? 0xc9a550 : 0x9ba8af, 0.3, 0.75), 'metal', 2, 2),
         grip = withTexture(material(i === 0 ? 0x88623f : 0x282c30, 0.95), 'leather', 1, 2);

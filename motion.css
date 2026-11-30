@@ -192,3 +192,36 @@ button:active:not(:disabled){transform:scale(.955)!important}
 /* Sohbet: tıklanabilir + aç/kapa */
 #mpChatHud.on{pointer-events:auto!important}
 #mpChatHud .mch-head,#mpChatHud .mch-log,#mpChatHud .mch-x,#mpChatHud .mch-title{pointer-events:auto}
+
+/* ==================================================================
+   OYNANIŞ EKSTRALARI — düşük gövde vinyeti + otomatik seyir rozeti
+   ================================================================== */
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;transition:opacity .5s ease;
+  box-shadow:inset 0 0 150px 34px rgba(200,30,30,.5)}
+body.low-hull::after{opacity:1;animation:lowHullPulse 1.6s ease-in-out infinite}
+@keyframes lowHullPulse{0%,100%{opacity:.45}50%{opacity:.95}}
+
+#autoHud{display:none;position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:31;
+  align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:12px;
+  font-family:var(--font-ui);font-size:12px;font-weight:700;letter-spacing:.05em;
+  color:var(--text);background:var(--surface-grad);border:1px solid var(--line-2);box-shadow:var(--shadow)}
+body.auto-on #autoHud{display:flex;animation:panelPop .35s cubic-bezier(.22,.9,.35,1) backwards}
+#autoHud .ah-ico{font-size:14px;color:var(--accent)}
+#autoHud .ah-txt{color:var(--text)}
+#autoHud .ah-dist{font-family:var(--font-mono,monospace);font-size:11.5px;color:#ffb27a;
+  background:rgba(255,255,255,.07);border:1px solid var(--line);padding:3px 8px;border-radius:8px}
+#autoHud #ahStop{width:24px;height:24px;border-radius:8px;cursor:pointer;font-size:11px;line-height:1;padding:0;
+  color:#ffb4b4;background:rgba(255,93,93,.14);border:1px solid rgba(255,93,93,.4);
+  display:flex;align-items:center;justify-content:center}
+#autoHud #ahStop:hover{background:rgba(255,93,93,.26);color:#fff}
+
+/* Hasar flaşı + turbo hız ışıkları */
+#dmgFlash{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;
+  background:radial-gradient(circle at 50% 50%,rgba(255,0,0,0) 42%,rgba(200,20,20,.5) 100%)}
+body.hit-flash #dmgFlash{animation:hitFlash .28s ease-out}
+@keyframes hitFlash{0%{opacity:.95}100%{opacity:0}}
+
+#boostLines{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;transition:opacity .25s;
+  background:radial-gradient(120% 80% at 50% 50%,transparent 58%,rgba(120,200,255,.10) 100%)}
+body.boost-on #boostLines{opacity:1;animation:boostPulse .7s ease-in-out infinite}
+@keyframes boostPulse{0%,100%{opacity:.55}50%{opacity:1}}

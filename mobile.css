@@ -2,6 +2,13 @@
    MOBİL / TABLET — dokunmatik kontroller + küçük ekran ölçekleme
    Yalnızca body.touch-ui aktifken görünür (PC'de gizli).
    ================================================================== */
+body.touch-ui{overscroll-behavior:none}
+#fsBtn{display:none;position:absolute;left:calc(8px + env(safe-area-inset-left));right:auto;
+  top:calc(44px + env(safe-area-inset-top));bottom:auto;
+  width:34px;height:34px;border-radius:10px;z-index:6;pointer-events:auto;padding:0;
+  background:rgba(13,22,29,.9);border:1px solid rgba(255,255,255,.18);color:#e9eff3;font-size:16px;line-height:1;cursor:pointer}
+body.touch-ui #fsBtn{display:block}
+#fsBtn:active{transform:scale(.94)}
 #touchUI{display:none;position:fixed;inset:0;z-index:40;pointer-events:none}
 body.touch-ui #touchUI{display:block}
 body.touch-ui.in-menu #touchUI,body.touch-ui.harbor-open #touchUI{display:none!important}
@@ -72,6 +79,13 @@ body.touch-ui #mobHud{display:flex}
 #mobHud .mh b{color:#ffb27a;font-weight:700}
 #mobHud .mh small{opacity:.6;font-size:9px}
 
+/* ---- v6: mobil performans (ağır gölge/filtreleri kırp) ---- */
+@media (pointer:coarse){
+  .panel,.hb-dock,.hb-topbar,.hb-prod,.hb-cargo,.hb-sumcard,.ship-card,.icard,.fb-card,
+  .wg-card,.qcard,.mp-card,.wc-card,.qd-card,.hb-actioncard,.borsa-card{box-shadow:none!important}
+  .hb-navbtn i,.menu-logo .logo-ico,.wc-title .logo-ico{filter:none!important}
+}
+
 /* ---- v4: DOKUNMATİK HUD ÇAKIŞMA ÇÖZÜMLERİ ---- */
 /* Hız göstergesi: joystick'in üstünden alıp alt-ortaya taşı */
 body.touch-ui .hud.fixed.bottom-3.left-3{left:50%!important;right:auto!important;bottom:8px!important;transform:translateX(-50%)!important}
@@ -101,7 +115,8 @@ body.touch-ui .hud.fixed.top-3.right-3 *:has(#xpFill){display:none!important}
 #uiScale > *{pointer-events:auto}
 /* Tam ekran ama etkileşimsiz dekoratif katmanlar canvas'ı engellemesin */
 #uiScale > #toastWrap,#uiScale > #xpFloatWrap,#uiScale > #rainLens,#uiScale > #fpsAim,
-#uiScale > #questTrack,#uiScale > #modeHud,#uiScale > #dockPrompt{pointer-events:none!important}
+#uiScale > #questTrack,#uiScale > #modeHud,#uiScale > #dockPrompt,
+#uiScale > #dmgFlash,#uiScale > #boostLines{pointer-events:none!important}
 /* Eski parça parça HUD küçültmelerini iptal et (artık bütün ölçekleniyor) */
 body.touch-ui .hud.fixed.top-3.right-3,
 body.touch-ui .hud.fixed.bottom-3.left-3,
