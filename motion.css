@@ -1,0 +1,143 @@
+/* ==================================================================
+   MOTION — menü geçişleri, giriş stagger'ları ve mikro etkileşimler
+   theme.css'ten sonra yüklenir. Tümü CSS; JS gerektirmez.
+   Not: giriş animasyonları "backwards" kullanır → bittiğinde hover
+   transform'larını engellemez.
+   ================================================================== */
+@keyframes mIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes modalIn{from{opacity:0;transform:translateY(10px) scale(.965)}to{opacity:1;transform:none}}
+@keyframes scrimIn{from{opacity:0}to{opacity:1}}
+@keyframes logoIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes selPulse{0%{box-shadow:0 0 0 0 rgba(255,107,61,.5)}100%{box-shadow:0 0 0 10px rgba(255,107,61,0)}}
+
+/* ---------------- ANA MENÜ ---------------- */
+#menu:not(.shop):not(.sub) #menuMain .menu-logo,
+#menu:not(.shop):not(.sub) #menuMain .menu-worldtag,
+#menu:not(.shop):not(.sub) #menuMain .menu-ship{animation:logoIn .5s cubic-bezier(.22,.9,.35,1) backwards}
+#menu:not(.shop):not(.sub) #menuMain .menu-btn{animation:mIn .5s cubic-bezier(.22,.9,.35,1) backwards}
+#menuMain .menu-btn:nth-of-type(1){animation-delay:.04s}
+#menuMain .menu-btn:nth-of-type(2){animation-delay:.08s}
+#menuMain .menu-btn:nth-of-type(3){animation-delay:.12s}
+#menuMain .menu-btn:nth-of-type(4){animation-delay:.16s}
+#menuMain .menu-btn:nth-of-type(5){animation-delay:.20s}
+#menuMain .menu-btn:nth-of-type(6){animation-delay:.24s}
+#menuMain .menu-btn:nth-of-type(7){animation-delay:.28s}
+#menuMain .menu-btn:nth-of-type(8){animation-delay:.32s}
+#menuMain .menu-btn:nth-of-type(9){animation-delay:.36s}
+#menuMain .menu-btn:nth-of-type(10){animation-delay:.40s}
+#menuMain .menu-btn:nth-of-type(11){animation-delay:.44s}
+
+/* ---------------- MAĞAZA MENÜSÜ ---------------- */
+#menu.shop #menuShop .menu-logo{animation:logoIn .45s cubic-bezier(.22,.9,.35,1) backwards}
+#menu.shop #menuShop .menu-btn{animation:mIn .45s cubic-bezier(.22,.9,.35,1) backwards}
+#menu.shop #menuShop .menu-btn:nth-of-type(1){animation-delay:.03s}
+#menu.shop #menuShop .menu-btn:nth-of-type(2){animation-delay:.07s}
+#menu.shop #menuShop .menu-btn:nth-of-type(3){animation-delay:.11s}
+#menu.shop #menuShop .menu-btn:nth-of-type(4){animation-delay:.15s}
+#menu.shop #menuShop .menu-btn:nth-of-type(5){animation-delay:.19s}
+#menu.shop #menuShop .menu-btn:nth-of-type(6){animation-delay:.23s}
+#menu.shop #menuShop .menu-btn:nth-of-type(7){animation-delay:.27s}
+
+/* ---------------- ALT EKRAN (sub) ---------------- */
+#menu.sub #menuSub .menu-logo,
+#menu.sub #menuSub #subBack{animation:logoIn .4s cubic-bezier(.22,.9,.35,1) backwards}
+#menu.sub #subBody > *{animation:cardIn .38s cubic-bezier(.22,.9,.35,1) backwards}
+#menu.sub #subBody > *:nth-child(1){animation-delay:.02s}
+#menu.sub #subBody > *:nth-child(2){animation-delay:.06s}
+#menu.sub #subBody > *:nth-child(3){animation-delay:.10s}
+#menu.sub #subBody > *:nth-child(4){animation-delay:.14s}
+#menu.sub #subBody > *:nth-child(5){animation-delay:.18s}
+#menu.sub #subBody > *:nth-child(6){animation-delay:.22s}
+#menu.sub #subBody > *:nth-child(7){animation-delay:.26s}
+#menu.sub #subBody > *:nth-child(8){animation-delay:.30s}
+
+/* ---------------- MODALLAR ---------------- */
+#worldCreate.open,#mpPanel.open,#questDone.open{animation:scrimIn .24s ease backwards}
+#worldCreate.open .wc-card,#mpPanel.open .mp-card,#questDone.open .qd-card{animation:modalIn .3s cubic-bezier(.22,.9,.35,1) backwards}
+
+/* ---------------- LİMAN ---------------- */
+#harbor.open{animation:scrimIn .3s ease backwards}
+#harborMain.harbor-view.active .hb-cards > *{animation:cardIn .34s cubic-bezier(.22,.9,.35,1) backwards}
+#harborMain.harbor-view.active .hb-cards > *:nth-child(1){animation-delay:.02s}
+#harborMain.harbor-view.active .hb-cards > *:nth-child(2){animation-delay:.05s}
+#harborMain.harbor-view.active .hb-cards > *:nth-child(3){animation-delay:.08s}
+#harborMain.harbor-view.active .hb-cards > *:nth-child(4){animation-delay:.11s}
+#harborMain.harbor-view.active .hb-cards > *:nth-child(5){animation-delay:.14s}
+#harborMain.harbor-view.active .hb-cards > *:nth-child(6){animation-delay:.17s}
+.harbor-view.active #harborRepairBody > *{animation:cardIn .34s cubic-bezier(.22,.9,.35,1) backwards}
+
+/* ---------------- MİKRO ETKİLEŞİMLER ---------------- */
+.menu-btn,.hb-navbtn,.ship-card,.hb-prod,.hb-cargo,.icard,.fb-card,.wg-card,.wcap,.borsa-row,
+.cap-tab,.fb-tab,.borsa-chip,.borsa-mrow,.menu-arrow,.mini-btn,.stage-sell,.wc-create,.qd-claim,
+.bt-sell,.hb-back,.mp-world,.hb-qty button{
+  transition:transform .18s cubic-bezier(.2,.7,.3,1),border-color .18s,background .18s,box-shadow .18s,filter .18s}
+.menu-btn:active,.hb-navbtn:active,.menu-arrow:active,.mini-btn:active,.stage-sell:active,
+.wc-create:active,.qd-claim:active,.bt-sell:active,.mp-world:active{transform:scale(.97)}
+.ship-card:hover,.icard:hover,.fb-card:hover,.wg-card:hover,.wcap:hover,.borsa-row:hover,
+.hb-prod:hover:not(:disabled),.hb-cargo:hover:not(:disabled){transform:translateY(-2px)}
+.ship-card.sel,.hb-prod.active,.inv-card.active,.borsa-row.active{animation:selPulse .55s ease-out}
+:focus-visible{outline:2px solid rgba(255,107,61,.65);outline-offset:2px}
+
+/* Not: Bu oyun animasyonları bilinçli olarak her zaman gösterir.
+   (OS "hareketi azalt" ayarı tüm menü animasyonlarını kapatmasın diye
+   global bir animation/transition sıfırlama bilerek eklenmedi.) */
+
+/* ==================================================================
+   MOTION v2 — her GUI'ye kendine özgü animasyon + basış/çıkış efektleri
+   ================================================================== */
+@keyframes shopUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+@keyframes cardPop{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes modalSpring{0%{opacity:0;transform:translateY(16px) scale(.9)}62%{opacity:1;transform:translateY(-3px) scale(1.02)}100%{opacity:1;transform:none}}
+@keyframes dockRise{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+@keyframes navRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes chatIn{from{opacity:0;transform:translate(-26px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
+
+/* --- ANA MENÜ: soldan kayma (süre bir tık uzun) --- */
+#menu:not(.shop):not(.sub) #menuMain .menu-btn{animation:mIn .62s cubic-bezier(.22,.9,.35,1) backwards}
+/* --- MAĞAZA MENÜSÜ: aşağıdan yukarı süzülme (farklı his) --- */
+#menu.shop #menuShop .menu-btn{animation:shopUp .56s cubic-bezier(.22,.9,.35,1) backwards}
+/* --- ALT EKRAN KARTLARI: pop-in --- */
+#menu.sub #subBody > *{animation:cardPop .48s cubic-bezier(.22,.9,.35,1) backwards}
+/* --- MODALLAR: yaylı (spring) giriş --- */
+#worldCreate.open .wc-card,#mpPanel.open .mp-card,#questDone.open .qd-card{animation:modalSpring .48s cubic-bezier(.22,.9,.35,1) backwards}
+
+/* --- LİMAN: dock yukarıdan yükselir, nav butonları sırayla, kartlar pop --- */
+#harbor.open .hb-dock{animation:dockRise .55s cubic-bezier(.22,.9,.35,1) backwards}
+#harbor.open .hb-topbar{animation:logoIn .5s cubic-bezier(.22,.9,.35,1) backwards}
+#harbor.open .hb-navbtn{animation:navRise .5s cubic-bezier(.22,.9,.35,1) backwards}
+#harbor.open .hb-navbtn:nth-of-type(1){animation-delay:.05s}
+#harbor.open .hb-navbtn:nth-of-type(2){animation-delay:.10s}
+#harbor.open .hb-navbtn:nth-of-type(3){animation-delay:.15s}
+#harbor.open .hb-navbtn:nth-of-type(4){animation-delay:.20s}
+#harbor.open .hb-navbtn:nth-of-type(5){animation-delay:.25s}
+#harbor.open .hb-navbtn:nth-of-type(6){animation-delay:.30s}
+#harborMain.harbor-view.active .hb-cards > *{animation:cardPop .46s cubic-bezier(.22,.9,.35,1) backwards}
+/* --- BORSA satırları --- */
+#harbor[data-screen="borsa"] #borsaList .borsa-row{animation:shopUp .42s cubic-bezier(.22,.9,.35,1) backwards}
+#borsaList .borsa-row:nth-child(1){animation-delay:.03s}
+#borsaList .borsa-row:nth-child(2){animation-delay:.06s}
+#borsaList .borsa-row:nth-child(3){animation-delay:.09s}
+#borsaList .borsa-row:nth-child(4){animation-delay:.12s}
+#borsaList .borsa-row:nth-child(5){animation-delay:.15s}
+#borsaList .borsa-row:nth-child(6){animation-delay:.18s}
+/* --- SOHBET: soldan kayarak --- */
+#mpChatHud.on{animation:chatIn .42s cubic-bezier(.22,.9,.35,1) backwards}
+
+/* --- BASIŞ: her butonda tatmin edici küçülme (tüm UI) --- */
+button:active:not(:disabled){transform:scale(.955)!important}
+/* Menü / liman / birincil butonlar: yaylı geri dönüş */
+.menu-btn,.hb-navbtn,.mini-btn,.q-pick,.wg-play,.ic-open,.menu-arrow,.hb-back{
+  transition:transform .3s cubic-bezier(.34,1.56,.64,1),background .18s,border-color .18s,color .18s!important}
+.stage-sell,.qd-claim,.wc-create,.bt-sell,.hb-empty .e-btn,.mk-wide,.invx-openall,#csDone,#csFast,.mp-share{
+  transition:transform .28s cubic-bezier(.34,1.56,.64,1),filter .18s,box-shadow .18s!important}
+.stage-sell:hover,.qd-claim:hover,.wc-create:hover,.bt-sell:hover,.hb-empty .e-btn:hover,.mk-wide:hover,
+.invx-openall:hover,#csDone:hover,#csFast:hover,.mp-share:hover{
+  box-shadow:0 0 0 3px rgba(255,107,61,.18),0 16px 32px -14px rgba(255,107,61,.9)!important}
+
+/* --- ÇIKIŞ: modal pencereler yumuşak kapanır (güvenilir visibility tekniği) --- */
+#worldCreate,#mpPanel,#questDone{
+  display:flex!important;visibility:hidden;opacity:0;pointer-events:none;
+  transition:opacity .28s ease,visibility .28s ease}
+#worldCreate.open,#mpPanel.open,#questDone.open{
+  visibility:visible;opacity:1;pointer-events:auto;animation:none!important}

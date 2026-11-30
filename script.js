@@ -3276,7 +3276,7 @@ function updateMenuCamera(dt) {
       previewDrag.rotX = clamp(previewDrag.rotX, -0.85, 0.85);
       previewSpin.rotation.y = previewDrag.rotY;
       previewSpin.rotation.x = previewDrag.rotX;
-      previewSpin.scale.setScalar(0.9 + 0.1 * ease);
+      previewSpin.scale.setScalar(0.8 + 0.2 * ease);
       const dd = (previewFit.d * previewFitK) / clamp(previewDrag.zoom, 0.55, 2.4);
       previewCam.position.set(dd * 0.44, dd * 0.30, dd * 0.86 - (1 - ease) * dd * 0.05);
       _tgt.set(0, 0, 0);
@@ -3293,7 +3293,11 @@ function updateMenuCamera(dt) {
     } else {
       previewSpin.rotation.x = 0;
       previewSpin.rotation.y = T * 0.9;
-      previewSpin.scale.setScalar(1);
+      // yumuşak giriş: büyüyerek gel (easeOutBack → hafif taşma)
+      previewIn = Math.min(1, previewIn + Math.max(0.001, dt) * 3.6);
+      const _p = previewIn, _c1 = 1.70158, _c3 = _c1 + 1;
+      const _eb = 1 + _c3 * Math.pow(_p - 1, 3) + _c1 * Math.pow(_p - 1, 2);
+      previewSpin.scale.setScalar(0.72 + 0.28 * _eb);
       const dd = previewFit.d;
       previewCam.position.set(dd*0.5, dd*0.3, dd*0.8);
       _tgt.set(0, 0, 0);
@@ -3304,6 +3308,17 @@ function updateMenuCamera(dt) {
       }                 // minigame / cutscene: tam ortada
       previewCam.lookAt(_tgt);
     }
+  }
+  // ÖNİZLEME ÇIKIŞ animasyonu: küçülerek yukarı süzülür, sonra temizlenir
+  if (previewExiting) {
+    previewExitT += Math.max(0.001, dt);
+    const _k = Math.min(1, previewExitT / 0.30);
+    const _e = 1 - Math.pow(1 - _k, 3);
+    if (previewSpin) {
+      previewSpin.scale.setScalar(Math.max(0.001, 1 - _e));
+      previewSpin.position.y = _e * 0.4;
+    }
+    if (_k >= 1) { previewExiting = false; _clearPreviewNow(); }
   }
 }
 function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(camera.fov*Math.PI/360)); }
@@ -6851,12 +6866,21 @@ previewScene.add(previewCam);   // kamera sahneye eklenir ki alt nesnesi (arka p
 const previewBg = (() => {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
   const cc = cv.getContext('2d');
-  const gr = cc.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0.00, '#1d3a54');
-  gr.addColorStop(0.35, '#16304a');
-  gr.addColorStop(0.70, '#0d1f30');
-  gr.addColorStop(1.00, '#07121d');
+  // YATAY geçiş: sağda az turuncu -> sola doğru siyah -> (fade ile) şeffaf
+  const gr = cc.createLinearGradient(0, 0, 256, 0);
+  gr.addColorStop(0.00, '#070708');
+  gr.addColorStop(0.55, '#08080a');
+  gr.addColorStop(0.78, '#150d09');
+  gr.addColorStop(0.90, '#3a1c0b');
+  gr.addColorStop(0.965, '#8a3c14');
+  gr.addColorStop(1.00, '#cf6420');
   cc.fillStyle = gr; cc.fillRect(0, 0, 256, 256);
+  // sağ kenarı saran sıcak turuncu glow (model sağda)
+  const glow = cc.createRadialGradient(238, 130, 4, 238, 130, 168);
+  glow.addColorStop(0.00, 'rgba(255,132,52,0.42)');
+  glow.addColorStop(0.55, 'rgba(255,104,32,0.14)');
+  glow.addColorStop(1.00, 'rgba(255,90,20,0)');
+  cc.fillStyle = glow; cc.fillRect(0, 0, 256, 256);
   const fade = cc.createLinearGradient(0, 0, 256, 0);
   fade.addColorStop(0.00, 'rgba(0,0,0,0)');
   fade.addColorStop(0.10, 'rgba(0,0,0,0.16)');
@@ -6998,6 +7022,7 @@ const previewGroup = new THREE.Group(); previewGroup.visible = false; previewSce
 let previewObj = null, previewSpin = null, menuSel = null, curSub = null, previewFit = null;
 /* ---- LİMAN 3D VİTRİNİ: elle döndürme / yakınlaştırma ---- */
 let previewIn = 1, previewFitK = 1;
+let previewExiting = false, previewExitT = 0;
 const previewDrag = { rotX: 0.06, rotY: 0.55, zoom: 1, dragging: false, lastX: 0, lastY: 0, lastAct: 0, vx: 0, vy: 0 };
 function previewDragReset() {
   previewDrag.rotX = 0.06; previewDrag.rotY = 0.55; previewDrag.zoom = 1;
@@ -7023,7 +7048,7 @@ function contactPoint(obj, box) {
   return { x: sx / n, z: sz / n };
 }
 function showPreview(obj) {
-  clearPreview();
+  _clearPreviewNow(); previewExiting = false;
   obj.updateWorldMatrix(true, true);
   const box = new THREE.Box3().setFromObject(obj);
   const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
@@ -7050,10 +7075,20 @@ function showPreview(obj) {
   previewIn = 0;                                   // yumuşak fade-in (ani model değişimi olmaz)
   if (harborOpen) previewDragReset();
 }
-function clearPreview() {
+function _clearPreviewNow() {
   while (previewGroup.children.length) previewGroup.remove(previewGroup.children[0]);
   previewGroup.visible = false; previewObj = null; previewSpin = null; previewFit = null;
   if (typeof hideShipStats === 'function') hideShipStats();
+}
+function clearPreview() {
+  // Görünür bir model varsa önce yumuşak kapanış animasyonu başlat (sonra temizlenir)
+  if (previewGroup.visible && previewObj) {
+    previewExiting = true; previewExitT = 0;
+    if (typeof hideShipStats === 'function') hideShipStats();
+    return;
+  }
+  previewExiting = false;
+  _clearPreviewNow();
 }
 
 /* ---- öğe modelleri ---- */
@@ -10364,6 +10399,8 @@ function animate() {
     const bd = 200, bh = 2 * Math.tan(previewCam.fov * Math.PI / 360) * bd;
     previewBg.position.set(0, 0, -bd);
     previewBg.scale.set(bh * asp, bh, 1);
+    // Menü (liman dışı) önizlemesi daima siyah-turuncu stüdyo arka planını kullansın
+    if (menuOpen && !harborOpen && previewBg.userData.kind !== 'studio') setPreviewBg('studio');
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(previewScene, previewCam);

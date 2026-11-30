@@ -37,6 +37,8 @@ try {
       panelBg: (cs('#fishPanel', 'backgroundImage') || '').slice(0, 40),
       accentVar: rootS.getPropertyValue('--accent').trim(),
       themeLoaded: !!Array.from(document.styleSheets).find(s => (s.href || '').includes('theme.css')),
+      motionLoaded: !!Array.from(document.styleSheets).find(s => (s.href || '').includes('motion.css')),
+      menuBtnAnim: (() => { const el = document.querySelector('#menuMain .menu-btn'); return el ? getComputedStyle(el).animationName : null; })(),
       navHasSvg: !!document.querySelector('.hb-navbtn .ico svg'),
       logoHasSvg: !!document.querySelector('.menu-logo .logo-ico'),
       hasCanvas: !!document.querySelector('canvas.main'),
@@ -48,7 +50,7 @@ try {
     const out = {};
     const bg = (s) => { const el = document.querySelector(s); return el ? (getComputedStyle(el).backgroundImage || '').slice(0, 34) : null; };
     const col = (s) => { const el = document.querySelector(s); return el ? getComputedStyle(el).color : null; };
-    const wc = document.getElementById('worldCreate'); if (wc) { wc.classList.add('open'); out.wcCard = bg('.wc-card'); wc.classList.remove('open'); }
+    const wc = document.getElementById('worldCreate'); if (wc) { wc.classList.add('open'); out.wcCard = bg('.wc-card'); out.wcCardAnim = getComputedStyle(document.querySelector('.wc-card')).animationName; wc.classList.remove('open'); }
     const h = document.getElementById('harbor'); if (h) { h.classList.add('open'); h.setAttribute('data-screen', 'home'); out.hbDock = bg('.hb-dock'); out.hbNav = bg('.hb-navbtn'); out.hbTitle = col('#harborTitle'); h.classList.remove('open'); }
     const mp = document.getElementById('mpPanel'); if (mp) { mp.classList.add('open'); out.mpCard = bg('.mp-card'); mp.classList.remove('open'); }
     const qd = document.getElementById('questDone'); if (qd) { qd.classList.add('open'); out.qdCard = bg('.qd-card'); qd.classList.remove('open'); }
