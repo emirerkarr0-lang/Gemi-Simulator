@@ -1,0 +1,555 @@
+/* ==================================================================
+   DERİN DENİZ — Sinematik AAA arayüz teması
+   Tek yüzey dili (koyu slate + cam), TEK vurgu (mercan), gerçek ikonlar.
+   style.css'ten sonra yüklenir. Sınıf adları korunur.
+   ================================================================== */
+:root{
+  --bg:#070d12; --surface:#0f1a22; --surface-2:#15242e; --surface-3:#1b2e3a;
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.16);
+  --text:#e9eff3; --muted:#93a7b3; --faint:#5f7480;
+  --accent:#ff6b3d; --accent-hi:#ff8a63; --accent-soft:rgba(255,107,61,.14);
+  --ok:#37c98f; --warn:#f4b740; --danger:#ff5d5d; --info:#4fc3e8;
+  --r-1:4px; --r-2:8px; --r-3:12px;
+  --font-display:'Saira Semi Condensed',system-ui,sans-serif;
+  --font-ui:'Manrope',system-ui,'Segoe UI',sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+  --shadow:0 14px 34px -16px rgba(0,0,0,.65);
+  --hl:inset 0 1px 0 rgba(255,255,255,.045);
+  --surface-grad:linear-gradient(180deg,var(--surface-2),var(--surface));
+  --panel-grad:linear-gradient(180deg,rgba(23,38,48,.86),rgba(13,22,29,.92));
+  --primary-grad:linear-gradient(180deg,var(--accent-hi),var(--accent));
+}
+
+/* ---------- TEMEL ---------- */
+html,body{background:var(--bg);color:var(--text);font-family:var(--font-ui);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+input,select,textarea,button{font-family:inherit}
+
+/* Başlıklar: Saira Semi Condensed */
+.menu-logo,.harbor-logo,#harborTitle,.wc-title,.qd-title,.stage-name,.borsa-top,
+.fb-title,.wgal-title,.invx-title,.q-h,#fgName,#dgName,.sk-name,.mp-card .wc-title,#subTitle{
+  font-family:var(--font-display);font-weight:700;letter-spacing:.012em}
+
+/* Logo hizalaması + ikon */
+.menu-logo{display:flex;align-items:center;gap:10px;color:var(--text);text-shadow:none}
+.menu-logo .logo-ico{width:30px;height:30px;flex-shrink:0;color:var(--accent)}
+.menu-logo>span{display:block}
+#harborTitle{font-size:clamp(18px,1.9vw,25px);gap:8px;line-height:1.05}
+#harborTitle .logo-ico{width:23px;height:23px}
+.wc-title{display:flex;align-items:center;gap:9px}
+.wc-title .logo-ico{width:25px;height:25px;color:var(--accent)}
+.hb-navbtn .ico{display:inline-flex;align-items:center;justify-content:center}
+.hb-navbtn .ico svg{display:block}
+.radio-title,.mch-title{display:inline-flex;align-items:center;gap:5px}
+.radio-title svg,.mch-title svg{flex-shrink:0}
+
+/* Sayılar: JetBrains Mono + tabular */
+#speedTxt,#todText,#dayTxt,#hullTxt,#cargoTxt,#xpTxt,#moneyHud,#moneyTxt,
+.hstat .v,.borsa-price,.borsa-chg,.hb-prod .p-val,.hb-act-v,.bt-row b,
+#fpsTxt,#shipStats .ss-v,.cap-lvl,.hb-total b,#repairPct,#repairSec,#rescueSub{
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+/* ---------- CAM PANEL ---------- */
+.panel{
+  background:var(--panel-grad);border:1px solid var(--line);border-radius:var(--r-3);
+  color:var(--text);box-shadow:var(--shadow),var(--hl);
+  backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%)}
+.panel .lbl{color:var(--muted)}
+.panel b{color:var(--text)}
+.lbl{color:var(--muted);letter-spacing:.14em;font-weight:600}
+
+/* ---------- İLERLEME ÇUBUKLARI ---------- */
+.thr{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.45)}
+.thr>div{background:var(--primary-grad);transition:width .12s}
+#xpFill{background:var(--primary-grad)!important}
+#hullFill{background:linear-gradient(90deg,#ff5d5d,#c2413f)!important}
+#cargoFill{background:linear-gradient(90deg,#4fc3e8,#3aa7c8)!important}
+#thrFill{background:linear-gradient(90deg,#4fc3e8,#3aa7c8)!important}
+
+/* ---------- JENERİK BUTON ---------- */
+.btn{padding:6px 11px;border-radius:var(--r-1);font-size:13px;font-weight:600;font-family:inherit;
+  background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--text);cursor:pointer;transition:all .15s}
+.btn:hover{background:rgba(255,255,255,.12);border-color:var(--line-2)}
+.btn.active{background:var(--primary-grad);color:#1a0d07;border-color:transparent;font-weight:700}
+
+input[type=range]{accent-color:var(--accent);width:100%}
+/* ==================================================================
+   BUTON AİLELERİ
+   ================================================================== */
+/* Birincil (mercan) */
+.stage-sell,.qd-claim,.wc-create,.bt-sell,.hb-empty .e-btn,.mini-btn,.mk-wide,.q-pick,
+.wg-play,.invx-openall,.ic-open,#csDone,#csFast,.mp-share{
+  background:var(--primary-grad)!important;color:#1a0d07!important;border:1px solid transparent!important;
+  border-radius:var(--r-2)!important;font-weight:700!important;letter-spacing:.01em;text-shadow:none!important;
+  box-shadow:0 12px 24px -14px rgba(255,107,61,.85)!important;transition:filter .14s,transform .14s}
+.stage-sell:hover,.qd-claim:hover,.wc-create:hover,.bt-sell:hover,.hb-empty .e-btn:hover,.mini-btn:hover,
+.mk-wide:hover,.q-pick:hover,.wg-play:hover,.invx-openall:hover,.ic-open:hover,#csDone:hover,#csFast:hover,.mp-share:hover{
+  filter:brightness(1.07)!important;transform:translateY(-1px)}
+.stage-sell:disabled,.qd-claim:disabled,.wc-create:disabled,.bt-sell:disabled,.mini-btn:disabled,.mk-wide:disabled,
+.q-pick:disabled,.wg-play:disabled,.invx-openall:disabled,.mp-share:disabled{
+  background:rgba(255,255,255,.06)!important;color:var(--faint)!important;box-shadow:none!important;filter:none!important;transform:none!important}
+
+/* Küçük çipler / ikincil */
+.cap-tab,.fb-tab,.borsa-chip,.set-opt,.wcm,.mp-mini,.wc-dice,.hb-back,.mp-send,.mch-row button,.hb-qty button{
+  background:rgba(255,255,255,.05)!important;border:1px solid var(--line)!important;color:var(--text)!important;
+  border-radius:var(--r-1)!important;box-shadow:none!important}
+.cap-tab:hover,.fb-tab:hover,.borsa-chip:hover,.set-opt:hover,.wcm:hover,.mp-mini:hover,.wc-dice:hover,
+.hb-back:hover,.mp-send:hover,.mch-row button:hover,.hb-qty button:hover:not(:disabled){
+  background:var(--accent-soft)!important;border-color:rgba(255,107,61,.4)!important}
+.cap-tab.sel,.fb-tab.sel,.borsa-chip.sel,.set-opt.sel,.wcm.sel{
+  background:var(--accent-soft)!important;border-color:var(--accent)!important;color:#fff!important;box-shadow:inset 0 0 0 1px rgba(255,107,61,.25)!important}
+
+/* Tehlike */
+.mp-danger,.mp-leave,.worker-row .wr-fire,.wg-del,.mp-kick,.mp-ban,.qa-drop,#sandboxPanel .sb-danger{
+  background:rgba(255,93,93,.12)!important;border:1px solid rgba(255,93,93,.4)!important;color:#ffb4b4!important;
+  border-radius:var(--r-1)!important;box-shadow:none!important}
+.mp-danger:hover,.mp-leave:hover,.worker-row .wr-fire:hover,.wg-del:hover,.mp-kick:hover,.mp-ban:hover,.qa-drop:hover{
+  background:rgba(255,93,93,.22)!important;color:#fff!important}
+
+/* Menü sekmeleri (sol liste) */
+.menu-btn{background:rgba(255,255,255,.03)!important;border:1px solid transparent!important;border-left:2px solid rgba(255,255,255,.14)!important;
+  border-radius:var(--r-1)!important;color:var(--text)!important;font-weight:600!important;letter-spacing:.08em;
+  text-transform:uppercase;font-size:14px;transition:all .16s!important;text-shadow:none!important}
+.menu-btn:hover{background:rgba(255,255,255,.07)!important;border-left-color:var(--accent)!important;color:#fff!important;transform:translateX(3px)}
+.menu-btn:disabled{opacity:.5;transform:none!important}
+/* ==================================================================
+   OYUN İÇİ HUD
+   ================================================================== */
+#fishPanel,#radioPanel,#mpHud{
+  background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-3)!important;
+  color:var(--text)!important;box-shadow:var(--shadow),var(--hl)!important;backdrop-filter:blur(14px) saturate(120%)!important}
+#fishPanel{font-weight:600!important}
+#fishPanel b,#fishPanel strong{color:var(--accent)}
+
+.radio-head{color:var(--muted)!important;letter-spacing:.16em}
+.radio-live{color:var(--danger)!important}
+.radio-item{border-top:1px solid var(--line)!important;color:var(--text)!important}
+.radio-item.up .radio-ico{color:var(--ok)}.radio-item.down .radio-ico{color:var(--danger)}.radio-item.flat .radio-ico{color:var(--accent)}
+.radio-empty{color:var(--muted)!important}
+
+#stormWarn{background:linear-gradient(180deg,rgba(60,20,20,.86),rgba(30,10,10,.92))!important;
+  border:1px solid rgba(255,93,93,.5)!important;border-radius:var(--r-3)!important;color:#ffd9d2!important;
+  box-shadow:var(--shadow)!important;animation:stormPulse3 2.6s ease-in-out infinite}
+#stormWarn.safe{background:linear-gradient(180deg,rgba(12,40,30,.86),rgba(8,22,18,.92))!important;border-color:rgba(55,201,143,.5)!important;color:#c9f2e2!important}
+@keyframes stormPulse3{0%,100%{box-shadow:var(--shadow)}50%{box-shadow:0 0 0 1px rgba(255,93,93,.4),var(--shadow)}}
+
+#boostRow .boost-head{color:var(--muted)!important;letter-spacing:.14em}
+#boostState{color:var(--ok)}
+.boost-bar{background:rgba(255,255,255,.1)}
+.boost-bar>div{background:var(--primary-grad)!important}
+#boostRow.cd .boost-bar>div{background:linear-gradient(90deg,#ff5d5d,#c2413f)!important}
+#boostRow.active .boost-bar>div{background:linear-gradient(90deg,#f4b740,#e0a12a)!important}
+#boostRow.cd #boostState{color:var(--danger)}
+
+#minimap{border-radius:50%!important;box-shadow:0 6px 18px -4px rgba(0,0,0,.6),inset 0 0 0 3px rgba(255,107,61,.9),inset 0 0 0 5px rgba(7,13,18,.9)!important}
+#mpHud b{color:var(--accent)}
+
+#questTrack{background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-top:none!important;
+  color:var(--text)!important;border-radius:0 0 var(--r-2) var(--r-2)!important;box-shadow:var(--shadow)!important}
+#questTrack .qt-k{color:var(--accent)!important;font-weight:700}
+#questTrack .qt-t{color:var(--text)!important}
+#questTrack .qt-p{color:var(--info)!important;font-family:var(--font-mono)}
+#questTrack .qt-bar{background:rgba(255,255,255,.1)!important}
+#questTrack .qt-bar i{background:var(--primary-grad)!important}
+#questTrack .qt-d{color:var(--muted)!important}
+
+#dockPrompt{background:var(--panel-grad)!important;border:1px solid var(--line-2)!important;color:var(--text)!important;
+  border-radius:var(--r-2)!important;box-shadow:var(--shadow)!important}
+#dockPrompt b{color:var(--accent)!important}
+
+#modeHud{background:var(--panel-grad)!important;border:1px solid var(--line-2)!important;color:var(--text)!important;
+  border-radius:var(--r-2)!important;box-shadow:var(--shadow)!important}
+
+#fpsRow{background:var(--panel-grad)!important;border:1px solid var(--line)!important;color:var(--text)!important;
+  border-radius:var(--r-1)!important;box-shadow:var(--shadow)!important}
+#fpsRow b{color:var(--ok)}
+/* ---------- TOAST / UÇAN DEĞERLER / NİŞANGÂH ---------- */
+.toast-item{background:var(--surface-grad)!important;color:var(--text)!important;border:1px solid var(--line-2)!important;
+  border-top:none!important;border-radius:0 0 var(--r-2) var(--r-2)!important;box-shadow:var(--shadow)!important;
+  text-shadow:none!important;font-weight:600!important}
+.toast-item.warn{border-color:rgba(255,93,93,.5)!important}
+.toast-item.success{border-color:rgba(55,201,143,.5)!important}
+
+.xp-float{color:var(--accent)!important;text-shadow:0 2px 8px rgba(0,0,0,.7)!important;font-family:var(--font-mono)}
+.money-pop.plus{color:var(--ok)!important}.money-pop.minus{color:var(--danger)!important}
+#fpsAim span{border-color:rgba(233,239,243,.9)!important;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 0 10px rgba(255,107,61,.5)!important}
+#fpsAim span::before{background:var(--accent)!important;box-shadow:0 0 8px rgba(255,107,61,.9)!important}
+
+/* ---------- İŞÇİ BİLDİRİMİ / PANELİ ---------- */
+#workerPop{background:linear-gradient(150deg,rgba(14,44,33,.96),rgba(8,22,18,.98))!important;
+  border:1px solid rgba(55,201,143,.5)!important;color:var(--text)!important;border-radius:var(--r-2)!important;box-shadow:var(--shadow)!important}
+#workerPop .ach-cap{color:var(--ok)!important}
+#workerPop .ach-name2{color:#eaf6f0!important}
+#workerPop .ach-ico{filter:drop-shadow(0 0 6px rgba(55,201,143,.7))!important}
+#menuWorkerPanel{background:var(--panel-grad);border:1px solid var(--line);border-radius:var(--r-3);box-shadow:var(--shadow)}
+#menuWorkerPanel .mwp-head{color:var(--muted)}
+#menuWorkerPanel .mwp-row{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:var(--r-1)}
+#menuWorkerPanel .mwp-name{color:var(--text)}
+#menuWorkerPanel .mwp-earn{color:var(--ok)}
+#menuWorkerPanel .mwp-meta,#menuWorkerPanel .mwp-foot{color:var(--muted)}
+#menuWorkerPanel .mwp-total{color:var(--danger)}
+
+/* ---------- OYUN İÇİ SOHBET ---------- */
+#mpChatHud{background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-3)!important;
+  box-shadow:var(--shadow)!important;color:var(--text)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important}
+.mch-head{color:var(--muted)!important}
+.mch-key{background:rgba(255,255,255,.14)!important;color:var(--text)!important}
+.mch-log{color:var(--text)!important}
+.mch-row input{background:rgba(0,0,0,.3)!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:var(--r-1)!important}
+.mch-row input:focus{border-color:var(--accent)!important;box-shadow:0 0 0 2px rgba(255,107,61,.2)!important}
+.mch-x{background:rgba(255,255,255,.06)!important;border:1px solid var(--line)!important;color:var(--muted)!important;border-radius:var(--r-1)!important}
+
+/* ---------- SANDBOX ---------- */
+#sandboxPanel{background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-3)!important;
+  color:var(--text)!important;box-shadow:var(--shadow)!important}
+#sandboxPanel .sb-title{color:var(--accent)!important}
+#sandboxPanel .sb-lbl{color:var(--muted)!important}
+#sandboxPanel button{background:rgba(255,255,255,.06)!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:var(--r-1)!important}
+#sandboxPanel button:hover{background:rgba(255,255,255,.12)!important}
+#sandboxPanel button.on{background:var(--primary-grad)!important;color:#1a0d07!important;border-color:transparent!important}
+#sandboxPanel #sbClock,#sandboxPanel #sbSpeed,#sandboxPanel #sbHull{color:var(--accent)!important;font-family:var(--font-mono)}
+#sbToggle{color:var(--text)!important}
+
+/* inline renk düzeltmeleri */
+#moneyHud{color:var(--accent)!important}
+#levelTxt{color:var(--accent)!important}
+#tourneyTxt{color:var(--ok)!important}
+#regionTxt{color:var(--info)!important}
+#todText{color:var(--text)!important}
+#speedTxt,#hdgTxt{color:var(--text)!important}
+#windTxt,#waveTxt{color:var(--muted)!important}
+/* ==================================================================
+   ANA MENÜ
+   ================================================================== */
+#menu{background:linear-gradient(90deg,rgba(7,13,18,.95) 0%,rgba(7,13,18,.84) 22%,rgba(7,13,18,.38) 42%,rgba(7,13,18,0) 62%)}
+.menu-logo{font-size:36px;color:var(--text);margin-bottom:26px;line-height:1.05}
+.menu-worldtag{background:rgba(255,255,255,.04)!important;border:1px solid var(--line)!important;border-left:2px solid var(--accent)!important;
+  border-radius:var(--r-1)!important;color:var(--muted)!important;font-weight:600;letter-spacing:.03em}
+.menu-worldtag.none{color:var(--warn)!important;border-left-color:var(--warn)!important;background:rgba(244,183,64,.1)!important}
+.menu-ship-name .lbl{color:var(--muted)!important}
+.menu-ship-name span{color:var(--text)!important;font-family:var(--font-display);font-size:18px;font-weight:700}
+.menu-arrow{background:rgba(255,255,255,.05)!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:var(--r-1)!important}
+.menu-arrow:hover{background:var(--accent-soft)!important;color:#fff!important;border-color:rgba(255,107,61,.4)!important}
+
+#moneyMenu{background:var(--panel-grad)!important;color:var(--text)!important;border:1px solid var(--line)!important;
+  border-radius:var(--r-2)!important;padding:3px 14px!important;box-shadow:var(--shadow);text-shadow:none!important;
+  font-family:var(--font-mono);font-weight:600}
+#moneyMenu.neg{color:var(--danger)!important;text-shadow:none!important}
+
+#actionBar button{background:var(--primary-grad)!important;color:#1a0d07!important;border:1px solid transparent!important;
+  border-radius:var(--r-2)!important;box-shadow:0 12px 24px -14px rgba(255,107,61,.85)!important;text-shadow:none!important;font-weight:700!important}
+#actionBar button:hover{filter:brightness(1.07)!important;transform:translateY(-1px)}
+#actionBar button:disabled{background:rgba(255,255,255,.06)!important;color:var(--faint)!important;border-color:var(--line)!important;box-shadow:none!important}
+
+#buyBtn{background:var(--primary-grad)!important;color:#1a0d07!important;border:1px solid transparent!important;
+  border-radius:var(--r-2)!important;box-shadow:0 12px 24px -14px rgba(255,107,61,.85)!important}
+#buyBtn:disabled{background:rgba(255,255,255,.06)!important;color:var(--faint)!important;border-color:var(--line)!important;box-shadow:none!important}
+
+#shipStats{background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-2)!important;
+  color:var(--text)!important;box-shadow:var(--shadow)!important;backdrop-filter:blur(12px)!important}
+#shipStats .ss-name{color:var(--text)!important;font-family:var(--font-display);font-size:16px;font-weight:700}
+#shipStats .ss-price{color:var(--accent)!important}
+#shipStats .ss-desc,#shipStats .ss-foot{color:var(--muted)!important;opacity:1!important}
+#shipStats .ss-k{color:var(--muted)!important;letter-spacing:.08em}
+#shipStats .ss-bar{background:rgba(255,255,255,.1)!important}
+#shipStats .ss-bar i{background:var(--primary-grad)!important}
+#shipStats .ss-v{color:var(--text)!important}
+/* ==================================================================
+   KART YÜZEYLERİ (menü alt ekranları)
+   ================================================================== */
+#subBody{color:var(--text)}
+.ship-card,.shop-row,.set-row,.ctrl-row,.qcard,.icard,.fb-card,.wg-card,.cap-row,.wcap,.worker-row,
+.borsa-row,.borsa-mrow,.borsa-card,.borsa-listcol,.hb-prod,.hb-cargo,.hb-sumcard,.hb-repair,.harbor-repair,
+.hb-actioncard,.inv-card,.mp-player,.mp-world,.mp-hostcfg,.mp-hostbox{
+  background:var(--surface-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-2)!important;box-shadow:var(--hl)!important}
+.ship-card:hover,.shop-row:hover,.qcard:hover,.icard:hover,.fb-card:hover,.wg-card:hover,.wcap:hover,
+.borsa-row:hover,.hb-prod:hover:not(:disabled),.hb-cargo:hover:not(:disabled),.inv-card:hover,.mp-world:hover{
+  border-color:var(--line-2)!important;background:var(--surface-3)!important}
+.ship-card.sel,.qcard.is-active,.wcap.sel,.borsa-row.active,.borsa-mrow.sel,.hb-prod.active,.hb-cargo.sel,
+.mp-world.sel,.inv-card.active,.mp-player.me{
+  background:var(--accent-soft)!important;border-color:var(--accent)!important;box-shadow:inset 0 0 0 1px rgba(255,107,61,.2)!important}
+.qcard.is-ready{border-color:rgba(55,201,143,.6)!important;background:rgba(55,201,143,.07)!important}
+.hb-cargo.vip{border-color:rgba(244,183,64,.5)!important;background:linear-gradient(150deg,rgba(244,183,64,.1),var(--surface))!important}
+
+.ship-cat-head{background:rgba(255,255,255,.05)!important;border:1px solid var(--line)!important;
+  color:var(--text)!important;border-radius:var(--r-1)!important;font-weight:700}
+.ship-cat-n{color:var(--muted)!important}
+.ship-card img,.shop-photo,.ic-img,.fb-img,.wcap img,.wg-thumb{background:rgba(255,255,255,.04)!important;border-radius:var(--r-1)!important}
+.bm-chart{background:linear-gradient(180deg,#0c1720,#0a1219)!important;border:1px solid var(--line)!important;border-radius:var(--r-2)!important}
+#bmMood{color:var(--accent)!important}
+.wg-mode{background:var(--accent-soft)!important;color:var(--accent)!important;border-radius:var(--r-1)!important}
+.wg-now{background:rgba(55,201,143,.16)!important;color:var(--ok)!important;border-radius:var(--r-1)!important}
+.wg-share{background:rgba(255,255,255,.05)!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:var(--r-1)!important}
+.wg-new{border:1px dashed var(--line)!important;background:rgba(255,255,255,.02)!important;color:var(--muted)!important}
+.wgal-locked{color:var(--warn)!important;background:rgba(244,183,64,.08)!important;border:1px solid rgba(244,183,64,.3)!important;border-radius:var(--r-1)!important}
+/* ---------- METİN RENK GRUPLARI ---------- */
+.ship-card-name,.q-title,.qa-title,.ic-name,.fb-name,.wg-name,.cap-row .cr-n,.wcap-name,.worker-row .wr-name,
+.hb-prod .p-name,.hb-cargo .c-top,.borsa-name,.borsa-mrow .bm-n,.inv-card .nm,.mp-pname,.mp-wname,.set-t,
+.hb-repair .r-title,.harbor-repair .hr-title,.hb-sumcard .s-v,.travel-row .tv-n,.shop-head,.q-h,.fb-title,
+.wgal-title,.invx-title,.cap-title{color:var(--text)!important}
+
+.shop-row .s-sub,.q-desc,.qa-desc,.qa-empty,.ic-sub,.fb-foot,.wg-meta,.wg-seed,.cap-row .cr-d,.travel-row .tv-d,
+.wcap-meta,.worker-row .wr-st,.hb-prod .p-sub,.hb-cargo .c-route,.hb-cargo .c-foot,.hb-cargo .c-chip,.borsa-stock,
+.inv-card .sub,.mp-pship,.mp-wmeta,.mp-empty,.hb-sumcard .s-k,.hb-sumcard .s-d,.harbor-repair .hr-line,
+.harbor-repair .hr-note,.hb-repair .r-line,.hb-repair .r-note,.q-hint,.q-hsub,.qa-foot,.q-donehead,.mk-empty,
+.fb-progress,.wgal-count,.invx-secn{color:var(--muted)!important}
+
+.ship-card-price,.shop-badge,.q-dreward,.qc-rw,.qa-rw,.ic-val,.fb-foot b,.cap-row .cr-lv,.hb-prod .p-val,
+.hb-cargo .c-pay,.borsa-price,.borsa-mrow .bm-p,.inv-card .val,.hstat .v,.hb-act-v,.qd-reward b,.invx-money,
+.qa-tag,.invx-sech{color:var(--accent)!important}
+
+.worker-row .wr-earn,.hb-total b,.hb-cargo .c-pay small,.borsa-chg.up,.inv-card .dl.up,.p-tr.up,.q-donecheck{color:var(--ok)!important}
+.borsa-chg.down,.inv-card .dl.down,.p-tr.down{color:var(--danger)!important}
+.borsa-chg.flat,.inv-card .dl.flat,.p-tr.flat{color:var(--muted)!important}
+
+/* görev tahtası ekleri */
+.q-active{background:var(--accent-soft)!important;border:1px solid rgba(255,107,61,.35)!important;border-radius:var(--r-2)!important;box-shadow:none!important}
+.q-doneitem{background:rgba(55,201,143,.06)!important;border:1px solid rgba(55,201,143,.25)!important;color:var(--muted)!important;border-radius:var(--r-1)!important}
+.q-barwrap{background:rgba(255,255,255,.1)!important}
+.q-bar{background:var(--primary-grad)!important}
+.qcard.is-ready .q-pick{background:linear-gradient(180deg,#3ad39a,var(--ok))!important;color:#07231a!important}
+.qc-rw,.q-dreward,.qa-rw{font-variant-numeric:tabular-nums}
+
+/* kaptanlık */
+.cap-hero{background:linear-gradient(135deg,var(--accent-soft),rgba(255,255,255,.03))!important;border:1px solid rgba(255,107,61,.3)!important;border-radius:var(--r-2)!important}
+.cap-lvl{color:var(--accent)!important;text-shadow:none!important}
+.cap-bar{background:rgba(255,255,255,.1)!important}
+.cap-bar>div{background:var(--primary-grad)!important}
+.cap-row.ok .cr-lv{color:var(--ok)!important}
+.cap-row.locked{opacity:.5}
+
+/* envanter */
+.invx-empty{color:var(--muted)!important;background:rgba(255,255,255,.03)!important;border:1px dashed var(--line)!important}
+.invx-openall-n{color:var(--muted)!important;opacity:1!important}
+/* ==================================================================
+   MODALLAR + FORM ALANLARI
+   ================================================================== */
+#worldCreate,#mpPanel,#questDone{background:radial-gradient(70% 62% at 50% 44%,rgba(10,17,24,.5),rgba(4,7,10,.9))!important}
+
+.wc-card{background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-3)!important;
+  color:var(--text)!important;box-shadow:var(--shadow)!important;backdrop-filter:blur(16px)!important}
+.wc-left{background:radial-gradient(80% 70% at 50% 44%,rgba(255,107,61,.14),rgba(10,17,24,0) 72%)!important}
+.wc-right{background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,0))!important;border-left:1px solid var(--line)!important}
+.wc-x{background:rgba(255,255,255,.06)!important;border:1px solid var(--line)!important;color:var(--muted)!important;border-radius:var(--r-1)!important}
+.wc-x:hover{background:rgba(255,93,93,.16)!important;border-color:rgba(255,93,93,.5)!important;color:#ffb4b4!important}
+.wc-title{color:var(--text)!important}
+.wc-sub{color:var(--muted)!important;opacity:1!important}
+.wc-lbl{color:var(--accent)!important}
+.wc-globehint{color:var(--muted)!important}
+.wc-count{color:var(--muted)!important;opacity:1!important}
+
+.wc-input{background:rgba(0,0,0,.28)!important;border:1px solid var(--line)!important;border-radius:var(--r-1)!important;color:var(--text)!important}
+.wc-input:focus{border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(255,107,61,.18)!important}
+.wc-input::placeholder{color:var(--faint)!important}
+.mp-select{appearance:none}
+
+.wcm{background:rgba(255,255,255,.04)!important;border:1px solid var(--line)!important;border-left:2px solid rgba(255,255,255,.14)!important;
+  border-radius:var(--r-1)!important;color:var(--text)!important}
+.wcm:hover{background:rgba(255,255,255,.07)!important;border-left-color:var(--accent)!important}
+.wcm.sel{background:var(--accent-soft)!important;border-color:var(--accent)!important;border-left-color:var(--accent)!important}
+.wcm-t{color:var(--text)!important}
+.wcm-d{color:var(--muted)!important;opacity:1!important}
+.wcm-tag{background:rgba(255,107,61,.2)!important;color:var(--accent)!important;border-radius:var(--r-1)!important}
+
+/* ödül kartı */
+.qd-card{background:var(--panel-grad)!important;border:1px solid rgba(255,107,61,.35)!important;border-radius:var(--r-3)!important;
+  color:var(--text)!important;box-shadow:var(--shadow)!important;backdrop-filter:blur(16px)!important}
+.qd-title{color:var(--accent)!important;text-shadow:none!important}
+.qd-name{color:var(--text)!important}
+.qd-desc{color:var(--muted)!important;opacity:1!important}
+.qd-reward{color:var(--muted)!important}
+.qd-reward b{color:var(--accent)!important}
+/* ==================================================================
+   ÇOK OYUNCULU PANEL
+   ================================================================== */
+.mp-card{background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-3)!important;
+  color:var(--text)!important;box-shadow:var(--shadow)!important;backdrop-filter:blur(16px)!important}
+.mp-pname,.mp-wname,.mp-hostname{color:var(--text)!important}
+.mp-pship,.mp-wmeta,.mp-empty,.mp-opt,.mp-row2{color:var(--muted)!important}
+.mp-badge{background:rgba(255,107,61,.2)!important;color:var(--accent)!important;border-radius:var(--r-1)!important}
+.mp-chat{background:rgba(0,0,0,.3)!important;border:1px solid var(--line)!important;border-radius:var(--r-1)!important}
+.mp-line{color:var(--text)!important}
+.mp-line b{color:var(--accent)!important}
+.mp-line.me b{color:var(--ok)!important}
+.mp-status{background:rgba(255,255,255,.04)!important;border:1px solid var(--line)!important;color:var(--muted)!important;border-radius:var(--r-1)!important}
+.mp-status.mp-ok{color:var(--ok)!important;border-color:rgba(55,201,143,.4)!important}
+.mp-status.mp-warn{color:var(--warn)!important;border-color:rgba(244,183,64,.4)!important}
+.mp-status.mp-err{color:var(--danger)!important;border-color:rgba(255,93,93,.4)!important}
+.mp-status.mp-wait{color:var(--info)!important}
+.mp-wgo{color:var(--accent)!important}
+.mp-world.sel .mp-wgo{color:var(--ok)!important}
+.mp-hosttitle{color:var(--accent)!important}
+.mp-check{color:var(--text)!important}
+.mp-check input{accent-color:var(--accent)!important}
+.mp-hint{color:var(--muted)!important}
+.mp-hint code{background:rgba(255,255,255,.08)!important;color:var(--text)!important}
+.mp-players::-webkit-scrollbar-thumb,.mp-worlds::-webkit-scrollbar-thumb,.mp-chat::-webkit-scrollbar-thumb,
+#borsaList::-webkit-scrollbar-thumb,#harborBody::-webkit-scrollbar-thumb,#harborRepairBody::-webkit-scrollbar-thumb,
+#subBody::-webkit-scrollbar-thumb,#borsaTrade::-webkit-scrollbar-thumb,#harborStageSell::-webkit-scrollbar-thumb{
+  background:rgba(255,255,255,.16)!important;border-radius:99px}
+.mp-players,.mp-worlds,.mp-chat,#borsaList,#harborBody,#harborRepairBody,#subBody,#borsaTrade,#harborStageSell,
+.wc-right,#borsaTrade{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+/* ==================================================================
+   LİMAN
+   ================================================================== */
+#harbor{background:linear-gradient(180deg,rgba(7,13,18,.04),rgba(7,13,18,.28) 58%,rgba(4,8,11,.62))!important;backdrop-filter:none!important}
+.hb-topbar{background:linear-gradient(180deg,rgba(10,17,24,.94),rgba(10,17,24,.5))!important;
+  border-bottom:1px solid var(--line)!important;backdrop-filter:blur(12px)}
+.hb-topbar::after{background:linear-gradient(90deg,transparent,rgba(255,107,61,.4),transparent)!important;opacity:.8!important}
+.hb-porttag{color:var(--accent)!important;letter-spacing:.22em}
+#harborTitle{color:var(--text)!important;text-shadow:none!important}
+#harborSub{color:var(--muted)!important;opacity:1!important}
+.hb-stats .hstat{background:rgba(255,255,255,.04)!important;border:1px solid var(--line)!important;box-shadow:none!important;backdrop-filter:blur(8px)}
+.hb-stats .hstat .k{color:var(--muted)!important;opacity:1!important}
+.hb-stats .hstat .v.green{color:var(--ok)!important}
+
+.hb-dock{background:linear-gradient(180deg,rgba(10,17,24,.5),rgba(8,13,19,.92) 30%,rgba(6,10,14,.98))!important;
+  border-top:1px solid var(--line)!important;box-shadow:0 -24px 60px -24px rgba(0,0,0,.72)!important;backdrop-filter:blur(16px)}
+.hb-dock::before{background:linear-gradient(90deg,transparent,rgba(255,107,61,.5),transparent)!important}
+#harborSubTitle{color:var(--accent)!important}
+
+.hb-navbtn{background:rgba(255,255,255,.04)!important;border:1px solid var(--line)!important;border-radius:var(--r-2)!important;
+  color:var(--text)!important;box-shadow:var(--hl)!important;transition:all .16s!important}
+.hb-navbtn b{color:var(--text)!important}
+.hb-navbtn em{color:var(--muted)!important;opacity:1!important}
+.hb-navbtn:hover{background:rgba(255,255,255,.07)!important;border-color:var(--line-2)!important;transform:translateY(-2px)}
+.hb-navbtn.active{background:var(--accent-soft)!important;border-color:var(--accent)!important;
+  box-shadow:inset 0 0 0 1px rgba(255,107,61,.25),0 10px 24px -16px rgba(255,107,61,.6)!important}
+.hb-navbtn.active b{color:#fff!important}
+.hb-navbtn.active em{color:rgba(255,255,255,.72)!important}
+.hb-navbtn.active .ico{color:#fff}
+.hb-navbtn-leave{border-color:rgba(255,93,93,.26)!important}
+.hb-navbtn-leave:hover{background:rgba(255,93,93,.12)!important;border-color:rgba(255,93,93,.5)!important}
+/* Liman içerik */
+.hb-sec{color:var(--muted)!important;opacity:1!important}
+.hb-sec::after{background:linear-gradient(90deg,var(--line-2),transparent)!important}
+.hb-empty{background:rgba(255,255,255,.02)!important;border:1px dashed var(--line)!important}
+.hb-empty .e-t{color:var(--text)!important}
+.hb-empty .e-d{color:var(--muted)!important}
+.hb-hintrow{color:var(--muted)!important}
+.hb-hintrow b{color:var(--text)!important}
+.hb-prod .p-qty{color:var(--muted)!important;background:rgba(255,255,255,.06)!important;border:1px solid var(--line)!important}
+
+/* sağ aksiyon rayı */
+.hb-act-k{color:var(--muted)!important;opacity:1!important}
+.hb-act-v{color:var(--accent)!important}
+.hb-act-d{color:var(--muted)!important}
+.hb-act-d b{color:var(--text)!important}
+.hb-qty button:disabled{opacity:.35}
+.hb-qty .q-val{color:var(--text)!important}
+.hb-qty .q-val small{color:var(--muted)!important}
+.hb-total{color:var(--muted)!important;border-top:1px solid var(--line)!important}
+#harborStageSell .stage-sell-all{background:rgba(255,255,255,.05)!important;border:1px solid var(--line)!important;
+  color:var(--text)!important;border-radius:var(--r-1)!important}
+#harborStageSell .stage-sell-all b{color:var(--accent)!important}
+#harborStageSell .stage-sell-all:hover{background:rgba(255,255,255,.1)!important;color:#fff!important}
+#harborStageSell .stage-hint{color:var(--muted)!important;opacity:1!important}
+#harborStageSell .stage-badge{background:rgba(255,255,255,.04)!important;border:1px solid var(--line)!important;
+  color:var(--muted)!important;border-radius:var(--r-1)!important}
+#harborStageSell .stage-badge b{color:var(--accent)!important}
+#harborStageSell .stage-pick{background:rgba(255,255,255,.02)!important;border:1px dashed var(--line)!important;
+  color:var(--muted)!important;border-radius:var(--r-2)!important}
+
+/* 3D sahne üstü yazılar */
+.stage-name{color:#fff!important;text-shadow:0 3px 18px rgba(0,0,0,.85)!important}
+.stage-tag{color:#cfd9e0!important;opacity:.9!important}
+.hb-3d-hint{background:var(--panel-grad)!important;border:1px solid var(--line)!important;color:var(--muted)!important;border-radius:var(--r-1)!important}
+.hb-dmg-badge{background:rgba(60,18,18,.72)!important;border:1px solid rgba(255,93,93,.55)!important;color:#ffd3cf!important;border-radius:var(--r-1)!important}
+/* ---------- ONARIM ---------- */
+.harbor-repair .hr-bar{background:rgba(255,255,255,.08)!important;border:1px solid var(--line)!important}
+.harbor-repair .hr-fill{background:linear-gradient(90deg,#3ad39a,var(--ok))!important}
+.hb-repair .r-pct{color:var(--ok)!important}.hb-repair .r-pct.warn{color:var(--warn)!important}.hb-repair .r-pct.bad{color:var(--danger)!important}
+.hb-repair .r-bar{background:rgba(255,255,255,.08)!important;border:1px solid var(--line)!important}
+.hb-repair .r-fill{background:linear-gradient(90deg,#3ad39a,var(--ok))!important;box-shadow:none!important}
+.hb-repair .r-fill.warn{background:linear-gradient(90deg,#f4b740,#d99a2a)!important}
+.hb-repair .r-fill.bad{background:linear-gradient(90deg,#ff5d5d,#c2413f)!important}
+.hb-repair .r-line b{color:var(--accent)!important}
+.hb-repair .r-note{border-top:1px solid var(--line)!important}
+
+/* ---------- KARGO ---------- */
+.hb-cargo .c-top .c-badge{background:rgba(255,107,61,.2)!important;color:var(--accent)!important;border-radius:var(--r-1)!important}
+.hb-deliver{background:rgba(55,201,143,.06)!important;border:1px solid rgba(55,201,143,.3)!important;border-radius:var(--r-2)!important}
+.hb-deliver.vip{border-color:rgba(244,183,64,.45)!important;background:rgba(244,183,64,.08)!important}
+.hb-deliver .d-t{color:var(--text)!important}.hb-deliver .d-s{color:var(--muted)!important}
+
+/* ---------- LİMAN BORSA ---------- */
+#harborBorsa{background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-3)!important;
+  box-shadow:var(--shadow)!important;color:var(--text)!important;backdrop-filter:blur(16px)!important}
+.borsa-top{color:var(--text)!important;border-bottom:1px solid var(--line)!important}
+#borsaMood{background:rgba(255,107,61,.16)!important;border:1px solid rgba(255,107,61,.35)!important;color:var(--accent)!important}
+.borsa-listhead{color:var(--muted)!important;opacity:1!important}
+#borsaSel{background:var(--accent-soft)!important;border:1px solid rgba(255,107,61,.35)!important;color:var(--text)!important}
+#borsaSel .bs-p{color:var(--accent)!important}
+#borsaChartWrap{background:linear-gradient(180deg,#0c1720,#0a1219)!important;border:1px solid var(--line)!important;border-radius:var(--r-2)!important}
+.borsa-caption span:first-child{color:var(--danger)!important}
+.borsa-caption span:last-child{color:var(--ok)!important}
+.borsa-bars i.up{background:linear-gradient(180deg,#3ad39a,#1f9d6f)!important}
+.borsa-bars i.down{background:linear-gradient(180deg,#ff7d7d,#b73a3a)!important}
+.borsa-empty{color:var(--muted)!important}
+.borsa-foot{color:var(--muted)!important;opacity:1!important;border-top:1px solid var(--line)!important}
+#borsaTrade{background:var(--surface-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-2)!important}
+#borsaTrade .bt-title{color:var(--accent)!important}
+.bt-row{color:var(--muted)!important}
+.bt-row b{color:var(--accent)!important}
+.bt-row .bt-green{color:var(--ok)!important}
+.bt-off{color:var(--muted)!important}
+
+/* ---------- TAMİR / KURTARMA KATMANLARI ---------- */
+#repairOverlay{background:rgba(4,7,10,.84)!important}
+#repairOverlay .ro-sub b{color:var(--accent)!important}
+#rescueOverlay{background:rgba(4,7,10,.86)!important}
+#rescueOverlay .rs-bar{background:rgba(255,255,255,.12)!important;border-color:rgba(255,255,255,.55)!important}
+#rescueOverlay .rs-fill{background:linear-gradient(90deg,var(--accent),#ffd0bf)!important}
+/* ==================================================================
+   MİNİ OYUNLAR + HARİTA
+   ================================================================== */
+#fishGame{background:radial-gradient(120% 90% at 50% 18%,rgba(12,20,27,.78),rgba(4,7,10,.92))!important}
+#digGame{background:radial-gradient(120% 90% at 50% 18%,rgba(14,20,26,.8),rgba(4,7,10,.93))!important}
+#fgName,#dgName{color:var(--text)!important}
+#fgHint,#dgHint{background:rgba(255,255,255,.06)!important;color:var(--muted)!important;border-color:var(--line)!important}
+#fgBar{background:rgba(255,255,255,.06)!important;box-shadow:inset 0 0 20px rgba(0,0,0,.4),0 0 0 1px var(--line)!important}
+#fgProgressWrap{background:rgba(255,255,255,.1)!important;border-color:var(--line)!important}
+#fgProgress,#dgProgress{background:var(--primary-grad)!important;box-shadow:none!important}
+#fgPct,#dgPct{color:#fff!important;text-shadow:0 1px 2px rgba(0,0,0,.6)!important}
+#fgGreen{background:linear-gradient(180deg,rgba(55,201,143,.4),rgba(55,201,143,.22))!important;border-color:var(--ok)!important;box-shadow:inset 0 0 16px rgba(55,201,143,.4)!important}
+#fgRed{background:linear-gradient(180deg,rgba(255,93,93,.4),rgba(255,93,93,.22))!important;border-color:var(--danger)!important;box-shadow:0 0 14px rgba(255,93,93,.4)!important}
+#dgProgressWrap{background:rgba(255,255,255,.08)!important;border-color:var(--line)!important;box-shadow:none!important}
+
+#cgCard{background:var(--panel-grad)!important;border-color:var(--line)!important;color:var(--text)!important}
+#cgCard #cgTitle{color:var(--text)!important}
+#cgCard #cgHint{color:var(--muted)!important}
+#cgBar{background:rgba(255,255,255,.08)!important;border-color:var(--line)!important}
+#cgZone{background:rgba(55,201,143,.25)!important;border-color:var(--ok)!important}
+#cgKnob{background:var(--accent)!important;box-shadow:0 0 10px var(--accent)!important}
+
+/* sandık cutscene */
+#csCard{background:var(--panel-grad)!important;border-color:var(--line)!important;color:var(--text)!important;box-shadow:var(--shadow)!important}
+#csCard::after{display:none!important}
+#csTitle{color:var(--text)!important}#csSub{color:var(--muted)!important}
+.cs-ore{background:rgba(255,255,255,.05)!important;border-color:var(--line)!important;color:var(--text)!important}
+.cs-ore b{color:var(--accent)!important}
+#csReelHead{color:var(--muted)!important}#csReelFoot{color:var(--muted)!important}
+#csReel{border-color:var(--line-2)!important;background:linear-gradient(180deg,rgba(12,20,27,.96),rgba(6,10,14,.96))!important}
+.cs-item{background:var(--surface-grad)!important;border-color:var(--line)!important}
+.cs-item.win{border-color:var(--accent)!important;box-shadow:0 0 0 2px rgba(255,107,61,.7),0 0 24px rgba(255,107,61,.45)!important}
+.cs-item .cs-n{color:var(--text)!important}
+#csReelMark{background:var(--accent)!important;box-shadow:0 0 14px var(--accent)!important}
+#csReelMark::before{border-top-color:var(--accent)!important}
+#csReelMark::after{border-bottom-color:var(--accent)!important}
+
+/* köpek balığı */
+.sk-hint{background:rgba(255,255,255,.06)!important;color:var(--muted)!important;border-color:var(--line)!important}
+.sk-quit{background:rgba(255,255,255,.05)!important;color:var(--text)!important;border-color:var(--line)!important;border-radius:var(--r-1)!important}
+.sk-prog{background:var(--primary-grad)!important}
+.sk-progwrap{background:rgba(255,255,255,.1)!important;border-color:var(--line)!important}
+.sk-pct{color:#fff!important}
+.sk-durwrap{background:rgba(255,255,255,.12)!important}
+.sk-durbar{background:var(--primary-grad)!important}
+.sk-hud b{color:var(--accent)!important}
+.sk-cmd{color:var(--muted)!important}
+
+/* harita */
+#bigMap{background:rgba(4,7,10,.84)!important}
+#bigMapCv{border:2px solid var(--line-2)!important;box-shadow:var(--shadow)!important;background:#0c1720!important;border-radius:var(--r-2)!important}
+.map-tool{color:var(--muted)!important;background:var(--panel-grad)!important;border-color:var(--line)!important;border-radius:var(--r-1)!important}
+.map-tool.on{color:var(--accent)!important;background:var(--accent-soft)!important;border-color:rgba(255,107,61,.5)!important}
+#mapRouteInfo{color:var(--muted)!important;background:var(--panel-grad)!important;border-color:var(--line)!important}
