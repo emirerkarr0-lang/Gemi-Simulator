@@ -54,6 +54,12 @@
   var wrap = document.createElement('div');
   wrap.id = 'touchUI';
   wrap.innerHTML =
+    '<div id="mobHud">' +
+      '<span class="mh">💰<b id="mhMoney">—</b></span>' +
+      '<span class="mh">🛡<b id="mhHull">—</b></span>' +
+      '<span class="mh">⚡<b id="mhSpeed">—</b><small>kn</small></span>' +
+      '<span class="mh">📦<b id="mhCargo">—</b></span>' +
+    '</div>' +
     '<div id="joyBase"><div id="joyKnob"></div></div>' +
     '<div id="touchBtns">' +
       '<button type="button" data-k="KeyF">Olta</button>' +
@@ -81,11 +87,24 @@
   refreshButtons();
   setInterval(refreshButtons, 800);
 
+  // Kompakt mobil durum şeridi: para / gövde / hız (ağır HUD gizli)
+  var mhM = document.getElementById('mhMoney'), mhH = document.getElementById('mhHull'), mhS = document.getElementById('mhSpeed'), mhC = document.getElementById('mhCargo');
+  function syncMobHud() {
+    var g = function (id) { var e = document.getElementById(id); return e ? e.textContent.trim() : '—'; };
+    if (mhM) mhM.textContent = g('moneyHud');
+    if (mhH) mhH.textContent = g('hullTxt');
+    if (mhS) mhS.textContent = g('speedTxt');
+    if (mhC) mhC.textContent = g('cargoTxt');
+  }
+  syncMobHud(); setInterval(syncMobHud, 300);
+
   /* ---- Aksiyon butonları: basılı tut = tuş basılı ---- */
   wrap.querySelectorAll('#touchBtns button').forEach(function (b) {
     var code = b.getAttribute('data-k');
     var holdTimer = null, held = false;
-    var down = function (e) { e.preventDefault(); e.stopPropagation(); if (held) return; held = true; fire('keydown', code);
+    var down = function (e) { e.preventDefault(); e.stopPropagation(); if (held) return; held = true;
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+      fire('keydown', code);
       // tek seferlik aksiyonlar için kısa süre sonra bırak
       if (code !== 'ShiftLeft') holdTimer = setTimeout(function () { if (held) { held = false; fire('keyup', code); } }, 80);
     };

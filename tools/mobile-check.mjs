@@ -42,7 +42,8 @@ async function run(label, w, h) {
       menuInside: !!document.querySelector('#uiScale #menu'),
       harborInside: !!document.querySelector('#uiScale #harbor'),
       canvasInside: !!document.querySelector('#uiScale canvas.main'),
-      touchOutside: (function(){ var t=document.getElementById('touchUI'); return t ? t.parentElement === document.body : null; })()
+      touchOutside: (function(){ var t=document.getElementById('touchUI'); return t ? t.parentElement === document.body : null; })(),
+      canvas: (function(){ var c=document.querySelector('canvas.main'); if(!c) return null; var r=c.getBoundingClientRect(); return { parent: (c.parentElement && (c.parentElement.id||c.parentElement.tagName)), w: Math.round(r.width), h: Math.round(r.height), fullscreen: Math.abs(r.width-innerWidth)<3 && Math.abs(r.height-innerHeight)<3 }; })()
     };
   });
   console.log('### ' + label); console.log(JSON.stringify(info, null, 2));

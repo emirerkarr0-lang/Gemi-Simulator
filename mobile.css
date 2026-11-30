@@ -42,6 +42,60 @@ body.touch-ui.in-menu #touchUI,body.touch-ui.harbor-open #touchUI{display:none!i
   .qd-card{width:calc(100vw - 20px)}
   #fgBars,#dgBars,#sk-bars,.sk-bars{width:min(560px,94vw)!important}
 }
+/* ---- v5: SADE MOBİL HUD (kalıcı çakışmasız) ---- */
+/* Ağır/ayrıntılı panelleri mobilde gizle (bilgi kompakt şeritte) */
+body.touch-ui #fishPanel,body.touch-ui #radioPanel,body.touch-ui #fpsRow,
+body.touch-ui #mpHud,body.touch-ui .hud.fixed.bottom-3.left-3,
+body.touch-ui .hud.fixed.top-3.right-3{display:none!important}
+/* Minimap → üst-sağ */
+body.touch-ui .hud.fixed.bottom-3.right-3{top:8px!important;bottom:auto!important;right:8px!important;transform:none!important}
+/* Fırtına uyarısı → üst-orta */
+body.touch-ui #stormWarn{left:50%!important;right:auto!important;top:8px!important;transform:translateX(-50%)!important}
+/* Aksiyon butonları → sağ-alt (3 kolon) */
+body.touch-ui #touchBtns{right:8px!important;left:auto!important;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;
+  transform:none!important;grid-template-columns:repeat(3,46px)!important;gap:6px!important}
+body.touch-ui #touchBtns button{width:46px!important;height:46px!important;border-radius:12px!important;font-size:9px!important}
+body.touch-ui #touchBtns button.menu{grid-column:1/-1;width:auto!important;height:38px!important}
+/* Görev takibi biraz aşağı (fırtına ile çakışmasın) */
+body.touch-ui #questTrack{top:40px!important}
+/* İşçi teslimat bildirimi mobilde sol-üst (minimap üst-sağ ile çakışmasın) */
+body.touch-ui #workerPop{left:8px!important;right:auto!important;top:64px!important}
+
+/* Kompakt durum şeridi */
+#mobHud{display:none;position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));
+  gap:6px;z-index:5;pointer-events:none}
+body.touch-ui #mobHud{display:flex}
+#mobHud .mh{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:9px;
+  background:linear-gradient(180deg,rgba(23,38,48,.92),rgba(13,22,29,.94));
+  border:1px solid rgba(255,255,255,.16);color:#e9eff3;font-family:var(--font-mono,monospace);font-size:11px;font-weight:600;
+  box-shadow:0 6px 14px -8px rgba(0,0,0,.7)}
+#mobHud .mh b{color:#ffb27a;font-weight:700}
+#mobHud .mh small{opacity:.6;font-size:9px}
+
+/* ---- v4: DOKUNMATİK HUD ÇAKIŞMA ÇÖZÜMLERİ ---- */
+/* Hız göstergesi: joystick'in üstünden alıp alt-ortaya taşı */
+body.touch-ui .hud.fixed.bottom-3.left-3{left:50%!important;right:auto!important;bottom:8px!important;transform:translateX(-50%)!important}
+/* Çakışan/az kritik katmanları mobilde gizle */
+body.touch-ui #fpsRow{display:none!important}
+body.touch-ui #mpHud{display:none!important}
+body.touch-ui #dockPrompt{bottom:200px!important}
+/* Aksiyon butonları: minimap'in SOLUNA, alt köşeye (3 kolon) */
+body.touch-ui #touchBtns{right:118px;left:auto;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;
+  grid-template-columns:repeat(3,46px);gap:6px}
+body.touch-ui #touchBtns button{width:46px;height:46px;border-radius:12px;font-size:9px}
+body.touch-ui #touchBtns button.menu{grid-column:1/-1;width:auto;height:38px}
+/* Kasa panelini mobilde kompaktlaştır (saat/gün/bölge/turnuva/xp satırlarını gizle) */
+body.touch-ui .hud.fixed.top-3.right-3 *:has(> #todText),
+body.touch-ui .hud.fixed.top-3.right-3 *:has(> #dayTxt),
+body.touch-ui .hud.fixed.top-3.right-3 *:has(> #regionTxt),
+body.touch-ui .hud.fixed.top-3.right-3 *:has(> #tourneyTxt),
+body.touch-ui .hud.fixed.top-3.right-3 *:has(> #xpTxt),
+body.touch-ui .hud.fixed.top-3.right-3 *:has(#xpFill){display:none!important}
+/* Mobil performans: bulanık cam katmanları pahalı → dokunmatikte kapat */
+@media (pointer:coarse){
+  *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+
 /* ---- v3: TÜM ARAYÜZÜ TEK PARÇA ÖLÇEKLEME ---- */
 #uiScale{position:fixed;left:0;top:0;z-index:1;pointer-events:none;transform-origin:0 0;will-change:transform}
 #uiScale > *{pointer-events:auto}
