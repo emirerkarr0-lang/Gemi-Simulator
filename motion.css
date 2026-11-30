@@ -141,3 +141,54 @@ button:active:not(:disabled){transform:scale(.955)!important}
   transition:opacity .28s ease,visibility .28s ease}
 #worldCreate.open,#mpPanel.open,#questDone.open{
   visibility:visible;opacity:1;pointer-events:auto;animation:none!important}
+
+/* ==================================================================
+   MOTION v3 — satış silme, liman çıkışı, mini oyunlar, efektler
+   ================================================================== */
+/* Envanter satışı: kartlar teker teker kayarak silinir */
+@keyframes sellOut{0%{opacity:1;transform:none}100%{opacity:0;transform:translateX(30px) scale(.88)}}
+.hb-prod.sell-out{animation:sellOut .28s ease forwards!important;pointer-events:none}
+
+/* Limandan çıkış: girişin TERSİ (dock aşağı, topbar yukarı, nav aşağı) */
+@keyframes dockFall{to{opacity:0;transform:translateY(34px)}}
+@keyframes topRise{to{opacity:0;transform:translateY(-16px)}}
+@keyframes navFall{to{opacity:0;transform:translateY(18px)}}
+#harbor.closing{pointer-events:none}
+#harbor.closing .hb-dock{animation:dockFall .32s ease forwards!important}
+#harbor.closing .hb-topbar{animation:topRise .32s ease forwards!important}
+#harbor.closing .hb-navbtn{animation:navFall .32s ease forwards!important}
+
+/* Mini oyun girişleri */
+@keyframes overlayIn{from{opacity:0}to{opacity:1}}
+@keyframes panelPop{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+#fishGame.open,#digGame.open,#castGame.open,#cutscene.open,#sharkGameOverlay.open{animation:overlayIn .3s ease backwards}
+#fishGame.open #fgHead,#digGame.open #dgHead,#castGame.open #cgCard,
+#cutscene.open #csCard,#sharkGameOverlay.open .sk-head{animation:panelPop .4s cubic-bezier(.22,.9,.35,1) backwards}
+
+/* Köpek balığı 3D model alanı */
+.sk-3d{width:min(300px,72vw);height:120px;margin:0 auto;position:relative}
+.sk-3d canvas{width:100%!important;height:100%!important;display:block}
+
+/* Onarım: nabız halkası + gemi sallanması */
+#repairOverlay .ro-anim{position:relative}
+#repairOverlay .ro-anim::after{content:'';position:absolute;left:50%;top:50%;width:170px;height:170px;margin:-85px 0 0 -85px;
+  border-radius:50%;border:2px solid rgba(255,107,61,.5);animation:repairRing 1.6s ease-out infinite;pointer-events:none}
+@keyframes repairRing{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.45);opacity:0}}
+#repairOverlay .ro-ship{display:inline-block;animation:shipBob 1.3s ease-in-out infinite}
+@keyframes shipBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+/* Kurtarma: parlayan ilerleme çubuğu */
+#rescueOverlay .rs-bar{position:relative;overflow:hidden}
+#rescueOverlay .rs-bar::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.5) 50%,transparent 70%);
+  background-size:220% 100%;animation:rescueShine 1.5s linear infinite}
+@keyframes rescueShine{from{background-position:180% 0}to{background-position:-80% 0}}
+
+/* Büyük harita & ESC işçi paneli */
+#bigMap.open{animation:overlayIn .24s ease backwards}
+#bigMap.open #bigMapCv{animation:panelPop .38s cubic-bezier(.22,.9,.35,1) backwards}
+#menuWorkerPanel.show{animation:panelPop .4s cubic-bezier(.22,.9,.35,1) backwards}
+
+/* Sohbet: tıklanabilir + aç/kapa */
+#mpChatHud.on{pointer-events:auto!important}
+#mpChatHud .mch-head,#mpChatHud .mch-log,#mpChatHud .mch-x,#mpChatHud .mch-title{pointer-events:auto}

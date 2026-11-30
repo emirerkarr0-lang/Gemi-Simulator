@@ -676,9 +676,15 @@ export function init(deps) {
     const tag = e.target && e.target.tagName;
     if (e.code === 'KeyT' && S.joined && tag !== 'INPUT' && tag !== 'TEXTAREA' && !document.body.classList.contains('in-menu')) {
       e.preventDefault();
-      S.chatHidden = false;
-      updateChatHud(true);
-      if (ui.chatHudInput) ui.chatHudInput.focus();
+      // Aç / kapa (görünürse gizle, gizliyse göster ve yazmaya odaklan)
+      const visible = !!(ui.chatHud && ui.chatHud.classList.contains('on'));
+      if (visible) {
+        S.chatHidden = true; updateChatHud(true);
+        if (ui.chatHudInput) ui.chatHudInput.blur();
+      } else {
+        S.chatHidden = false; updateChatHud(true);
+        if (ui.chatHudInput) ui.chatHudInput.focus();
+      }
     }
   }, true);
 

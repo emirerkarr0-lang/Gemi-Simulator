@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=23';
-import { MP } from './multiplayer.js?v=5';
+import { MP } from './multiplayer.js?v=6';
 
 /* ============================================================
    YARDIMCILAR
@@ -3109,7 +3109,7 @@ function updateTreasures(dt, t) {
 /* ============================================================
    KAMERA
 ============================================================ */
-let camOff = 0, camPitch = 0.3, camDist = 36, lastDrag = -10, camHead = ship.th, dragging = false, camMode = 0;
+let camOff = 0, camPitch = 0.3, camDist = 36, lastDrag = -10, camHead = ship.th, dragging = false, camMode = 0, dragX = 0, dragY = 0;
 /* ---- 1. ŞAHIS KAMERA (FPS) ----
    Her geminin DÜMEN/KÖPRÜ noktası: x/z = gemi yerel konumu (m),
    e = güverte üstü göz yüksekliği (m). Kamera tam bu noktada durur.
@@ -3169,6 +3169,7 @@ function endDrag() { dragging = false; }
 // Renderer yeniden kurulduğunda (antialias/pixel-ratio) tuval olayları yeniden bağlanır.
 function bindCanvas(canvas) {
   cv = canvas;
+  cv.style.touchAction = 'none';   // mobilde sürükleme sırasında sayfa kaymasın/zoom olmasın
   // Tarayıcının sağ tık menüsünü kapat (sağ tık da kamera döndürmek için kullanılıyor)
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
@@ -3179,8 +3180,8 @@ function bindCanvas(canvas) {
       }
       e.preventDefault(); return;
     }
-    if (e.button !== 0 && e.button !== 2) return;   // sadece sol/sağ tuş
-    dragging = true; lastDrag = T; e.preventDefault();
+    if (e.pointerType !== 'touch' && e.button !== 0 && e.button !== 2) return;   // sol/sağ tuş veya dokunma
+    dragging = true; lastDrag = T; dragX = e.clientX; dragY = e.clientY; e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   });
   cv.addEventListener('pointerup', endDrag);
@@ -3195,11 +3196,15 @@ function bindCanvas(canvas) {
       return;
     }
     if (!dragging) return;
-    if ((e.buttons & 3) === 0) { dragging = false; return; }   // tuş bırakıldıysa takılı kalmasın
+    if (e.pointerType !== 'touch' && (e.buttons & 3) === 0) { dragging = false; return; }   // tuş bırakıldıysa takılı kalmasın
     lastDrag = T;
     const sens = SETTINGS.sens || 1;
-    camOff -= e.movementX * 0.006 * sens;
-    camPitch = clamp(camPitch + e.movementY * 0.004 * sens * (SETTINGS.invY ? -1 : 1), -0.16, 1.4);
+    // Dokunmatikte movementX/Y çoğu tarayıcıda 0 gelir → istemci farkı kullan
+    const dx = (e.pointerType === 'touch') ? (e.clientX - dragX) : e.movementX;
+    const dy = (e.pointerType === 'touch') ? (e.clientY - dragY) : e.movementY;
+    dragX = e.clientX; dragY = e.clientY;
+    camOff -= dx * 0.006 * sens;
+    camPitch = clamp(camPitch + dy * 0.004 * sens * (SETTINGS.invY ? -1 : 1), -0.16, 1.4);
   });
   cv.addEventListener('wheel', e => {
     if (camMode === 1) return;                       // FPS'te zoom yok (görüş açısı sabit)
@@ -3298,6 +3303,8 @@ function updateMenuCamera(dt) {
       const _p = previewIn, _c1 = 1.70158, _c3 = _c1 + 1;
       const _eb = 1 + _c3 * Math.pow(_p - 1, 3) + _c1 * Math.pow(_p - 1, 2);
       previewSpin.scale.setScalar(0.72 + 0.28 * _eb);
+      previewSpin.position.x = (1 - _eb) * (previewFit.d * 0.12);   // sağdan kayarak gel
+      previewSpin.position.y = 0;
       const dd = previewFit.d;
       previewCam.position.set(dd*0.5, dd*0.3, dd*0.8);
       _tgt.set(0, 0, 0);
@@ -3313,10 +3320,10 @@ function updateMenuCamera(dt) {
   if (previewExiting) {
     previewExitT += Math.max(0.001, dt);
     const _k = Math.min(1, previewExitT / 0.30);
-    const _e = 1 - Math.pow(1 - _k, 3);
+    const _e = (_k < 0.5) ? 4 * _k * _k * _k : 1 - Math.pow(-2 * _k + 2, 3) / 2; // easeInOutCubic
     if (previewSpin) {
-      previewSpin.scale.setScalar(Math.max(0.001, 1 - _e));
-      previewSpin.position.y = _e * 0.4;
+      previewSpin.scale.setScalar(Math.max(0.001, 1 - _e));   // zıplama yok: düzgün küçülme
+      previewSpin.position.y = 0;
     }
     if (_k >= 1) { previewExiting = false; _clearPreviewNow(); }
   }
@@ -3753,26 +3760,26 @@ const REEL_COL = ['#8a97a3','#3fa2ff','#c04aff','#ff4d4d'];   // ödül bandı n
 const LUCK_TBL = [[68,26,6,0],[42,33,20,5],[22,32,30,16],[10,24,40,26]];
 const FISH_VALUE_MUL = 1.5;                                     // balıkçılık OP: satış değeri çarpanı
 const UPGRADES = {
-  engine:{ name:'Dış Motor', max:3, prices:[1200,2600,5200], desc:'Seviye başına hız +%12 — kıça takılır' },
-  prop:  { name:'Pervane',   max:3, prices:[900,2000,4200],  desc:'Seviye başına hız +%8 — kanat sayısı artar, döner' },
-  turbo: { name:'Turbo',     max:3, prices:[3500,8000,16000], desc:'Shift ile %30 hız: Lv1 5 sn · Lv2 10 sn · Lv3 20 sn' },
-  radar: { name:'Radar / Menzil', max:3, prices:[2000,4800,9500], desc:'Seviye başına görüş menzili +250 — uzaktaki ada/hazine/haritalar görünür' },
-  lucky: { name:'Şans Tılsımı',  max:3, prices:[2500,6000,12000], desc:'Seviye başına nadir balık şansı +1 kademe' },
-  hull:  { name:'Gövde Güçlendirme', max:3, prices:[1600,3600,7600], desc:'Her seviye maksimum gövde +30 ve gövde hasarı -%12' }
+  engine:{ name:'Dış Motor', max:3, prices:[1200,2600,5200], desc:'Hızı her seviyede +%12 artırır (kıça takılır).' },
+  prop:  { name:'Pervane',   max:3, prices:[900,2000,4200],  desc:'Hız +%8/seviye; pervane kanat sayısı artar ve döner.' },
+  turbo: { name:'Turbo',     max:3, prices:[3500,8000,16000], desc:'Shift ile geçici hız artışı: Lv1 5 sn · Lv2 10 sn · Lv3 20 sn.' },
+  radar: { name:'Radar / Menzil', max:3, prices:[2000,4800,9500], desc:'Görüş menzili +250/seviye; uzak ada ve hazineleri gösterir.' },
+  lucky: { name:'Şans Tılsımı',  max:3, prices:[2500,6000,12000], desc:'Nadir balık yakalama şansını her seviyede 1 kademe artırır.' },
+  hull:  { name:'Gövde Güçlendirme', max:3, prices:[1600,3600,7600], desc:'Maks. gövde +30 ve alınan gövde hasarı -%12 (seviye başına).' }
 };
 const ITEMS = [
-  { id:'lantern',  name:'Fener',         price:450, desc:'Gece/sisli havada önünü ve denizi aydınlatır' },
-  { id:'map',      name:'Deniz Haritası',price:600, desc:'K tuşu ile büyük harita açar' },
-  { id:'bait',     name:'Balık Yemi',    price:200, desc:'×10 — balıkçılık süresi %40 kısalır', stack:true },
-  { id:'fanus',    name:'Fanus',         price:2600, desc:'Balıkları içine koy; 2 balıktan sonra her 5 dakikada yavru üretir (yem gerekir)' },
-  { id:'tmap',     name:'Hazine Haritası', price:1800, desc:'Haritada X işareti belirir — oraya gidince Mistik kalitede sandık!', consumable:true },
+  { id:'lantern',  name:'Fener',         price:450, desc:'Gece ve siste çevreni aydınlatır, görüşünü artırır.' },
+  { id:'map',      name:'Deniz Haritası',price:600, desc:'K tuşu ile büyük deniz haritasını açar.' },
+  { id:'bait',     name:'Balık Yemi',    price:200, desc:'×10 yem. Balık tutma süresini %40 kısaltır.', stack:true },
+  { id:'fanus',    name:'Fanus',         price:2600, desc:'Balıkları saklar; yemle her 5 dakikada yavru balık üretir.' },
+  { id:'tmap',     name:'Hazine Haritası', price:1800, desc:'Haritada X işareti gösterir; ulaşınca Mistik sandık verir.', consumable:true },
   // ---- YENİ / GÜNCEL EŞYALAR ----
-  { id:'sonar',        name:'Sonar',            price:3200, desc:'Radar yükseltmesi gerekir — balık sürülerine otomatik rota çizgisi (V ile aç/kapa)' },
-  { id:'goldhook',     name:'Altın Kanca',      price:5200, desc:'Yakalanan balıkların satış değeri +%25' },
-  { id:'speedtrim',    name:'Hız Astarı',       price:2600, desc:'Gemi hızını %6 artırır (sürtünmeyi azaltır)' },
-  { id:'plating',      name:'Takviye Plakaları',price:4200, desc:'Maksimum gövde dayanıklılığı +20' },
-  { id:'merchantseal', name:'Tüccar Mührü',     price:3000, desc:'Limanda satış fiyatları +%15' },
-  { id:'repairkit',    name:'Tamir Takımı',     price:1800, desc:'Limanda tamir ücreti %30 daha ucuz' }
+  { id:'sonar',        name:'Sonar',            price:3200, desc:'Balık sürülerini işaretler ve rotaya yönlendirir (V ile aç/kapa).' },
+  { id:'goldhook',     name:'Altın Kanca',      price:5200, desc:'Yakalanan balıkların satış değerini +%25 artırır.' },
+  { id:'speedtrim',    name:'Hız Astarı',       price:2600, desc:'Sürtünmeyi azaltır; gemi hızını +%6 artırır.' },
+  { id:'plating',      name:'Takviye Plakaları',price:4200, desc:'Maksimum gövde dayanıklılığını +20 artırır.' },
+  { id:'merchantseal', name:'Tüccar Mührü',     price:3000, desc:'Limanlarda satış fiyatlarını +%15 artırır.' },
+  { id:'repairkit',    name:'Tamir Takımı',     price:1800, desc:'Limanlarda tamir ücretini %30 düşürür.' }
 ];
 
 let owned = new Set([0]);            // sahip olunan gemiler
@@ -3783,6 +3790,8 @@ const upg = { engine:0, prop:0, turbo:0, radar:0, lucky:0, hull:0 };
 const items = { lantern:false, map:false,
   sonar:false, goldhook:false,
   speedtrim:false, plating:false, merchantseal:false, repairkit:false };
+// Mobil arayüz için sahiplik bilgisi (yalnız satın alınan tuşlar görünsün)
+window.__mobileFlags = function () { return { map: !!items.map, turbo: (upg.turbo || 0) > 0, sonar: !!items.sonar }; };
 let bait = 0;
 const inv = [];
 // Fanus: sahip olunan balıklar burada birikir ve yem varsa yavru üretir.
@@ -4691,7 +4700,7 @@ function startSharkGame(rod, quality) {
   // Görünüm, balık tutma mini oyunu (#fishGame) ile AYNI yapıda: üstte rozet + isim + nadirlik,
   // altta aynı genişlikte çubuklar paneli (kombinasyon · tuş takımı · geri sayım · ipucu).
   ov.innerHTML = '<div class="sk-head">'
-    + '<div class="sk-badge">🦈</div>'
+    + '<div class="sk-3d" id="sk3d"></div>'
     + '<div class="sk-name">KÖPEK BALIĞI</div>'
     + '<div class="sk-rar">Efsanevi Av</div>'
     + '</div>'
@@ -4712,6 +4721,12 @@ function startSharkGame(rod, quality) {
   // Görünüm/tema style.css'te (#sharkGameOverlay + .sk-*) — balık tutma ekranıyla aynı kurallar.
   document.body.appendChild(ov);
   ov.classList.add('open');
+  // Köpek balığı 3D modeli (üstte) — diğer balık mini oyunlarıyla aynı his
+  try {
+    const _skFish = (typeof FISH !== 'undefined' && FISH.find(f => /Köpek Balığı/i.test(f.name))) || { len: 3.0, col: 0x54636e };
+    const _sk3dHost = ov.querySelector('#sk3d');
+    if (_sk3dHost) mountMiniViewer(_sk3dHost, makeSharkModel(_skFish), { speed: 0.5 });
+  } catch (_) {}
   const padEl = ov.querySelector('#skPad'), comboEl = ov.querySelector('#skCombo');
   const msgEl = ov.querySelector('#skMsg'), roundEl = ov.querySelector('#skRound'), pipsEl = ov.querySelector('#skPips');
   const durEl = ov.querySelector('#skDur'), durBarEl = ov.querySelector('#skDurBar');
@@ -4782,6 +4797,7 @@ function startSharkGame(rod, quality) {
   const endShark = (win) => {
     if (!st.alive) return; st.alive = false; cancelAnimationFrame(st.raf);
     removeEventListener('keydown', keyDown, true);
+    try { unmountMiniViewer(ov.querySelector('#sk3d')); } catch (_) {}
     try { ov.remove(); } catch (_) {}
     if (sharkG === st) sharkG = null;
     if (win) {
@@ -7082,7 +7098,7 @@ function _clearPreviewNow() {
 }
 function clearPreview() {
   // Görünür bir model varsa önce yumuşak kapanış animasyonu başlat (sonra temizlenir)
-  if (previewGroup.visible && previewObj) {
+  if (previewGroup.visible && previewObj && menuOpen && !harborOpen) {
     previewExiting = true; previewExitT = 0;
     if (typeof hideShipStats === 'function') hideShipStats();
     return;
@@ -8094,7 +8110,7 @@ function openHarbor(I) {
   ship.resumeThr = Math.max(0, ship.thr);
   ship.v = 0; ship.rud = 0; ship.yaw = 0;
   if (ship.model) ship.thr = 0;
-  $('harbor').classList.add('open');
+  { const _hbO = $('harbor'); if (_hbO) { _hbO.classList.remove('closing'); _hbO.classList.add('open'); } }
   document.body.classList.add('harbor-open');
   setPreviewBg('harbor');
   harborSel = null; harborSelGood = null; stageModelKey = null;
@@ -8107,8 +8123,20 @@ function closeHarbor() {
   if (!harborOpen) return;
   harborOpen = false; harborIsland = null; harborScreen = 'home';
   harborSel = null; harborSelGood = null; stageModelKey = null;
-  $('harbor').classList.remove('open');
-  document.body.classList.remove('harbor-open');
+  const _hbEl = $('harbor');
+  const _hbDone = () => {
+    // Yeniden açıldıysa (closing kaldırıldıysa) yanlışlıkla gizleme
+    if (_hbEl && _hbEl.classList.contains('closing')) {
+      _hbEl.classList.remove('closing'); _hbEl.classList.remove('open');
+      document.body.classList.remove('harbor-open');
+    }
+  };
+  if (_hbEl && _hbEl.classList.contains('open') && !_hbEl.classList.contains('closing')) {
+    _hbEl.classList.add('closing');
+    setTimeout(_hbDone, 340);            // ters (çıkış) animasyonu bitince gizle
+  } else {
+    _hbDone();
+  }
   // Yanaşmadan önceki hareket geri yüklenir: gemi geriye kaymaz, aynı yönde devam eder.
   ship.v = Math.max(0, ship.resumeV || 0);
   ship.thr = Math.max(0, ship.resumeThr || 0);
@@ -8340,16 +8368,26 @@ function harborSellGroup(type, name) {
 }
 function harborSellAll() {
   const I = harborIsland; if (!I) return;
-  let n = 0, sum = 0;
-  for (let i = inv.length - 1; i >= 0; i--) {
-    const it = inv[i];
-    if (it.t !== 'fish' && it.t !== 'ore') continue;
-    sum += harborItemPrice(I, it); n++; inv.splice(i, 1);
-  }
-  if (!n) { toast('🎒 Satacak balık/maden yok'); return; }
-  money += sum; stats.sold = (stats.sold || 0) + n;
-  updateMoney(); checkAchievements(); saveGame(); renderHarbor();
-  toast('💰 ' + n + ' eşya satıldı: +' + fmt(sum) + ' ₺');
+  const sellables = inv.filter(it => it.t === 'fish' || it.t === 'ore');
+  if (!sellables.length) { toast('🎒 Satacak balık/maden yok'); return; }
+  const finish = () => {
+    let n = 0, sum = 0;
+    for (let i = inv.length - 1; i >= 0; i--) {
+      const it = inv[i];
+      if (it.t !== 'fish' && it.t !== 'ore') continue;
+      sum += harborItemPrice(I, it); n++; inv.splice(i, 1);
+    }
+    if (!n) return;
+    money += sum; stats.sold = (stats.sold || 0) + n;
+    updateMoney(); checkAchievements(); saveGame(); renderHarbor();
+    toast('💰 ' + n + ' eşya satıldı: +' + fmt(sum) + ' ₺');
+  };
+  // Envanter kartları teker teker hızlıca silinsin
+  const cards = Array.prototype.slice.call(document.querySelectorAll('#harborBody .hb-prod'));
+  if (cards.length) {
+    cards.forEach((c, i) => { c.style.animationDelay = (i * 45) + 'ms'; c.classList.add('sell-out'); });
+    setTimeout(finish, Math.min(650, cards.length * 45 + 300));
+  } else finish();
 }
 /* ---- ANA MENÜ BORSA EKRANI (Borsa Radyosu alınınca açılır) ---- */
 let borsaIsland = null, borsaGoodKey = null;

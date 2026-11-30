@@ -1,0 +1,89 @@
+/* ==================================================================
+   MOBİL / TABLET — dokunmatik kontroller + küçük ekran ölçekleme
+   Yalnızca body.touch-ui aktifken görünür (PC'de gizli).
+   ================================================================== */
+#touchUI{display:none;position:fixed;inset:0;z-index:40;pointer-events:none}
+body.touch-ui #touchUI{display:block}
+body.touch-ui.in-menu #touchUI,body.touch-ui.harbor-open #touchUI{display:none!important}
+
+/* Joystick (sol alt) */
+#joyBase{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));
+  width:132px;height:132px;border-radius:50%;pointer-events:auto;touch-action:none;
+  background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.10),rgba(10,17,24,.55));
+  border:1px solid rgba(255,255,255,.22);box-shadow:0 10px 26px -12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.12);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#joyKnob{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;
+  background:linear-gradient(180deg,#ff8a63,#ff6b3d);border:1px solid #b34a22;
+  box-shadow:0 6px 16px -6px rgba(255,107,61,.9),inset 0 1px 0 rgba(255,255,255,.5);
+  transition:transform .06s linear;will-change:transform}
+
+/* Aksiyon butonları (sağ alt) */
+#touchBtns{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));
+  display:grid;grid-template-columns:repeat(2,58px);gap:10px;pointer-events:auto}
+#touchBtns button{width:58px;height:58px;border-radius:16px;font-family:inherit;font-size:11px;font-weight:700;line-height:1.05;
+  color:#e9eff3;background:linear-gradient(180deg,rgba(23,38,48,.92),rgba(13,22,29,.94));
+  border:1px solid rgba(255,255,255,.18);box-shadow:0 8px 18px -10px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.08);
+  touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+#touchBtns button:active{transform:scale(.93);background:rgba(255,107,61,.24);border-color:rgba(255,107,61,.6)}
+#touchBtns button.menu{grid-column:1 / -1;width:auto}
+
+/* Küçük ekran: HUD/menü ölçekleme */
+@media (max-width:900px){
+  .hud.fixed.top-3.right-3{transform:scale(.86);transform-origin:top right}
+  .hud.fixed.bottom-3.left-3{transform:scale(.92);transform-origin:bottom left}
+  .hud.fixed.bottom-3.right-3{transform:scale(.8);transform-origin:bottom right}
+  #fishPanel,#radioPanel{max-width:44vw}
+  #questTrack{max-width:calc(100vw - 16px)}
+  .menu-screen{left:12px;width:calc(100vw - 24px)}
+  .menu-logo{font-size:30px}
+  #moneyMenu{font-size:18px;right:12px;top:12px}
+  .wc-card{grid-template-columns:1fr!important;max-height:calc(100vh - 16px);overflow-y:auto}
+  .mp-grid{grid-template-columns:1fr!important}
+  .qd-card{width:calc(100vw - 20px)}
+  #fgBars,#dgBars,#sk-bars,.sk-bars{width:min(560px,94vw)!important}
+}
+/* ---- v3: TÜM ARAYÜZÜ TEK PARÇA ÖLÇEKLEME ---- */
+#uiScale{position:fixed;left:0;top:0;z-index:1;pointer-events:none;transform-origin:0 0;will-change:transform}
+#uiScale > *{pointer-events:auto}
+/* Tam ekran ama etkileşimsiz dekoratif katmanlar canvas'ı engellemesin */
+#uiScale > #toastWrap,#uiScale > #xpFloatWrap,#uiScale > #rainLens,#uiScale > #fpsAim,
+#uiScale > #questTrack,#uiScale > #modeHud,#uiScale > #dockPrompt{pointer-events:none!important}
+/* Eski parça parça HUD küçültmelerini iptal et (artık bütün ölçekleniyor) */
+body.touch-ui .hud.fixed.top-3.right-3,
+body.touch-ui .hud.fixed.bottom-3.left-3,
+body.touch-ui .hud.fixed.bottom-3.right-3{transform:none!important}
+
+/* ---- v2: buton yerleşimi (sağ orta, küçük), dikey uyarısı, sıkı ölçek ---- */
+#touchBtns{right:calc(12px + env(safe-area-inset-right));top:50%;bottom:auto;transform:translateY(-50%);
+  grid-template-columns:repeat(2,54px);gap:8px}
+#touchBtns button{width:54px;height:54px;border-radius:14px;font-size:10px}
+#touchBtns button.menu{height:44px}
+
+#rotateHint{display:none;position:fixed;inset:0;z-index:9999;background:#000;color:#fff;
+  flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-family:var(--font-ui,sans-serif)}
+@media (orientation:portrait){body.touch-ui #rotateHint{display:flex}body.touch-ui #touchUI{display:none!important}}
+#rotateHint .phone{width:62px;height:108px;border:3px solid #fff;border-radius:12px;position:relative;animation:rotPhone 1.9s ease-in-out infinite}
+#rotateHint .phone::after{content:'';position:absolute;left:50%;bottom:6px;width:18px;height:3px;border-radius:2px;background:#fff;transform:translateX(-50%)}
+@keyframes rotPhone{0%,18%{transform:rotate(0)}55%,100%{transform:rotate(90deg)}}
+#rotateHint .rt{font-size:16px;font-weight:700;letter-spacing:.02em}
+#rotateHint .rs{font-size:12px;opacity:.65}
+
+@media (max-height:520px){
+  .hud.fixed.top-3.right-3{transform:scale(.72)!important;transform-origin:top right}
+  .hud.fixed.bottom-3.left-3{transform:scale(.78)!important;transform-origin:bottom left}
+  .hud.fixed.bottom-3.right-3{transform:scale(.66)!important;transform-origin:bottom right}
+  .menu-screen{gap:8px}
+  .menu-logo{font-size:24px;margin-bottom:12px}
+  .menu-btn{padding:8px 12px;font-size:12px}
+  #menuMain .menu-ship{margin-top:12px}
+  .hb-dock{max-height:52vh}
+}
+@media (max-width:600px){
+  .hb-stats .hstat:nth-child(n+4){display:none}
+  .hb-navbtn em{display:none}
+  #fishGame,#digGame{padding:16px 8px 92px}
+  #fgName,#dgName{font-size:28px}
+  .sk-name{font-size:30px}
+  #skPad{grid-template-columns:repeat(3,58px)!important;grid-template-rows:repeat(2,58px)!important;gap:8px!important}
+  #skPad .sk-key{width:58px;height:58px}
+}
