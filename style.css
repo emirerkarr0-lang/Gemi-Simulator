@@ -336,6 +336,19 @@ body.in-menu .hud{display:none!important}
 #dgProgressWrap.hit{box-shadow:inset 0 0 26px rgba(255,210,74,.6),0 0 0 3px rgba(255,210,74,.9),0 0 22px rgba(255,210,74,.5)}
 #dgPct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#3b2a12;text-shadow:0 1px 0 rgba(255,255,255,.4)}
 #dgHint{font-size:13px;color:#f6e7c4;background:rgba(0,0,0,.34);padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.16)}
+/* Kaya (taş) uyarısı: bar kırmızı olur, başlık altında yanıp sönen uyarı çıkar,
+   ekran kenarları kırmızı parlar. (theme.css'teki !important kurallarını
+   yenmek için daha özgül seçiciler + !important kullanılıyor.) */
+#dgWarn{display:none;margin-top:14px;padding:9px 26px;border-radius:999px;font-size:19px;font-weight:900;letter-spacing:.06em;
+  color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.65);
+  background:linear-gradient(90deg,#c02020,#ff3b3b);border:2px solid #ff9a9a;
+  box-shadow:0 0 30px rgba(255,60,60,.85),inset 0 1px 0 rgba(255,255,255,.35)}
+#digGame.warn #dgWarn{display:block;animation:dgWarnPulse .7s ease-in-out infinite}
+@keyframes dgWarnPulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.07);opacity:1}}
+#digGame.warn{box-shadow:inset 0 0 200px 20px rgba(200,30,30,.55)}
+#digGame.warn #dgProgressWrap{border-color:#ff8a8a!important;
+  box-shadow:inset 0 0 18px rgba(0,0,0,.3),0 0 0 3px rgba(255,60,60,.9),0 0 26px rgba(255,60,60,.6)!important}
+#digGame.warn #dgProgress{background:linear-gradient(90deg,#ff5a5a,#8a1c1c)!important;box-shadow:none!important}
 
 /* ---- HAZİNE ÖDÜL BANDI (kaydırma çarkı) ---- */
 #csReelPanel{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(780px,94vw);display:none;text-align:center}

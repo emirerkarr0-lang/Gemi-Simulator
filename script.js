@@ -2614,7 +2614,7 @@ function navCandidates() {
     if (out.some(o => Math.hypot(o.x - x, o.z - z) < 40)) return;
     out.push({ kind, x, z });
   };
-  if (mapWaypoint) push('waypoint', mapWaypoint.x, mapWaypoint.z);            // kendi rotamız → YEŞİL
+  for (const wp of mapWaypoints) push('waypoint', wp.x, wp.z);               // kendi rotamız → YEŞİL
   if (cargo.length) { const c0 = cargo[0], h = harborIslands.find(hh => hh.harborId === c0.toId); if (h) push('cargo', h.dock ? h.dock.x : h.x, h.dock ? h.dock.z : h.z); }
   let nh = null, nd = 1e9;                      // en yakın liman → SARI
   for (const h of harborIslands) { const d = Math.hypot(h.x - ship.x, h.z - ship.z); if (d > 25 && d < nd) { nd = d; nh = h; } }
@@ -2796,20 +2796,30 @@ function updateShip(dt) {
   let rt = (started && !hold) ? ((keys.KeyA||keys.ArrowLeft?1:0) - (keys.KeyD||keys.ArrowRight?1:0)) : 0;
   // ---- OTOMATİK SEYİR AI: hedefe yönel + adalardan kaçın (G) ----
   if (autopilot && (upg.auto | 0) <= 0) { autopilot = false; document.body.classList.remove('auto-on'); }
-  if (autopilot && (started || menuOpen) && !hold && mapWaypoint) {
-    const finalD = Math.hypot(mapWaypoint.x - ship.x, mapWaypoint.z - ship.z);
+  const wpTgt = waypointTarget();
+  if (autopilot && (started || menuOpen) && !hold && wpTgt) {
+    const finalD = Math.hypot(wpTgt.x - ship.x, wpTgt.z - ship.z);
     if (finalD < 16) {
-      autopilot = false; mapWaypoint = null; autoPath = null; autoPathIdx = 0;
-      try { updateNavLine(); } catch (_) {}
-      document.body.classList.remove('auto-on');
-      toast('🧭 Seyir tamamlandı');
+      // Bu rota noktasına ulaştık → kuyruktan çıkar; varsa sıradakine geç, yoksa dur
+      mapWaypoints.shift();
+      autoPath = null; autoPathIdx = 0;
+      if (mapWaypoints.length) {
+        try { recomputeAutoPath(); } catch (_) {}   // sıradaki hedefe ada-dolanan rota
+        try { updateNavLine(); } catch (_) {}
+        toast('🧭 Noktaya ulaşıldı · sıradaki hedefe geçiliyor (' + mapWaypoints.length + ' kaldı)');
+      } else {
+        autopilot = false;
+        document.body.classList.remove('auto-on');
+        try { updateNavLine(); } catch (_) {}
+        toast('🧭 Seyir tamamlandı');
+      }
     } else {
       // planlanan rota noktalarını sırayla geç
       if (autoPath && autoPathIdx < autoPath.length) {
         while (autoPathIdx < autoPath.length - 1 &&
                Math.hypot(autoPath[autoPathIdx].x - ship.x, autoPath[autoPathIdx].z - ship.z) < 40) autoPathIdx++;
       }
-      const tgt = (autoPath && autoPathIdx < autoPath.length) ? autoPath[autoPathIdx] : mapWaypoint;
+      const tgt = (autoPath && autoPathIdx < autoPath.length) ? autoPath[autoPathIdx] : wpTgt;
       const dxw = tgt.x - ship.x, dzw = tgt.z - ship.z;
       const dw = Math.hypot(dxw, dzw) || 1;
       let vx = dxw / dw, vz = dzw / dw;
@@ -2825,7 +2835,7 @@ function updateShip(dt) {
         const range = safe + 80;
         if (d > range) continue;
         // Hedef bu adanın payı içindeyse itme yok → hedefe yanaşabilir
-        if (Math.hypot(mapWaypoint.x - I.x, mapWaypoint.z - I.z) < safe + 16) continue;
+        if (Math.hypot(wpTgt.x - I.x, wpTgt.z - I.z) < safe + 16) continue;
         // Ada, gemi→hedef doğrusunun üzerinde değilse itme yok (yanından geçerken uzaklaşmaz)
         if (segPointDist(I.x, I.z, ship.x, ship.z, tgt.x, tgt.z) > safe) continue;
         const w = clamp(1 - (d - shoreR) / (range - shoreR), 0, 1) * appr;
@@ -3462,14 +3472,18 @@ function drawMini() {
       c.lineWidth = 1; c.strokeStyle = 'rgba(0,0,0,.55)'; c.stroke();
     }
   } catch (_) {}
-  // hedef/rota noktası (haritada seçilen waypoint)
-  if (mapWaypoint) {
-    const x = W/2 + (mapWaypoint.x - ship.x) * k, y = W/2 + (mapWaypoint.z - ship.z) * k;
-    if (Math.hypot(x - W/2, y - W/2) < W/2 - 6) {
+  // hedef/rota noktaları (haritada seçilen waypoint'ler) — minimap'te
+  for (let wi = 0; wi < mapWaypoints.length; wi++) {
+    const wp = mapWaypoints[wi];
+    const x = W/2 + (wp.x - ship.x) * k, y = W/2 + (wp.z - ship.z) * k;
+    if (Math.hypot(x - W/2, y - W/2) >= W/2 - 6) continue;
+    if (wi === 0) {                                  // sıradaki hedef: gemi→hedef çizgisi + baklava
       c.strokeStyle = 'rgba(255,180,80,.9)'; c.lineWidth = 1.4;
       c.beginPath(); c.moveTo(W/2, W/2); c.lineTo(x, y); c.stroke();
       c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x + 4, y); c.lineTo(x, y + 4); c.lineTo(x - 4, y); c.closePath();
       c.fillStyle = '#ffb45c'; c.fill();
+    } else {                                          // sonraki hedefler: küçük nokta
+      c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fillStyle = 'rgba(255,180,92,.9)'; c.fill();
     }
   }
   c.restore();
@@ -3559,8 +3573,9 @@ function updateHUD(dt) {
   hudT += dt;
   if (hudT < 1/hz) return;
   hudT = 0; hudTick++;
-  if (autopilot && mapWaypoint) {
-    const _d = Math.hypot(mapWaypoint.x - ship.x, mapWaypoint.z - ship.z);
+  const _wpA = autopilot ? waypointTarget() : null;
+  if (_wpA) {
+    const _d = Math.hypot(_wpA.x - ship.x, _wpA.z - ship.z);
     hudText('ahDist', _d > 999 ? (_d / 1000).toFixed(1) + ' km' : Math.round(_d) + ' m');
   }
   hudText('speedTxt', Math.abs(ship.v*1.944).toFixed(1));
@@ -3902,7 +3917,7 @@ const UPGRADES = {
   radar: { name:'Radar / Menzil', max:3, prices:[2000,4800,9500], desc:'Radar anteni ekler; +250 görüş menzili ve seviye kadar liman/hazine rotası çizer (R ile aç/kapa).' },
   lucky: { name:'Şans Tılsımı',  max:3, prices:[2500,6000,12000], desc:'Nadir balık yakalama şansını her seviyede 1 kademe artırır.' },
   hull:  { name:'Gövde Güçlendirme', max:3, prices:[1600,3600,7600], desc:'Maks. gövde +30 ve alınan gövde hasarı -%12 (seviye başına).' },
-  auto:  { name:'Otopilot Kontrol Ünitesi', max:3, prices:[4000,9000,18000], desc:'Oto seyir menzili: Lv1 900 m · Lv2 1800 m · Lv3 tüm harita.' }
+  auto:  { name:'Otopilot Kontrol Ünitesi', max:3, prices:[4000,9000,18000], desc:'Oto seyir menzili: Lv1 900 m · Lv2 1800 m · Lv3 tüm harita. Rota noktası: Lv1 1 · Lv2 3 · Lv3 sınırsız.' }
 };
 const ITEMS = [
   { id:'lantern',  name:'Fener',         price:450, desc:'Gece ve siste çevreni aydınlatır, görüşünü artırır.' },
@@ -5070,7 +5085,7 @@ function startSharkGame(rod, quality) {
 window.__test = {
   shark: startSharkGame,
   storm: v => { cur.storm = v; updateStormWarn(); },
-  wpAhead: d => { mapWaypoint = { x: ship.x + Math.sin(ship.th) * d, z: ship.z + Math.cos(ship.th) * d }; updateNavLine(); },
+  wpAhead: d => { mapWaypoints = [{ x: ship.x + Math.sin(ship.th) * d, z: ship.z + Math.cos(ship.th) * d }]; updateNavLine(); },
   sonar: () => toggleSonar(),
   map: () => { if (!mapOpen) toggleMap(); },
   start: () => startGame(),
@@ -5115,9 +5130,9 @@ let mapOpen = false, mapT = 0;
 const mapView = { cx: 0, cz: 0, zoom: 1 };
 // Harita katmanları (fikir #14) + rota waypoint (fikir #11)
 const MAP_LAYERS = { harbor: true, cargo: true, treasure: true, fish: true, worker: true };
-let mapWaypoint = null;
+let mapWaypoints = [];                 // sıralı rota noktaları — gemi sırayla uğrar (FIFO kuyruk)
 let autopilot = false;
-let autoPath = null, autoPathIdx = 0;
+let autoPath = null, autoPathIdx = 0;  // aktif hedefe (kuyruk başı) ada-dolanan plan
 let radarVisible = true;
 function autoRange() {
   const lv = clamp(upg.auto | 0, 0, 3);
@@ -5127,6 +5142,12 @@ function autoRangeText() {
   const lv = clamp(upg.auto | 0, 0, 3);
   return lv <= 0 ? 'kilitli' : lv === 1 ? '900 m' : lv === 2 ? '1800 m' : 'tüm harita';
 }
+/* Rota noktası kapasitesi (yükseltmeyle artar): Lv1 → 1 · Lv2 → 3 · Lv3 → sınırsız */
+function maxWaypoints() {
+  const lv = clamp(upg.auto | 0, 0, 3);
+  return lv >= 3 ? Infinity : lv === 2 ? 3 : 1;
+}
+function waypointTarget() { return mapWaypoints.length ? mapWaypoints[0] : null; }
 /* ---- ROTA PLANLAMA: adaların etrafından dolanan yol noktaları ---- */
 function segCircleT(x1, z1, x2, z2, cx, cz, r) {
   const dx = x2 - x1, dz = z2 - z1;
@@ -5185,15 +5206,17 @@ function planRoute(sx, sz, tx, tz) {
   return out;
 }
 function recomputeAutoPath() {
-  if (!mapWaypoint) { autoPath = null; autoPathIdx = 0; return; }
-  autoPath = planRoute(ship.x, ship.z, mapWaypoint.x, mapWaypoint.z);
+  const wp = waypointTarget();
+  if (!wp) { autoPath = null; autoPathIdx = 0; return; }
+  autoPath = planRoute(ship.x, ship.z, wp.x, wp.z);
   autoPathIdx = 1;
 }
 function toggleAutopilot() {
   if ((upg.auto | 0) <= 0) { toast('🔒 Otopilot için "Otopilot Kontrol Ünitesi" gerekiyor (Gemi Yükseltmeleri)'); return; }
-  if (!mapWaypoint) { toast('🧭 Önce büyük haritada bir noktaya tıkla (rota seç)'); return; }
+  const wp = waypointTarget();
+  if (!wp) { toast('🧭 Önce büyük haritada bir noktaya tıkla (rota seç)'); return; }
   if (!autopilot) {
-    const d = Math.hypot(mapWaypoint.x - ship.x, mapWaypoint.z - ship.z);
+    const d = Math.hypot(wp.x - ship.x, wp.z - ship.z);
     const rng = autoRange();
     if (isFinite(rng) && d > rng) { toastThrottle('autorange', 2600, '🧭 Hedef menzil dışında · Otopilot: ' + autoRangeText()); return; }
   }
@@ -5270,25 +5293,36 @@ function drawBigMap() {
     c.beginPath(); c.arc(X(I.x), Y(I.z), I.R*k, 0, 7); c.fillStyle = bio.col; c.fill();
     c.strokeStyle = 'rgba(6,24,44,.55)'; c.lineWidth = 1; c.stroke();
   }
-  // Otopilot rota çizgisi (ada etrafından dolanır)
-  if (mapWaypoint) {
+  // Çok noktalı rota zinciri: gemi → 1. nokta (ada-dolanan plan) → 2. → 3. ...
+  if (mapWaypoints.length) {
     if (!autoPath) { try { recomputeAutoPath(); } catch (_) {} }
+    const chain = [{ x: ship.x, z: ship.z }];
     if (autoPath && autoPath.length > 1) {
       const startI = Math.max(1, autoPathIdx | 0);
-      c.save();
-      c.strokeStyle = 'rgba(255,107,61,.85)'; c.lineWidth = 2.2; c.setLineDash([7, 6]);
-      c.beginPath(); c.moveTo(X(ship.x), Y(ship.z));
-      for (let i = startI; i < autoPath.length; i++) c.lineTo(X(autoPath[i].x), Y(autoPath[i].z));
-      c.stroke(); c.setLineDash([]);
-      for (let i = startI; i < autoPath.length - 1; i++) {
-        c.beginPath(); c.arc(X(autoPath[i].x), Y(autoPath[i].z), 3, 0, 7);
-        c.fillStyle = 'rgba(255,170,120,.95)'; c.fill();
-      }
-      c.restore();
+      for (let i = startI; i < autoPath.length; i++) chain.push(autoPath[i]);
+    } else chain.push(mapWaypoints[0]);
+    for (let i = 1; i < mapWaypoints.length; i++) chain.push(mapWaypoints[i]);
+    c.save();
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(255,107,61,.20)'; c.lineWidth = 7;          // geniş ışıma
+    c.beginPath(); c.moveTo(X(chain[0].x), Y(chain[0].z));
+    for (let i = 1; i < chain.length; i++) c.lineTo(X(chain[i].x), Y(chain[i].z));
+    c.stroke();
+    c.strokeStyle = 'rgba(255,140,80,.95)'; c.lineWidth = 2.4; c.setLineDash([8, 6]);  // kesikli çizgi
+    c.beginPath(); c.moveTo(X(chain[0].x), Y(chain[0].z));
+    for (let i = 1; i < chain.length; i++) c.lineTo(X(chain[i].x), Y(chain[i].z));
+    c.stroke(); c.setLineDash([]);
+    // numaralı rota noktaları (kuyruk başı = sıradaki hedef, yeşil vurgulu)
+    for (let i = 0; i < mapWaypoints.length; i++) {
+      const wx = X(mapWaypoints[i].x), wy = Y(mapWaypoints[i].z), next = (i === 0);
+      c.beginPath(); c.arc(wx, wy, next ? 10 : 8, 0, 7);
+      c.fillStyle = next ? '#2fffa8' : 'rgba(255,180,92,.92)'; c.fill();
+      c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,.5)'; c.stroke();
+      c.fillStyle = next ? '#06231a' : '#2a1806';
+      c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(String(i + 1), wx, wy + 0.5);
     }
-    const wx = X(mapWaypoint.x), wy = Y(mapWaypoint.z);
-    c.beginPath(); c.moveTo(wx, wy - 7); c.lineTo(wx + 7, wy); c.lineTo(wx, wy + 7); c.lineTo(wx - 7, wy); c.closePath();
-    c.fillStyle = '#ffb45c'; c.fill();
+    c.restore();
   }
   // Kargo hedefleri: haritada 📦 / 💎 işareti
   if (cargo.length && MAP_LAYERS.cargo) {
@@ -5365,7 +5399,8 @@ function drawBigMap() {
   // ---- ROTA ÇİZGİSİ (fikir #11) ----
   // Kendi koyduğumuz rota → YEŞİL · kargo/liman rotası → SARI (kalın + ışımalı)
   {
-    let routeTo = mapWaypoint;
+    const wpHead = waypointTarget();
+    let routeTo = wpHead;
     let isCargo = false;
     if (!routeTo && cargo.length && MAP_LAYERS.cargo) {
       const d0 = cargoDestMarks()[0];
@@ -5374,25 +5409,34 @@ function drawBigMap() {
     }
     const info = $('mapRouteInfo');
     if (routeTo) {
-      const sx = X(ship.x), sy = Y(ship.z), tx = X(routeTo.x), ty = Y(routeTo.z);
       const col = isCargo ? '255,210,74' : '47,255,168';      // sarı / yeşil
-      c.save();
-      c.lineCap = 'round';
-      c.strokeStyle = 'rgba(' + col + ',.22)';                // geniş ışıma
-      c.lineWidth = 7;
-      c.beginPath(); c.moveTo(sx, sy); c.lineTo(tx, ty); c.stroke();
-      c.strokeStyle = 'rgba(' + col + ',.96)'; c.lineWidth = 3; // ince kesikli çizgi
-      c.setLineDash([11, 7]);
-      c.beginPath(); c.moveTo(sx, sy); c.lineTo(tx, ty); c.stroke();
-      c.setLineDash([]);
-      c.beginPath(); c.arc(tx, ty, 7, 0, 7); c.fillStyle = 'rgba(' + col + ',.3)'; c.fill();
-      c.beginPath(); c.arc(tx, ty, 4.2, 0, 7); c.fillStyle = 'rgb(' + col + ')'; c.fill();
-      c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,.45)'; c.stroke();
-      c.restore();
-      const dx = routeTo.x - ship.x, dz = routeTo.z - ship.z, dist = Math.hypot(dx, dz);
+      // Rota noktası zinciri yukarıda zaten çizildi → yalnızca kargo için düz çizgi çiz
+      if (isCargo) {
+        const sx = X(ship.x), sy = Y(ship.z), tx = X(routeTo.x), ty = Y(routeTo.z);
+        c.save();
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(' + col + ',.22)'; c.lineWidth = 7;
+        c.beginPath(); c.moveTo(sx, sy); c.lineTo(tx, ty); c.stroke();
+        c.strokeStyle = 'rgba(' + col + ',.96)'; c.lineWidth = 3; c.setLineDash([11, 7]);
+        c.beginPath(); c.moveTo(sx, sy); c.lineTo(tx, ty); c.stroke(); c.setLineDash([]);
+        c.beginPath(); c.arc(tx, ty, 7, 0, 7); c.fillStyle = 'rgba(' + col + ',.3)'; c.fill();
+        c.beginPath(); c.arc(tx, ty, 4.2, 0, 7); c.fillStyle = 'rgb(' + col + ')'; c.fill();
+        c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,.45)'; c.stroke();
+        c.restore();
+      }
+      // mesafe: rota varsa tüm zincir, kargo ise tek hedef
+      let dist;
+      if (!isCargo && mapWaypoints.length) {
+        dist = 0; let px = ship.x, pz = ship.z;
+        for (const w of mapWaypoints) { dist += Math.hypot(w.x - px, w.z - pz); px = w.x; pz = w.z; }
+      } else {
+        dist = Math.hypot(routeTo.x - ship.x, routeTo.z - ship.z);
+      }
       const spd = ship.model ? Math.max(2, ship.model.maxSpeed * 0.6) : 8;
       const eta = Math.max(1, Math.round(dist / spd / 60));
-      if (info) info.textContent = (isCargo ? '📦 Kargo rotası' : '🧭 Rota') + ' · ' + Math.round(dist) + ' m · ~' + eta + ' dk';
+      const label = isCargo ? '📦 Kargo rotası'
+        : (mapWaypoints.length > 1 ? ('🧭 Rota · ' + mapWaypoints.length + ' nokta') : '🧭 Rota');
+      if (info) info.textContent = label + ' · ' + Math.round(dist) + ' m · ~' + eta + ' dk';
     } else if (info) info.textContent = 'Rotayı görmek için haritaya tıkla · sağ tık: temizle';
   }
   // MP: diğer kaptanlar (renkli + isim)
@@ -5465,17 +5509,21 @@ bmCv.addEventListener('pointerdown', e => {
   try { bmCv.setPointerCapture(e.pointerId); } catch (_) {}
   e.preventDefault();
 });
-// sağ tık: rotayı temizle
+// rotayı temizle (sağ tık VEYA harita aracı düğmesi) — tüm rota noktalarını siler
+function clearRoute() {
+  const wasAuto = autopilot;
+  mapWaypoints.length = 0; autoPath = null; autoPathIdx = 0;
+  if (autopilot) { autopilot = false; document.body.classList.remove('auto-on'); }
+  try { updateNavLine(); } catch (_) {}
+  if (mapOpen) drawBigMap();
+  if (wasAuto) toast('🧭 Rota silindi — otopilot kapandı');
+}
 bmCv.addEventListener('contextmenu', e => {
   if (!mapOpen) return;
   e.preventDefault();
-  const wasAuto = autopilot;
-  mapWaypoint = null; autoPath = null; autoPathIdx = 0;
-  if (autopilot) { autopilot = false; document.body.classList.remove('auto-on'); }
-  try { updateNavLine(); } catch (_) {}
-  drawBigMap();
-  if (wasAuto) toast('🧭 Rota silindi — otopilot kapandı');
+  clearRoute();
 });
+{ const _mcr = $('mapClearRoute'); if (_mcr) _mcr.addEventListener('click', e => { e.preventDefault(); if (mapOpen) clearRoute(); }); }
 addEventListener('pointermove', e => {
   if (!mapDrag) return;
   const r = bmCv.getBoundingClientRect();
@@ -5495,8 +5543,16 @@ addEventListener('pointerup', e => {
   mapDrag = false; bmCv.classList.remove('dragging');
   if (mapOpen && !mapMoved) {
     const p = mapWorldAt(e);
-    mapWaypoint = { x: clamp(p.x, -MAP_LIMIT, MAP_LIMIT), z: clamp(p.z, -MAP_LIMIT, MAP_LIMIT) };
-    try { recomputeAutoPath(); } catch (_) {}      // ada etrafından dolanan rota
+    const wp = { x: clamp(p.x, -MAP_LIMIT, MAP_LIMIT), z: clamp(p.z, -MAP_LIMIT, MAP_LIMIT) };
+    const maxW = maxWaypoints();                   // yükseltmeye göre rota noktası: Lv1→1 · Lv2→3 · Lv3→sınırsız
+    if (mapWaypoints.length < maxW) {
+      mapWaypoints.push(wp);                        // kuyruğa ekle (gemi sırayla uğrar)
+    } else if (maxW <= 1) {
+      mapWaypoints = [wp];                          // tek nokta modu: yeni tıklama öncekini değiştirir
+    } else {
+      toastThrottle('wpfull', 2200, '🧭 Rota dolu — en fazla ' + maxW + ' nokta (sağ tık: temizle)');
+    }
+    try { recomputeAutoPath(); } catch (_) {}      // kuyruk başına ada etrafından dolanan rota
     drawBigMap();
   }
 });
@@ -5509,7 +5565,9 @@ bmCv.addEventListener('dblclick', e => { e.preventDefault(); mapView.cx = ship.x
 /* ---- HAZİNE KAZMA (kürek) MİNİ OYUNU ----
    Hazineye değince açılır: arkada sandık 3D modeli, altta tıklayarak dolan bar.
    Bar sürekli boşalır; boşalma hızı hazinenin kalitesine (Sıradan→Mistik) bağlıdır.
-   Kürek gücü (fill) her tıklamada barı ne kadar doldurduğunu belirler. */
+   Kürek gücü (fill) her tıklamada barı ne kadar doldurduğunu belirler.
+   "Kaya" penceresinde bar KENDİLİĞİNDEN boşalmaz; yalnızca o an tıklamak ceza
+   olarak barı düşürür (geçmesini beklemek en iyisidir). */
 const DIG_DRAIN = [0.10, 0.17, 0.26, 0.40];   // kalite başına bar boşalma hızı (birim/sn)
 function startDig(tr) {
   if (digG || cutscene) return;
@@ -5525,6 +5583,7 @@ function startDig(tr) {
     $('dgPct').textContent = '12%';
     $('dgHint').innerHTML = '🖱️ <b>Hızlıca tıkla</b>: bar dolar · ' + esc(p.name) + ' gücü %' + Math.round(p.fill*100) + ' · ESC: vazgeç';
     showPreview(buildTreasureModel(q));
+    $('digGame').classList.remove('warn');
     $('digGame').classList.add('open');
     // Gemiyi sabitle: kazma sırasında sürüklenip hazineden uzaklaşmasın (tekrar denenebilsin)
     ship.v = 0; ship.thr = (ship.model && ship.model.minThr) || 0;
@@ -5540,7 +5599,7 @@ function startDig(tr) {
 }
 function digPress() {
   if (!digG) return;
-  if (digG.stone) {                                   // kaya anı: tıklamak cezalandırır
+  if (digG.stone) {                                   // kaya anı: tıklamak barı düşürür (bar kendiliğinden düşmez)
     digG.prog = clamp(digG.prog - digG.fill * 0.6, 0, 1);
     const w = $('dgProgressWrap'); if (w) { w.classList.add('hit'); setTimeout(() => w.classList.remove('hit'), 90); }
     return;
@@ -5554,30 +5613,31 @@ function digPress() {
 function updateDig(dt) {
   if (!digG) return;
   digG.t += dt;
-  // RİSK: belirli aralıkla "kaya" penceresi — o sırada tıklamak cezalandırır, bar hızlı boşalır
+  // RİSK: belirli aralıkla "kaya" penceresi — bu sırada bar KENDİLİĞİNDEN boşalmaz;
+  // yalnızca o an tıklarsan ceza olarak bar düşer (digPress).
   digG.stoneT -= dt;
   if (digG.stoneT <= 0) {
     digG.stone = !digG.stone;
     digG.stoneT = digG.stone ? 1.0 : rnd(2.0, 3.2);
-    const pw = $('dgProgress');
-    if (pw) pw.style.background = digG.stone ? 'linear-gradient(90deg,#ff5a5a,#8a1c1c)' : 'linear-gradient(90deg,#ffd24a,#ff8c1a)';
+    // Kaya anında: bar kırmızıya döner, başlık altında uyarı bandı çıkar, ekran kenarı kırmızı parlar
+    const g = $('digGame'); if (g) g.classList.toggle('warn', digG.stone);
     const hz = $('dgHint');
     if (hz) hz.innerHTML = digG.stone
-      ? '⚠️ <b>Kaya!</b> Bu sırada tıklama — bar daha hızlı boşalır'
+      ? '⚠️ <b>Kaya!</b> Bu sırada bar azalmaz — tıklarsan bar düşer'
       : '⛏️ <b>Hızlıca tıkla</b>: bar dolar · ' + esc(PADDLES[curPaddleIdx()].name) + ' · ESC: vazgeç';
   }
-  digG.prog = clamp(digG.prog - digG.drain * (digG.stone ? 1.6 : 1) * dt, 0, 1);
+  // Kaya anında bar kendiliğinden boşalmaz; azalma yalnızca tıklamayla olur
+  if (!digG.stone) digG.prog = clamp(digG.prog - digG.drain * dt, 0, 1);
   $('dgProgress').style.width = (digG.prog*100) + '%';
   $('dgPct').textContent = Math.round(digG.prog*100) + '%';
   if (digG.prog >= 1) endDig(true);
   else if (digG.prog <= 0) endDig(false);
-  else if (digG.t > 16) endDig(false);
 }
 function endDig(win) {
   if (!digG) return;
   const tr = digG.tr, h = waveH(tr.x, tr.z, T);
   digG = null;
-  $('digGame').classList.remove('open');
+  $('digGame').classList.remove('open', 'warn');
   clearPreview();
   if (win) collectTreasure(tr, h);
   else { tr.cool = 3; toast('💨 Sandık kaçtı! Tekrar yaklaşıp dene (daha iyi kürek işini kolaylaştırır)'); }
@@ -6688,6 +6748,7 @@ const CONTROLS = [
   ['E', 'Limana yanaş (yavaşlayarak yaklaş)'],
   ['Minimap (tıkla)', 'Büyük haritayı aç / kapat'],
   ['Harita: sürükle / tekerlek', 'Gezin / yakınlaştır (çift tık: gemiye dön)'],
+  ['Harita: sol tık / sağ tık', 'Rota noktası ekle (çoklu, sırayla) / rotayı temizle'],
   ['Hazine (üstüne git)', 'Kürek ile kaz — hızlıca tıkla'],
   ['C', 'Kamera: dış ↔ gemi köprüsü'],
   ['H', 'Korna'],

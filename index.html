@@ -349,8 +349,9 @@
       <button class="map-tool on" data-layer="treasure" type="button">💰 Hazine</button>
       <button class="map-tool on" data-layer="fish" type="button">🐟 Balık</button>
       <button class="map-tool on" data-layer="worker" type="button">👷 İşçi</button>
+      <button id="mapClearRoute" class="map-tool" type="button" title="Tüm rota noktalarını temizle">🧹 Rota</button>
     </div>
-    <div id="mapRouteInfo">Rotayı görmek için haritaya tıkla · sağ tık: temizle</div>
+    <div id="mapRouteInfo">Sol tık: rota noktası ekle · Sağ tık: rotayı temizle</div>
   </div>
 </div>
 
@@ -374,6 +375,7 @@
     <div id="dgName"></div>
     <div id="dgRarity"></div>
   </div>
+  <div id="dgWarn" aria-hidden="true">⚠️ KAYA! Tıklama — bekle</div>
   <div class="dg-spacer"></div>
   <div id="dgBars">
     <div id="dgProgressWrap"><div id="dgProgress"></div><span id="dgPct">0%</span></div>
