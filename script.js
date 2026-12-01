@@ -2488,9 +2488,10 @@ function updateEnvironment(dt) {
   // ses
   if (AC) {
     const m = muted ? 0 : 1, t = AC.currentTime;
-    audio.sea.gain.setTargetAtTime(m*(0.12+0.16*cur.amp)*(1+0.25*Math.sin(T*0.5)),t,0.2);
-    audio.wind.gain.setTargetAtTime(m*(0.01+cur.wind*0.0035),t,0.3);
-    audio.rain.gain.setTargetAtTime(m*cur.rain*0.07,t,0.3);
+    const duck = harborOpen ? 0.28 : 1;      // limana girince deniz/rüzgâr boğulsun & azalsın
+    audio.sea.gain.setTargetAtTime(m*duck*(0.12+0.16*cur.amp)*(1+0.25*Math.sin(T*0.5)),t,0.25);
+    audio.wind.gain.setTargetAtTime(m*duck*(0.01+cur.wind*0.0035),t,0.35);
+    audio.rain.gain.setTargetAtTime(m*duck*cur.rain*0.07,t,0.35);
     // Liman ambiyansı: rıhtıma yakınken lap sesi + ara sıra martı (fikir #18)
     if (audio.harbor) {
       let nd = 1e9;
@@ -2698,6 +2699,16 @@ addEventListener('keydown', e => {
   }
   if ($('worldCreate') && $('worldCreate').classList.contains('open')) {
     if (e.code === 'Escape') closeWorldCreate();
+    return;
+  }
+  // ATÖLYE açıkken oyun tuşları devre dışı; ESC katmanı kapatır
+  if ($('workshop') && $('workshop').classList.contains('open')) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if (WS.game) abortMinigame();
+      else if (WS.pickOpen) closeOrePicker();
+      else closeWorkshop();
+    }
     return;
   }
   if (harborOpen) {
@@ -4069,6 +4080,7 @@ function collectSave() {
     money: sandbox ? moneyBS : money,
     ownedS:[...owned], ownedR:[...ownedR], rodDur:[...rodDur], ownedP:[...ownedP], upg:{...upg}, items:{...items},
     bait, inv:[...inv], stats:{...stats}, quests:{...quests},
+    ownedSpray: [...ownedSprayers],
     activeQuest, activeQuestBase, pendingQuestReward: pendingQuestReward ? { ...pendingQuestReward } : null, questIdx,
     shipIdx:ship.idx, score, tod, wxName, muted, everStarted,
     hull:ship.hull, hullMax:ship.hullMax, shipHull:{ ...shipHull }, day,
@@ -4084,9 +4096,22 @@ function collectSave() {
     workers: workers.map(w => ({
       id:w.id, tier:w.tier, name:w.name, shipIdx:w.shipIdx, x:w.x, z:w.z, th:w.th, state:w.state, t:w.t,
       fromId:w.fromId, toId:w.toId, job:w.job ? { ...w.job } : null,
-      earned:w.earned, deliveries:w.deliveries, homeId:w.homeId
+      earned:w.earned, deliveries:w.deliveries, homeId:w.homeId, rest:!!w.rest
     })),
     workerSeq,
+    // --- Atölye & külçe işçileri ---
+    workshop: { owned: !!workshop.owned },
+    ingotWorkers: ingotWorkers.map(w => ({
+      id:w.id, tier:w.tier, name:w.name, onDuty:!!w.onDuty,
+      cur: w.cur ? { oreName:w.cur.oreName, t:w.cur.t, dur:w.cur.dur } : null,
+      processed:w.processed | 0, earned:w.earned | 0,
+      pending: { ...w.pending }, pendingCount:w.pendingCount | 0, pendingValue:w.pendingValue | 0
+    })),
+    ingotSeq, ingotDeliverySeq,
+    ingotDeliveries: ingotDeliveries.map(d => ({
+      id:d.id, workerId:d.workerId, workerName:d.workerName, total:d.total, created:d.created,
+      ingots: d.ingots.map(x => ({ name:x.name, count:x.count, value:x.value }))
+    })),
     caught: { ...caught }, cargoDelivered,
     oreSeen: { ...oreSeen },
     regionsSeen: [...regionsSeen],
@@ -4103,6 +4128,7 @@ function saveGame() {
 }
 function loadFrom(d) {
   if (!d) return 0;
+  migrateOreSaveData(d);      // eski "... Külçe" maden adlarını "... Cevheri"ne çevir
   money = d.money ?? 500;
   owned = new Set(d.ownedS ?? [0]);
   if (d.ownedR) for (let i = 0; i < RODS.length; i++) ownedR[i] = !!d.ownedR[i];
@@ -4111,6 +4137,8 @@ function loadFrom(d) {
   Object.assign(upg, d.upg || {});
   Object.assign(items, d.items || {});
   bait = d.bait ?? 0;
+  ownedSprayers = SPRAYERS.map((_, i) => !!(d.ownedSpray && d.ownedSpray[i]));
+  if (!ownedSprayers.some(Boolean)) ownedSprayers[0] = true;   // her zaman bir fısfıs olsun
   inv.length = 0; (d.inv || []).forEach(x => inv.push(x));
   if (d.stats) Object.assign(stats, d.stats);
   level = (typeof d.level === 'number') ? clamp(d.level | 0, 1, LEVEL_MAX) : 1;
@@ -4177,12 +4205,14 @@ function loadFrom(d) {
     shipIdx: clamp(w.shipIdx | 0, 0, builders.length - 1),
     x: +w.x || 0, z: +w.z || 0, th: +w.th || 0, v: 0,
     state: (w.state === 'sailing' || w.state === 'loading') ? w.state : 'loading', t: Math.max(0, +w.t || 0),
-    fromId: w.fromId || null, toId: w.toId || null, job: w.job || null,
+    fromId: w.fromId || null, toId: w.toId || null, job: w.job || null, rest: !!w.rest,
     earned: Math.max(0, +w.earned || 0), deliveries: Math.max(0, w.deliveries | 0), homeId: w.homeId || null
   })) : [];
   workerSeq = Math.max(1, d.workerSeq | 0, ...workers.map(w => w.id + 1), 1);
   for (const w of workers) spawnWorkerModel(w);
   updateWorkerHud();
+  // --- Atölye & külçe işçileri (yeni sistem; eski kayıtlarda alan yok → varsayılan) ---
+  loadWorkshopState(d);
   return d.shipIdx ?? 0;
 }
 /* ---- DÜNYALAR (en fazla 5, her biri kendi kaydına sahip) ---- */
@@ -4260,6 +4290,7 @@ function resetRun() {
   for (let i = 0; i < RODS.length; i++) ownedR[i] = i === 0;
   rodDur = RODS.map(r => r.dur);
   for (let i = 0; i < PADDLES.length; i++) ownedP[i] = i === 0;
+  ownedSprayers = [true, false, false, false, false];
   Object.keys(upg).forEach(k => upg[k] = 0);
   Object.keys(stats).forEach(k => stats[k] = 0);
   for (const k in items) items[k] = false;
@@ -4269,7 +4300,7 @@ function resetRun() {
   Object.keys(oreSeen).forEach(k => delete oreSeen[k]);
   Object.keys(harborRep).forEach(k => delete harborRep[k]);
   resetTourney();
-  clearWorkerModels(); workers = []; workerSeq = 1; updateWorkerHud();
+  clearWorkerModels(); workers = []; workerSeq = 1; updateWorkerHud(); resetWorkshopState();
   Object.keys(quests).forEach(k => delete quests[k]);
   questIdx = 0; activeQuest = null; activeQuestBase = 0; pendingQuestReward = null;
   score = 0; everStarted = false;
@@ -4369,6 +4400,7 @@ function applyWorldMode(mode) {
   gameMode = 'normal';
   if (mode === 'sandbox') { sandbox = true; gameMode = 'sandbox'; moneyBS = money; money = 999999999; sbClear(); sbTogglePanel(false); const tg = $('sbToggle'); if (tg) tg.style.display = ''; }
   else if (mode === 'hunt')   { gameMode = 'hunt';   startHunt(); }
+  try { sbInit(); } catch (_) {}   // liman ışınlama düğmeleri dünya üretildikten sonra kurulsun
   updateMoney(false);            // yüklemede sayaç animasyonu/rozet olmasın
 }
 // Bir dünyayı yükler: kayıt + ada düzeni + mod
@@ -6079,7 +6111,7 @@ const hunt = { on:false, t:0, need:90, target:8, got:0 };
 const sandboxObjs = [];
 let _sbClockTxt = '';
 let sbHullBonus = 0, sbSpeedMul = 1, sbTimeMul = 1, sbTimePaused = false;
-function sbTogglePanel(on) { const p = $('sandboxPanel'); if (p) p.style.display = on ? '' : 'none'; }
+function sbTogglePanel(on) { const p = $('sandboxPanel'); if (!p) return; p.style.display = on ? '' : 'none'; p.dataset.open = on ? '1' : '0'; }
 function sbSetTime(h) { tod = ((tod + h) % 24 + 24) % 24; }
 function sbRefreshClock() {
   const el = $('sbClock'); if (!el) return;
@@ -6226,8 +6258,8 @@ function sbInit() {
     });
   }
   const ports = $('sbPorts');
-  if (ports && !ports.dataset.built) {               // liman teleport düğmeleri
-    ports.dataset.built = '1';
+  if (ports && harborIslands.length && ports.childElementCount !== harborIslands.length) {
+    ports.innerHTML = '';                            // liman teleport düğmeleri (dünya yüklenince yeniden kurulur)
     harborIslands.forEach(I => {
       const b = document.createElement('button'); b.type = 'button';
       b.textContent = '⚓ ' + (I.harborName || I.name || 'Liman');
@@ -6235,6 +6267,8 @@ function sbInit() {
       ports.appendChild(b);
     });
   }
+  if (!sbInit._bound) {                 // tek seferlik dinleyiciler (tekrar init'te çoğalmasın)
+    sbInit._bound = true;
   document.querySelectorAll('#sandboxPanel [data-sbt]').forEach(b =>
     b.addEventListener('click', () => { sbSetTime(+b.dataset.sbt); sbRefreshClock(); }));
   document.querySelectorAll('#sandboxPanel [data-sbts]').forEach(b =>
@@ -6261,8 +6295,9 @@ function sbInit() {
   const rs = $('sbReset'); if (rs) rs.addEventListener('click', () => sbReset());
   const cx = $('sbClose'); if (cx) cx.addEventListener('click', () => sbTogglePanel(false));
   const tg = $('sbToggle'); if (tg) tg.addEventListener('click', () => {
-    const p = $('sandboxPanel'); sbTogglePanel(p.style.display === 'none');
+    const p = $('sandboxPanel'); if (p) sbTogglePanel(p.dataset.open !== '1');
   });
+  }  // tek seferlik dinleyici bloğu sonu
   sbRefreshWeatherBtns(); sbRefreshClock(); sbRefreshVals();
 }
 sbInit();
@@ -6970,6 +7005,7 @@ function invPhoto(type, name, q) {
   // "Cannot read properties of undefined (reading 'len')" hatası veriyordu.
   if (type === 'fish') return getPhoto('fish:' + name, () => buildFishModel(FISH.find(f => f.name === name) || null));
   if (type === 'ore')  return getPhoto('ore:' + name,  () => buildOreModel(ORES.find(o => o.name === name) || null));
+  if (type === 'ingot') return getPhoto('ingot:' + name, () => buildIngotModel(INGOT_BY_NAME.get(name) || null));
   if (type === 'barrel') return getPhoto('barrel', () => makeBarrel());
   const qq = clamp(q | 0, 0, 3);
   return getPhoto('chest' + qq, () => buildTreasureModel(qq));   // nadirliğe göre sandık görseli
@@ -6979,9 +7015,11 @@ function renderInventory(board) {
   board.innerHTML = '';
   const fishL = inv.filter(x => x.t === 'fish');
   const oreL  = inv.filter(x => x.t === 'ore');
+  const ingL  = inv.filter(x => x.t === 'ingot');
   const trL   = inv.filter(x => x.t === 'treasure');
   const barL  = inv.filter(x => x.t === 'barrel');
-  const val = fishL.reduce((s, x) => s + (x.value || 0), 0) + oreL.reduce((s, x) => s + (x.value || 0), 0);
+  const val = fishL.reduce((s, x) => s + (x.value || 0), 0) + oreL.reduce((s, x) => s + (x.value || 0), 0)
+    + ingL.reduce((s, x) => s + (x.value || 0), 0);
 
   const wrap = document.createElement('div'); wrap.className = 'invx';
   const head = document.createElement('div'); head.className = 'invx-head';
@@ -7013,7 +7051,7 @@ function renderInventory(board) {
         const card = document.createElement('div'); card.className = 'icard';
         const qq = clamp(g.q, 0, 3);
         const sub = kind === 'fish' ? '🐟 Balık' : kind === 'ore' ? '⛏️ Maden'
-          : kind === 'barrel' ? '🛢️ Varil' : ('📦 ' + TREASURE_R[qq]);
+          : kind === 'ingot' ? '🔥 Külçe' : kind === 'barrel' ? '🛢️ Varil' : ('📦 ' + TREASURE_R[qq]);
         const price = (kind === 'treasure' || kind === 'barrel')
           ? (g.v ? '<div class="ic-val">' + fmt(g.v) + ' ₺</div>' : '<div class="ic-val muted">açılmamış</div>')
           : '<div class="ic-val">' + fmt(g.v) + ' ₺</div>';
@@ -7023,6 +7061,7 @@ function renderInventory(board) {
         card.addEventListener('click', () => {
           if (kind === 'fish') { const f = FISH.find(x => x.name === g.name); if (f) showPreview(buildFishModel(f)); }
           else if (kind === 'ore') { const o = ORES.find(x => x.name === g.name); if (o) showPreview(buildOreModel(o)); }
+          else if (kind === 'ingot') { const dd = INGOT_BY_NAME.get(g.name); if (dd) showPreview(buildIngotModel(dd)); }
           else if (kind === 'barrel') showPreview(makeBarrel());
           else showPreview(buildTreasureModel(g.q));
         });
@@ -7091,6 +7130,7 @@ function renderInventory(board) {
   wrap.appendChild(itSec);
 
   groupSec(oreL, 'ore', '⛏️', 'Madenler');
+  groupSec(ingL, 'ingot', '🔥', 'Külçeler');
 
   const note = document.createElement('div'); note.className = 'q-hint';
   note.textContent = '💰 Balık ve madenleri satmak için bir limana yanaş (E).';
@@ -7131,6 +7171,8 @@ document.querySelectorAll('#menu .menu-btn[data-shop]').forEach(b =>
 $('subBack').addEventListener('click', () => {
   // Ayarlar alt ekranlarında «Geri» ana menüye değil, Ayarlar kategorilerine döner
   if (curSub && curSub.indexOf('Ayarlar: ') === 0) { openSub('Ayarlar'); return; }
+  // İşçi alt ekranlarından «Geri» → İşçiler seçim ekranı
+  if (curSub === 'Gemi İşçileri' || curSub === 'Külçe İşçileri') { openSub('İşçiler'); return; }
   closeSub();
 });
 // Buton sesleri: tüm menü/HUD düğmeleri tıklanınca kısa bir arayüz sesi (Buton Sesleri kanalı)
@@ -7706,24 +7748,54 @@ function buildTreasureModel(q = 0) {
 
 /* ---- MADENLER & AÇILABİLİR SANDIK (cutscene) ---- */
 const ORES = [
-  { name:'Bakır Külçe',  value:60,   col:0xb87333, r:0 },
-  { name:'Gümüş Külçe',  value:140,  col:0xc0c8d0, r:1 },
-  { name:'Altın Külçe',  value:300,  col:0xffc244, r:2 },
-  { name:'Yakut',        value:520,  col:0xe0455a, r:2 },
-  { name:'Zümrüt',       value:640,  col:0x2ecc71, r:3 },
-  { name:'Elmas',        value:900,  col:0x9fe8ff, r:3 },
+  { name:'Bakır Cevheri',  value:60,   col:0xb87333, r:0 },
+  { name:'Gümüş Cevheri',  value:140,  col:0xc0c8d0, r:1 },
+  { name:'Altın Cevheri',  value:300,  col:0xffc244, r:2 },
+  { name:'Yakut',          value:520,  col:0xe0455a, r:2 },
+  { name:'Zümrüt',         value:640,  col:0x2ecc71, r:3 },
+  { name:'Elmas',          value:900,  col:0x9fe8ff, r:3 },
   // --- yeni madenler (D) ---
-  { name:'Kalay Külçe',  value:45,   col:0xa8b2bb, r:0 },
-  { name:'Demir Cevheri',value:80,   col:0x71797f, r:0 },
-  { name:'Obsidyen',     value:210,  col:0x2b2b35, r:1 },
-  { name:'Ametist',      value:380,  col:0x9b6bd6, r:2 },
-  { name:'Safir',        value:1150, col:0x2a6bd6, r:3 },
-  { name:'Kurşun Külçe', value:120,  col:0x6a7076, r:0 },
-  { name:'Nikel Cevheri',value:180,  col:0x8d9aa5, r:1 },
-  { name:'Titanyum Külçe',value:260, col:0x9fb0bd, r:1 },
-  { name:'Akuamarin',    value:620,  col:0x5fd0d8, r:3 },
-  { name:'Turmalin',     value:700,  col:0x2fa08a, r:3 }
+  { name:'Kalay Cevheri',  value:45,   col:0xa8b2bb, r:0 },
+  { name:'Demir Cevheri',  value:80,   col:0x71797f, r:0 },
+  { name:'Obsidyen',       value:210,  col:0x2b2b35, r:1 },
+  { name:'Ametist',        value:380,  col:0x9b6bd6, r:2 },
+  { name:'Safir',          value:1150, col:0x2a6bd6, r:3 },
+  { name:'Kurşun Cevheri', value:120,  col:0x6a7076, r:0 },
+  { name:'Nikel Cevheri',  value:180,  col:0x8d9aa5, r:1 },
+  { name:'Titanyum Cevheri', value:260, col:0x9fb0bd, r:1 },
+  { name:'Akuamarin',      value:620,  col:0x5fd0d8, r:3 },
+  { name:'Turmalin',       value:700,  col:0x2fa08a, r:3 }
 ];
+
+/* Eski kayıtlardaki "... Külçe" adlı CEVHERLERİ "... Cevheri" adına taşır.
+   (Külçe = işlenmiş ürün; cevher = doğal maden. Karışıklığı bitirir.) */
+const OLD_ORE_RENAME = {
+  'Bakır Külçe':'Bakır Cevheri', 'Gümüş Külçe':'Gümüş Cevheri', 'Altın Külçe':'Altın Cevheri',
+  'Kalay Külçe':'Kalay Cevheri', 'Kurşun Külçe':'Kurşun Cevheri', 'Titanyum Külçe':'Titanyum Cevheri'
+};
+function migrateOreSaveData(d) {
+  if (!d || typeof d !== 'object') return;
+  if (Array.isArray(d.inv)) for (const it of d.inv) {
+    if (!it) continue;
+    if (it.t === 'ore' && OLD_ORE_RENAME[it.name]) it.name = OLD_ORE_RENAME[it.name];
+    if (it.t === 'ingot') { const dd = ingotDefByName(it.name); if (dd) it.value = dd.value; }   // yeni külçe değeri
+  }
+  if (d.oreSeen && typeof d.oreSeen === 'object') {
+    for (const old in OLD_ORE_RENAME) {
+      const nw = OLD_ORE_RENAME[old];
+      if (d.oreSeen[old] != null) { d.oreSeen[nw] = (d.oreSeen[nw] | 0) + (d.oreSeen[old] | 0); delete d.oreSeen[old]; }
+    }
+  }
+  if (d.market && typeof d.market === 'object') {
+    for (const hid in d.market) {
+      const h = d.market[hid]; if (!h || !h.goods) continue;
+      for (const old in OLD_ORE_RENAME) {
+        const a = 'o|' + old, b = 'o|' + OLD_ORE_RENAME[old];
+        if (h.goods[a]) { h.goods[b] = h.goods[a]; delete h.goods[a]; }
+      }
+    }
+  }
+}
 
 /* ============================================================
    LİMAN EKONOMİSİ — PİYASA / AL-SAT / ONARIM
@@ -7847,6 +7919,11 @@ function harborPrice(I, g, st, spread) {
 }
 // Limanın oyuncuya ödeyeceği birim fiyat (envanterdeki eşya için)
 function harborItemPrice(I, it) {
+  // Külçe: satış fiyatı SABİT ve ait olduğu cevherin değerinin TAM 6 katı (INGOT_MUL).
+  if (it && it.t === 'ingot') {
+    const dd = INGOT_BY_NAME.get(it.name);
+    return dd ? dd.value : Math.max(1, Math.round(+it.value || 0));
+  }
   const g = GOOD_BY_NAME.get(it.t + '|' + it.name);
   const st = g ? ensureMarket(I).goods[g.key] : null;
   const base = it.value || (g ? g.base : 10);
@@ -8008,6 +8085,115 @@ const WORKER_TIERS = [
 ];
 const CAPTAIN_NAMES = ['Barbaros','Piri','Seydi','Kılıç','Turgut','Uluç','Seyfullah','Hızır','Murat','Cezayirli','Kemal','Rauf'];
 let workers = [], workerSeq = 1, workerSelTier = 0, workerHudT = 0;
+
+/* ============================================================
+   KÜLÇE ÜRETİMİ — VERİ MODELİ (atölye + külçe işçileri)
+   ------------------------------------------------------------
+   Her maden/cevherin bir "saf külçe" karşılığı vardır ve külçenin
+   satış değeri, ait olduğu cevherin değerinin TAM 6 katıdır (INGOT_MUL).
+   Bu blok init (applyWorld → loadFrom/resetRun) ÖNCESİNDE tanımlanır;
+   böylece kayıt yükleme sırasında TDZ hatası oluşmaz.
+   ============================================================ */
+const INGOT_MUL = 6;
+const WORKSHOP_PRICE = 85000;
+function baseOreName(name) {
+  return String(name).replace(/\s*Külçesi$/i, '').replace(/\s*Külçe$/i, '')
+    .replace(/\s*Cevheri$/i, '').trim();
+}
+function ingotNameFor(oreName) {
+  const b = baseOreName(oreName);
+  return (b || oreName) + ' Külçesi';
+}
+const INGOT_DEFS = ORES.map(o => ({
+  name: ingotNameFor(o.name), oreName: o.name,
+  value: Math.round(o.value * INGOT_MUL), col: o.col, r: o.r
+}));
+const INGOT_BY_NAME = new Map(INGOT_DEFS.map(d => [d.name, d]));
+const INGOT_BY_ORE = new Map(INGOT_DEFS.map(d => [d.oreName, d]));
+function ingotDefForOre(oreName) { return INGOT_BY_ORE.get(oreName) || null; }
+function ingotDefByName(name) { return INGOT_BY_NAME.get(name) || null; }
+
+const INGOT_MAX = 4;
+const INGOT_TIERS = [
+  { tier:0, name:'Çırak Külçeci',  price:30000,  salary:700,  speed:5.6, quality:1.00, coat:0x6a4a32, trim:0xffb35a },
+  { tier:1, name:'Usta Külçeci',   price:68000,  salary:1400, speed:4.2, quality:1.05, coat:0x4a3a5e, trim:0x9fd0ff },
+  { tier:2, name:'Baş Dökümcü',    price:120000, salary:2400, speed:3.0, quality:1.12, coat:0x7a2418, trim:0xffd24a }
+];
+const INGOT_NAMES = ['Karaoğlan','Demirci','Yusuf','Anvil','Söğüt','Dursun','Kadir','Mevlüt','Usta Hamza','Batur','Cengiz','Erdem'];
+const ingotSeen = {};   // külçe keşif sayacı (envanter/kitap için)
+let workshop = { owned:false };
+let ingotWorkers = [], ingotSeq = 1;
+let ingotDeliveries = [], ingotDeliverySeq = 1;
+function ingotSalaryTotal() {
+  return ingotWorkers.reduce((s, w) => s + ((INGOT_TIERS[w.tier] || INGOT_TIERS[0]).salary || 0), 0);
+}
+
+/* ---- FISFIS (sprey) — cevher yıkama aletleri ----
+   Daha iyi fısfıs = yıkamada daha büyük alanı temizler. En iyi sahip
+   olunan fısfıs otomatik kullanılır (kürek/olta mantığı gibi). */
+const SPRAYERS = [
+  { name:'Eski Fısfıs',  price:0,     radius:1.00, col:0x6a7a86, desc:'Temel fısfıs — küçük alan temizler.' },
+  { name:'Bakır Fısfıs', price:1500,  radius:1.30, col:0xb87333, desc:'Daha geniş püskürtme alanı.' },
+  { name:'Gümüş Fısfıs', price:5000,  radius:1.65, col:0xc0c8d0, desc:'Geniş ve düzgün temizlik.' },
+  { name:'Altın Fısfıs', price:14000, radius:2.05, col:0xffc244, desc:'Çok geniş alanı tek hamlede temizler.' },
+  { name:'Elmas Fısfıs', price:36000, radius:2.55, col:0x9fe8ff, desc:'En güçlü — dev temizlik alanı.' }
+];
+let ownedSprayers = [true, false, false, false, false];
+function curSprayIdx() { for (let i = SPRAYERS.length - 1; i >= 0; i--) if (ownedSprayers[i]) return i; return 0; }
+function curSprayer() { return SPRAYERS[curSprayIdx()] || SPRAYERS[0]; }
+/* Kayıttan atölye + külçe işçileri verisini güvenli biçimde geri yükler. */
+function loadWorkshopState(d) {
+  workshop = { owned: !!(d && d.workshop && d.workshop.owned) };
+  ingotWorkers = [];
+  if (d && Array.isArray(d.ingotWorkers)) {
+    for (const w of d.ingotWorkers) {
+      if (!w) continue;
+      const tier = clamp(w.tier | 0, 0, INGOT_TIERS.length - 1);
+      const pending = {};
+      if (w.pending && typeof w.pending === 'object') {
+        for (const k in w.pending) {
+          const n = Math.max(0, w.pending[k] | 0);
+          if (n > 0 && ingotDefByName(k)) pending[k] = n;
+        }
+      }
+      let pendingCount = 0, pendingValue = 0;
+      for (const k in pending) {
+        pendingCount += pending[k];
+        const dd = ingotDefByName(k); pendingValue += (dd ? dd.value : 0) * pending[k];
+      }
+      let cur = null;
+      if (w.cur && typeof w.cur === 'object' && ingotDefForOre(w.cur.oreName)) {
+        cur = { oreName: String(w.cur.oreName), t: Math.max(0, +w.cur.t || 0),
+                dur: Math.max(0.5, +w.cur.dur || INGOT_TIERS[tier].speed) };
+      }
+      ingotWorkers.push({
+        id: w.id | 0, tier, name: String(w.name || 'Külçeci'), onDuty: !!w.onDuty, cur,
+        processed: Math.max(0, w.processed | 0), earned: Math.max(0, w.earned | 0),
+        pending, pendingCount, pendingValue
+      });
+    }
+  }
+  ingotSeq = Math.max(1, (d && (d.ingotSeq | 0)) || 0, ...ingotWorkers.map(w => w.id + 1), 1);
+  ingotDeliveries = [];
+  if (d && Array.isArray(d.ingotDeliveries)) {
+    for (const dv of d.ingotDeliveries) {
+      if (!dv || !Array.isArray(dv.ingots)) continue;
+      const ingots = dv.ingots.filter(x => x && ingotDefByName(x.name) && (x.count | 0) > 0)
+        .map(x => ({ name: String(x.name), count: Math.max(1, x.count | 0),
+                     value: ingotDefByName(x.name).value }));
+      if (!ingots.length) continue;
+      const total = ingots.reduce((s, x) => s + x.value * x.count, 0);
+      ingotDeliveries.push({ id: dv.id | 0, workerId: dv.workerId | 0,
+        workerName: String(dv.workerName || 'Külçeci'), ingots, total, created: +dv.created || Date.now() });
+    }
+  }
+  ingotDeliverySeq = Math.max(1, (d && (d.ingotDeliverySeq | 0)) || 0, ...ingotDeliveries.map(x => x.id + 1), 1);
+}
+function resetWorkshopState() {
+  workshop = { owned:false };
+  ingotWorkers = []; ingotSeq = 1;
+  ingotDeliveries = []; ingotDeliverySeq = 1;
+}
 
 /* Kaptan figürü — her kademe farklı palto/şapka/şerit ile 3D model */
 function buildCaptainModel(tier) {
@@ -8235,6 +8421,15 @@ function updateWorkers(dt) {
   if (!workers.length) return;
   for (const w of workers) {
     if (!w.model) spawnWorkerModel(w);
+    if (w.rest) {   // atölyeden "görevden çıkarıldı": AI durur, gemi yerinde bekler
+      if (w.state === 'sailing') { w.state = 'loading'; w.t = 0; w.job = null; w.toId = null; }
+      w.v *= 0.9;
+      if (w.model) {
+        w.model.group.position.set(w.x, waveH(w.x, w.z, T) * 0.55, w.z);
+        w.model.group.rotation.set(0, w.th, 0, 'YXZ');
+      }
+      continue;
+    }
     if (w.state === 'idle') chooseWorkerRoute(w);
     if (w.state === 'loading') {
       w.t -= dt;
@@ -8324,8 +8519,8 @@ function renderMenuWorkerPanel() {
 }
 function updateWorkerHud() { renderMenuWorkerPanel(); }
 function payWorkerSalaries() {
-  if (!workers.length || sandbox) return;
-  const total = workerSalaryTotal();
+  if ((!workers.length && !ingotWorkers.length) || sandbox) return;
+  const total = workerSalaryTotal() + ingotSalaryTotal();
   if (total <= 0) return;
   money -= total;                                  // para yetmezse negatif kalır (kırmızı)
   updateMoney(); saveGame();
@@ -8618,7 +8813,7 @@ function syncHarborRepairStage() {
   hint.textContent = 'Onarım sürelidir — hasar büyüdükçe süre uzar';
   sell.appendChild(hint);
 }
-const HARBOR_SCREENS = ['home', 'sell', 'cargo', 'borsa', 'repair'];
+const HARBOR_SCREENS = ['home', 'sell', 'cargo', 'borsa', 'repair', 'workshop'];
 function setHarborScreen(view) {
   harborScreen = HARBOR_SCREENS.includes(view) ? view : 'home';
   stageModelKey = null;                 // ekran değişince 3D vitrin yeniden kurulur
@@ -8775,13 +8970,13 @@ function harborSellGroup(type, name) {
 }
 function harborSellAll() {
   const I = harborIsland; if (!I) return;
-  const sellables = inv.filter(it => it.t === 'fish' || it.t === 'ore');
-  if (!sellables.length) { toast('🎒 Satacak balık/maden yok'); return; }
+  const sellables = inv.filter(it => it.t === 'fish' || it.t === 'ore' || it.t === 'ingot');
+  if (!sellables.length) { toast('🎒 Satacak balık/maden/külçe yok'); return; }
   const finish = () => {
     let n = 0, sum = 0;
     for (let i = inv.length - 1; i >= 0; i--) {
       const it = inv[i];
-      if (it.t !== 'fish' && it.t !== 'ore') continue;
+      if (it.t !== 'fish' && it.t !== 'ore' && it.t !== 'ingot') continue;
       sum += harborItemPrice(I, it); n++; inv.splice(i, 1);
     }
     if (!n) return;
@@ -9101,7 +9296,7 @@ function renderHarbor() {
   const back = $('harborBack');
   if (back) back.style.display = harborScreen === 'home' ? 'none' : '';
   // Başlıklar
-  const titles = { home: '🧭 Liman', sell: '🎒 Satış', cargo: '📦 Kargo', borsa: '📈 Borsa', repair: '🔧 Onarım' };
+  const titles = { home: '🧭 Liman', sell: '🎒 Satış', cargo: '📦 Kargo', borsa: '📈 Borsa', repair: '🔧 Onarım', workshop: '🔥 Atölye' };
   const subTitle = $('harborSubTitle');
   if (subTitle) subTitle.textContent = titles[harborScreen] || '🧭 Liman';
   const reg = regionAt(I.x, I.z);
@@ -9130,6 +9325,7 @@ function renderHarbor() {
     body.innerHTML = '';
     if (harborScreen === 'home') renderHarborHome(body, I);
     else if (harborScreen === 'cargo') renderHarborCargo(body, I);
+    else if (harborScreen === 'workshop') renderHarborWorkshop(body, I);
     else renderHarborSell(body, I);
     body.scrollTop = scroll;
   }
@@ -9156,11 +9352,16 @@ function renderHarbor() {
     if (stageModelKey !== 'ship-borsa') showHarborShipPreview('ship-borsa');
     const rail = $('harborStageSell'); if (rail) rail.innerHTML = '';
     renderBorsa(I);
+  } else if (harborScreen === 'workshop') {
+    previewFitK = 1.15;
+    if (stageModelKey !== 'ws-anvil') { stageModelKey = 'ws-anvil'; showPreview(buildAnvilModel()); }
+    syncHarborWorkshopStage(I);
   }
+  syncWorkshopBadge();
 }
 /* ---- LİMAN ANA EKRANI: hızlı durum özeti ---- */
 function renderHarborHome(body, I) {
-  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore');
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore' || x.t === 'ingot');
   const types = new Set(list.map(x => x.t + '|' + x.name)).size;
   const sellValue = list.reduce((s, x) => s + harborItemPrice(I, x), 0);
   const here = cargo.filter(c => c.toId === I.harborId);
@@ -9196,7 +9397,7 @@ function syncHarborHomeStage(I) {
 function syncHarborStage(I) {
   const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), rail = $('harborStageSell');
   if (!rail) return;
-  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore');
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore' || x.t === 'ingot');
   // seçim geçersizse ilk öğeyi seç
   if (!harborSel || !list.some(x => x.t === harborSel.t && x.name === harborSel.name)) {
     harborSel = list.length ? { t: list[0].t, name: list[0].name } : null;
@@ -9223,7 +9424,7 @@ function syncHarborStage(I) {
   const tot = unit * n;
   const type = harborSel.t, name = harborSel.name;
   if (nameEl) nameEl.textContent = name;
-  if (tagEl) tagEl.textContent = (type === 'fish' ? '🐟 Balık' : '⛏️ Maden') + ' · 3D vitrin';
+  if (tagEl) tagEl.textContent = (type === 'fish' ? '🐟 Balık' : type === 'ingot' ? '🔥 Külçe' : '⛏️ Maden') + ' · 3D vitrin';
   // 3D model
   const selKey = 'item:' + type + ':' + name;
   if (stageModelKey !== selKey) {
@@ -9231,6 +9432,9 @@ function syncHarborStage(I) {
     if (type === 'fish') {
       const f = FISH.find(x => x.name === name);
       if (f) showPreview(buildFishModel(f));
+    } else if (type === 'ingot') {
+      const dd = INGOT_BY_NAME.get(name);
+      if (dd) showPreview(buildIngotModel(dd));
     } else {
       const o = ORES.find(x => x.name === name);
       if (o) showPreview(buildOreModel(o));
@@ -9276,7 +9480,7 @@ function syncHarborStage(I) {
 }
 let stageModelKey = null;
 function renderHarborSell(body, I) {
-  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore');
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore' || x.t === 'ingot');
   const wrap = document.createElement('div');
   wrap.className = 'hb-cards';
   if (!list.length) {
@@ -9300,7 +9504,8 @@ function renderHarborSell(body, I) {
   // balıklar ve madenler ayrı bölümlerde
   const sections = [
     { t:'fish', label:'🐟 Balıklar' },
-    { t:'ore',  label:'⛏️ Madenler' }
+    { t:'ore',  label:'⛏️ Madenler' },
+    { t:'ingot', label:'🔥 Külçeler' }
   ];
   for (const sec of sections) {
     const rows = [...groups.values()].filter(g => g.t === sec.t);
@@ -9365,14 +9570,8 @@ function buildOreModel(o) {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color:o.col, roughness:0.2, metalness:0.78, emissive:new THREE.Color(o.col).multiplyScalar(0.16) });
   const shine = new THREE.MeshStandardMaterial({ color:new THREE.Color(o.col).lerp(new THREE.Color(0xffffff), 0.55), roughness:0.12, metalness:0.9 });
-  if (o.name.includes('Külçe')) {   // Altın da kristal değil, döküm külçedir.
-    const shape = new THREE.Shape(); shape.moveTo(-0.53,0); shape.lineTo(0.53,0);
-    shape.lineTo(0.42,0.3); shape.lineTo(-0.42,0.3); shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape,{depth:0.58,bevelEnabled:true,bevelSize:0.025,bevelThickness:0.025,bevelSegments:2});
-    geo.translate(0,0,-0.29); g.add(new THREE.Mesh(geo,mat));
-    const stamp = new THREE.Mesh(new THREE.TorusGeometry(0.09,0.008,6,20),shine);
-    stamp.rotation.x = -Math.PI/2; stamp.position.y = 0.33; g.add(stamp);
-  } else {          // kristal küme (eski model — geri getirildi)
+  // Tüm madenler doğal CEVHER (kristal küme) olarak çizilir — döküm külçe görseli YOK.
+  {
     const rock = withTexture(M(0x46464e, 0.92, 0.05), 'rock', 1, 1);
     const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32,0), rock);
     base.scale.set(1,0.5,1); base.position.y = 0.06; g.add(base);
@@ -9409,7 +9608,7 @@ function pickOre(q) {
 }
 function makeReelCard(o) {
   const d = document.createElement('div'); d.className = 'cs-item';
-  d.innerHTML = `<img src="${invPhoto('ore', o.name)}" alt=""><div class="cs-n">${esc(o.name)}</div>`
+  d.innerHTML = `<img src="${invPhoto(o.t || 'ore', o.name)}" alt=""><div class="cs-n">${esc(o.name)}</div>`
     + `<div class="cs-rbar" style="background:${REEL_COL[o.r]}">${RARITY[o.r]}</div>`;
   return d;
 }
@@ -9471,10 +9670,11 @@ function startChestCutscene(chestObj) {
   // Varilden TEK maden çıkar; sandıktan 2-4 maden
   const n = isBarrel ? 1 : clamp(2 + q, 2, 5);   // Sıradan 2 çevirme, her nadirlik kademesi +1
   cutscene = { obj:chestObj, q, barrel:isBarrel, t:0, idx:0, reeling:false, done:false,
-               queue:Array.from({ length:n }, () => pickOre(q)) };
+               queue:Array.from({ length:n }, () => pickChestReward(q)) };
   if (isBarrel) { cutsceneLid = null; showPreview(makeBarrel()); }
   else { const chest = buildOpenableChest(q); cutsceneLid = chest.lid; showPreview(chest.g); }
   ORES.forEach(o => invPhoto('ore', o.name));           // band görsellerini önceden hazırla
+  INGOT_DEFS.forEach(dd => invPhoto('ingot', dd.name));
   $('csTitle').textContent = isBarrel ? '🛢️ Varil Açılıyor...' : '📦 Hazine Açılıyor...';
   $('csSub').textContent = isBarrel ? 'Kapağı açıyoruz...' : 'Sandığın kilidi kırılıyor...';
   $('csRewards').innerHTML = '';
@@ -9496,13 +9696,14 @@ function startChestCutsceneAll() {
   for (const c of chests) {
     const q = clamp(c.q || 0, 0, 3); if (q > bestQ) bestQ = q;
     const n = clamp(2 + q, 2, 5);
-    for (let i = 0; i < n; i++) queue.push(pickOre(q));
+    for (let i = 0; i < n; i++) queue.push(pickChestReward(q));
     total += n;
   }
   cutscene = { objs: chests.slice(), obj: null, q: bestQ, barrel: false, multi: true,
                t: 0, idx: 0, reeling: false, done: false, queue, total };
   const chest = buildOpenableChest(bestQ); cutsceneLid = chest.lid; showPreview(chest.g);
   ORES.forEach(o => invPhoto('ore', o.name));
+  INGOT_DEFS.forEach(dd => invPhoto('ingot', dd.name));
   $('csTitle').textContent = '📦 ' + chests.length + ' Hazine Açılıyor...';
   $('csSub').textContent = '📦 ' + chests.length + ' sandık · Toplam ' + total + ' çevirme';
   $('csRewards').innerHTML = '';
@@ -9521,10 +9722,21 @@ function finishChestCutscene() {
   let removed = 0;
   for (const o of objs) { const i = inv.indexOf(o); if (i >= 0) { inv.splice(i, 1); removed++; } }
   if (removed > 0) {
-    cs.queue.forEach(o => { inv.push({ t:'ore', name:o.name, value:o.value }); oreSeen[o.name] = (oreSeen[o.name] | 0) + 1; });
+    for (const o of cs.queue) {
+      if (o.t === 'ingot') {
+        inv.push({ t:'ingot', name:o.name, value:o.value });
+        ingotSeen[o.name] = (ingotSeen[o.name] | 0) + 1;
+      } else {
+        inv.push({ t:'ore', name:o.name, value:o.value });
+        oreSeen[o.name] = (oreSeen[o.name] | 0) + 1;
+      }
+    }
   }
   if (!cs.barrel && removed > 0) stats.chest = (stats.chest || 0) + removed;   // varil sandık sayılmaz
-  stats.ore = (stats.ore || 0) + (removed > 0 ? cs.queue.length : 0);
+  const oreN = removed > 0 ? cs.queue.filter(o => o.t !== 'ingot').length : 0;
+  const ingotN = removed > 0 ? cs.queue.filter(o => o.t === 'ingot').length : 0;
+  stats.ore = (stats.ore || 0) + oreN;
+  stats.ingot = (stats.ingot || 0) + ingotN;
   addXp((cs.barrel ? 6 : 14) + (removed > 0 ? cs.queue.length * 3 : 0));       // sandık/varil XP
   checkAchievements();
   updateMoney(); saveGame();
@@ -9534,7 +9746,9 @@ function finishChestCutscene() {
     ? cs.objs.length + ' sandık · toplam ' + cs.queue.length + ' çevirme tamamlandı'
     : 'İçinden çıkanlar envanterine eklendi';
   $('csRewards').innerHTML = cs.queue.map(o =>
-    `<div class="cs-ore"><span class="cs-dot" style="background:#${o.col.toString(16).padStart(6,'0')}"></span>${o.name}<b>${fmt(o.value)} ₺ <span class="avg">Ortalama</span></b></div>`).join('');
+    `<div class="cs-ore"><span class="cs-dot" style="background:#${o.col.toString(16).padStart(6,'0')}"></span>${o.name}`
+    + (o.t === 'ingot' ? ' <span class="cs-kind">🔥 Külçe</span>' : '')
+    + `<b>${fmt(o.value)} ₺ <span class="avg">${o.t === 'ingot' ? 'Külçe' : 'Ortalama'}</span></b></div>`).join('');
   $('csDone').style.display = 'inline-block';
 }
 function closeChestCutscene() {
@@ -9963,7 +10177,7 @@ function buildItemModel(id) {
 /* ---- action bar ---- */
 function updateActionBar() {
   const kinds = menuSel ? menuSel.kind : null;
-  $('buyBtn').style.display = kinds && ['ship','rod','paddle','upg','item','worker'].includes(kinds) ? 'block' : 'none';
+  $('buyBtn').style.display = kinds && ['ship','rod','paddle','upg','item','worker','ingotworker','sprayer'].includes(kinds) ? 'block' : 'none';
   if (!menuSel) return;
   const b = $('buyBtn');
   if (kinds === 'ship') {
@@ -9981,6 +10195,10 @@ function updateActionBar() {
     if (!ownedP[i]) { b.disabled = false; b.textContent = '🛒 Satın Al — ' + fmt(p.price) + ' ₺'; }
     else if (curPaddleIdx() === i) { b.disabled = true; b.textContent = '✔ Kullanımda'; }
     else { b.disabled = true; b.textContent = '✔ Sahipsin'; }
+  } else if (kinds === 'sprayer') {
+    const i = clamp(menuSel.i | 0, 0, SPRAYERS.length - 1), s = SPRAYERS[i];
+    if (ownedSprayers[i]) { b.disabled = true; b.textContent = (curSprayIdx() === i ? '✔ Kullanımda' : '✔ Sahipsin'); }
+    else { b.disabled = false; b.textContent = '🧴 Satın Al — ' + fmt(s.price) + ' ₺'; }
   } else if (kinds === 'upg') {
     const u = UPGRADES[menuSel.k], lv = upg[menuSel.k];
     if (lv >= u.max) { b.disabled = true; b.textContent = 'MAX ✔'; }
@@ -10003,6 +10221,11 @@ function updateActionBar() {
     if (workers.length >= WORKER_MAX) { b.disabled = true; b.textContent = '✔ Kapasite dolu (' + WORKER_MAX + '/' + WORKER_MAX + ')'; }
     else if (money < t.price) { b.disabled = true; b.textContent = '👷 İşe Al — ' + fmt(t.price) + ' ₺ (para yok)'; }
     else { b.disabled = false; b.textContent = '👷 İşe Al — ' + fmt(t.price) + ' ₺'; }
+  } else if (kinds === 'ingotworker') {
+    const t = INGOT_TIERS[clamp(menuSel.tier | 0, 0, INGOT_TIERS.length - 1)];
+    if (ingotWorkers.length >= INGOT_MAX) { b.disabled = true; b.textContent = '✔ Kapasite dolu (' + INGOT_MAX + '/' + INGOT_MAX + ')'; }
+    else if (money < t.price) { b.disabled = true; b.textContent = '🔥 İşe Al — ' + fmt(t.price) + ' ₺ (para yok)'; }
+    else { b.disabled = false; b.textContent = '🔥 İşe Al — ' + fmt(t.price) + ' ₺'; }
   }
 }
 
@@ -10098,18 +10321,21 @@ function openSub(name, keepSel) {
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
   const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Borsa':'📈',
-    'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçi Kaptanlar':'👷', 'Kaptanlık':'⭐' };
+    'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçiler':'👷', 'Gemi İşçileri':'🚢', 'Külçe İşçileri':'🔥', 'Fısfıs Mağazası':'🧴', 'Kaptanlık':'⭐' };
   const label = name.indexOf('Ayarlar: ') === 0 ? name.slice(9) : name;   // Ayarlar alt ekranları
   $('subTitle').textContent = (icons[name] || '') + ' ' + label;
   // geniş ekranlar (envanter / görev / dünya / borsa) için panel genişletilir
   const ms = $('menuSub');
-  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','Envanter','Dünyalar','Borsa','Ayarlar: Kontroller','Balık Defteri','İşçi Kaptanlar','Kaptanlık'].includes(name));
+  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','Envanter','Dünyalar','Borsa','Ayarlar: Kontroller','Balık Defteri','İşçiler','Gemi İşçileri','Külçe İşçileri','Fısfıs Mağazası','Kaptanlık'].includes(name));
   body.innerHTML = '';
   if (name === 'Gemi Mağazası') renderShips(body);
   else if (name === 'Olta Mağazası') renderRods(body);
   else if (name === 'Kürek Mağazası') renderPaddles(body);
+  else if (name === 'Fısfıs Mağazası') renderSprayers(body);
   else if (name === 'Gemi Yükseltmeleri') renderUpg(body);
-  else if (name === 'İşçi Kaptanlar') renderWorkerCaptains(body);
+  else if (name === 'İşçiler') renderWorkerMenu(body);
+  else if (name === 'Gemi İşçileri') renderWorkerCaptains(body);
+  else if (name === 'Külçe İşçileri') renderIngotWorkers(body);
   else if (name === 'Eşyalar') renderItems(body);
   else if (name === 'Fanus') renderFanus(body);
   else if (name === 'Envanter') renderInventory(body);
@@ -10137,6 +10363,7 @@ function closeSub() {
 $('buyBtn').addEventListener('click', () => {
   if (!menuSel) return;
   if (menuSel.kind === 'worker') { hireWorker(menuSel.tier); return; }
+  if (menuSel.kind === 'ingotworker') { hireIngotWorker(menuSel.tier); return; }
   if (menuSel.kind === 'ship') {
     const i = menuSel.i, pr = SHIP_SHOP[i].price;
     if (SHIP_CAT[i] === 'war' && !isUnlocked('shop:war')) { toast('🔒 Savaş gemileri için Seviye 10 gerekli'); return; }
@@ -10169,6 +10396,15 @@ $('buyBtn').addEventListener('click', () => {
     toast('⛏ ' + p.name + ' alındı!');
     updateMoney(); saveGame(); updateActionBar();
     openSub('Kürek Mağazası', true);
+  } else if (menuSel.kind === 'sprayer') {
+    const i = clamp(menuSel.i | 0, 0, SPRAYERS.length - 1);
+    if (ownedSprayers[i]) return;
+    const s = SPRAYERS[i];
+    if (money < s.price) { moneyWarn(); return; }
+    money -= s.price; ownedSprayers[i] = true;
+    toast('🧴 ' + s.name + ' alındı! Temizlik alanı büyüdü');
+    updateMoney(); saveGame(); updateActionBar();
+    openSub('Fısfıs Mağazası', true);
   } else if (menuSel.kind === 'upg') {
     const u = UPGRADES[menuSel.k], lv = upg[menuSel.k];
     if (menuSel.k === 'turbo' && !isUnlocked('upg:turbo')) { toast('🔒 Turbo için Seviye 5 gerekli'); return; }
@@ -10800,6 +11036,7 @@ function animate() {
   updateShip(dt);
   MP.update(dt);                                     // çok oyunculu: kendi durumunu gönder + eş gemileri çiz
   updateWorkers(dt);
+  updateIngotWorkers(dt);                             // atölye: külçe işçileri üretimi
   const paused = menuOpen && !autopilot;              // oto seyirde menüdeyken de simülasyon sürer
   // Menü / liman / mini oyun / harita açılınca imleç kilidi bırakılır (tıklanabilir arayüz)
   if (document.pointerLockElement && (menuOpen || harborOpen || miniG || digG || mapOpen || cutscene || castG.active || sharkG)) {
@@ -10896,3 +11133,1576 @@ animate();
 // etmesin diye boşta (idle) zamanda çalışır → oyun akıcı kalır.
 const onIdle = window.requestIdleCallback ? cb => requestIdleCallback(cb, { timeout: 2000 }) : cb => setTimeout(cb, 0);
 setInterval(() => { if (started) onIdle(() => { if (started) saveGame(); }); }, 60000);
+
+/* ============================================================
+   ATÖLYE & KÜLÇE ÜRETİMİ — ARAYÜZ / 3D / MİNİGAME KATMANI
+   (Veri modeli yukarıda, init öncesinde tanımlanır.)
+   ============================================================ */
+/* ---------- 3D: FISFIS MODELİ ---------- */
+function buildSprayerModel(i) {
+  const s = SPRAYERS[clamp(i | 0, 0, SPRAYERS.length - 1)];
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: s.col, roughness: 0.34, metalness: 0.55,
+    emissive: new THREE.Color(s.col).multiplyScalar(0.12) });
+  const capMat = M(0x2b3038, 0.4, 0.8);
+  const glass = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.18, metalness: 0.1, transparent: true, opacity: 0.5 });
+  g.add(mcyl(0.32, 0.36, 0.9, bodyMat, 0, 0.55, 0, 18));        // gövde
+  g.add(mcyl(0.26, 0.30, 0.5, glass, 0, 0.45, 0, 18));          // sıvı
+  g.add(mcyl(0.30, 0.30, 0.12, capMat, 0, 1.04, 0, 18));        // omuz
+  g.add(mcyl(0.14, 0.16, 0.34, bodyMat, 0, 1.24, 0, 14));       // boyun
+  const trig = mbox(0.10, 0.26, 0.14, capMat, 0.18, 1.15, 0.02); trig.rotation.z = -0.3; g.add(trig);
+  const nozzle = mcyl(0.05, 0.07, 0.26, capMat, 0.34, 1.34, 0, 10); nozzle.rotation.z = -Math.PI / 2.4; g.add(nozzle);
+  g.add(mbox(0.5, 0.28, 0.02, M(0xf2e6c8, 0.7), 0, 0.55, 0.34));   // etiket
+  for (let k = 0; k <= (i | 0); k++) g.add(mcyl(0.37, 0.37, 0.03, M(s.col, 0.3, 0.7), 0, 0.30 + k * 0.16, 0, 18));
+  g.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  return g;
+}
+/* ---------- MAĞAZA: FIRFIR/FISFIS SEÇİMİ ---------- */
+function renderSprayers(body) {
+  SPRAYERS.forEach((s, i) => {
+    const own = !!ownedSprayers[i], active = curSprayIdx() === i;
+    const div = document.createElement('div'); div.className = 'shop-row';
+    if (menuSel && menuSel.kind === 'sprayer' && menuSel.i === i) div.classList.add('sel');
+    div.innerHTML = `<img class="shop-photo" alt=""><div><div class="s-name">${s.name}${active ? ' <span class="shop-badge">★ kullanımda</span>' : ''}</div>
+      <div class="s-sub">💧 Temizlik alanı %${Math.round(s.radius * 100)} · ${own ? 'Sahipsin' : fmt(s.price) + ' ₺'}</div>
+      <div class="s-sub">${s.desc}</div></div>`;
+    lazyPhoto(div.querySelector('.shop-photo'), 'sprayer' + i, () => buildSprayerModel(i));
+    div.addEventListener('click', () => {
+      menuSel = { kind:'sprayer', i };
+      showPreview(buildSprayerModel(i));
+      body.querySelectorAll('.shop-row').forEach(x => x.classList.remove('sel'));
+      div.classList.add('sel');
+      updateActionBar();
+    });
+    body.appendChild(div);
+  });
+  const note = document.createElement('div'); note.className = 'shop-coming';
+  note.textContent = 'Daha iyi fısfıs = cevher yıkamada daha büyük alanı tek hamlede temizler. En iyi sahip olduğun fısfıs otomatik kullanılır.';
+  body.appendChild(note);
+}
+
+/* ---------- SANDIK ÖDÜLÜ: normal cevher / külçe seçimi ----------
+   Mitik sandık (q=3): ödül KÜLÇE olarak verilir.
+   Efsanevi sandık (q=2): %25 külçe, %75 normal cevher.                */
+function pickChestReward(q) {
+  const ore = pickOre(q);
+  const def = ingotDefForOre(ore.name);
+  const isIngot = !!def && (q >= 3 || (q === 2 && Math.random() < 0.25));
+  if (isIngot) return { t:'ingot', name:def.name, value:def.value, col:ore.col, r:ore.r, oreName:ore.name };
+  return { t:'ore', name:ore.name, value:ore.value, col:ore.col, r:ore.r };
+}
+
+/* ---------- 3D: SAF KÜLÇE MODELİ ---------- */
+function buildIngotModel(def) {
+  const dd = (typeof def === 'string' ? INGOT_BY_NAME.get(def) : def) || INGOT_DEFS[0];
+  const g = new THREE.Group();
+  const base = new THREE.Color(dd.col);
+  const metal = withTexture(new THREE.MeshStandardMaterial({
+    color: base.getHex(), roughness: 0.22, metalness: 0.92,
+    emissive: base.clone().multiplyScalar(0.14)
+  }), 'metal', 2, 2);
+  const shine = new THREE.MeshStandardMaterial({
+    color: base.clone().lerp(new THREE.Color(0xffffff), 0.6).getHex(),
+    roughness: 0.08, metalness: 0.98
+  });
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.58, 0); shape.lineTo(0.58, 0);
+  shape.lineTo(0.46, 0.30); shape.lineTo(-0.46, 0.30); shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.66, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.03, bevelSegments: 3 });
+  geo.translate(0, -0.15, -0.33);
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, metal); body.castShadow = true; body.receiveShadow = true; g.add(body);
+  const stamp = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.010, 8, 24), shine);
+  stamp.rotation.x = -Math.PI / 2; stamp.position.y = 0.165; g.add(stamp);
+  g.add(mbox(0.13, 0.012, 0.03, shine, 0, 0.165, 0));
+  [-1, 1].forEach(s => g.add(mbox(0.02, 0.02, 0.66, shine, s * 0.50, 0.10, 0)));
+  if (dd.r >= 2) {
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.5, 32),
+      new THREE.MeshBasicMaterial({ color: base.getHex(), transparent: true, opacity: 0.28,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    halo.rotation.x = -Math.PI / 2; halo.position.y = 0.17; g.add(halo); g.userData.halo = halo;
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+/* ---------- 3D: ÖRS + KÜLÇE (liman atölye vitrini) ---------- */
+function buildAnvilModel() {
+  const g = new THREE.Group();
+  const iron = withTexture(M(0x3b4046, 0.5, 0.75), 'metal', 2, 2);
+  const ironDark = M(0x24282d, 0.6, 0.6);
+  const wood = withTexture(M(0x6a4a28, 0.85, 0.05), 'plank', 2, 2);
+  g.add(mcyl(0.42, 0.46, 0.5, wood, 0, 0.25, 0, 16));                  // kütük
+  g.add(mbox(0.9, 0.22, 0.42, iron, 0, 0.61, 0));                      // gövde
+  g.add(mbox(0.55, 0.2, 0.3, ironDark, 0, 0.42, 0));                   // boyun
+  g.add(mbox(1.06, 0.1, 0.46, iron, 0, 0.73, 0));                      // üst tabla
+  const horn = mcyl(0.04, 0.14, 0.34, iron, 0.66, 0.73, 0, 12); horn.rotation.z = -Math.PI / 2; g.add(horn);
+  g.add(mbox(0.2, 0.16, 0.34, iron, -0.6, 0.70, 0));                   // kıç köşe
+  const hg = new THREE.Group();
+  hg.add(mcyl(0.045, 0.055, 0.8, wood, 0, 0, 0, 8));
+  hg.add(mbox(0.34, 0.16, 0.16, ironDark, 0, 0.44, 0));
+  hg.position.set(-0.15, 0.55, 0.34); hg.rotation.z = 0.5; g.add(hg);   // çekiç
+  const dd = INGOT_DEFS.find(d => d.r >= 2) || INGOT_DEFS[0];
+  const ing = buildIngotModel(dd); ing.position.set(0.06, 0.82, 0); ing.scale.setScalar(0.62); g.add(ing);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+/* ---------- 3D: KÜLÇE İŞÇİSİ (demirci figürü) ---------- */
+function buildIngotWorkerModel(tier) {
+  const t = INGOT_TIERS[clamp(tier | 0, 0, INGOT_TIERS.length - 1)];
+  const g = new THREE.Group();
+  const apron = M(t.coat, 0.7), trim = M(t.trim, 0.4, 0.5), skin = M(0xc9976b, 0.85),
+        boot = M(0x17130f, 0.6), pants = M(0x2b2f36, 0.8), glove = M(0x5a3b22, 0.8), shirt = M(0x394450, 0.85);
+  [-0.15, 0.15].forEach(x => {
+    g.add(mcyl(0.10, 0.12, 0.66, pants, x, 0.35, 0, 8));
+    g.add(mbox(0.25, 0.14, 0.42, boot, x, 0.07, 0.05));
+  });
+  g.add(mcyl(0.30, 0.34, 0.74, shirt, 0, 1.18, 0, 14));                 // gövde
+  g.add(mbox(0.44, 0.6, 0.08, apron, 0, 1.05, 0.30));                   // önlük
+  g.add(mbox(0.48, 0.12, 0.10, trim, 0, 1.34, 0.30));                   // askı
+  g.add(mcyl(0.32, 0.33, 0.08, M(0x14181e, 0.6), 0, 0.86, 0, 14));      // kemer
+  [-0.36, 0.36].forEach(x => {
+    const arm = mcyl(0.09, 0.11, 0.66, shirt, x, 1.18, 0, 8);
+    arm.rotation.z = x > 0 ? -0.12 : 0.12; g.add(arm);
+    g.add(msph(0.10, glove, x * 1.05, 0.86, 0.04));
+  });
+  g.add(mcyl(0.10, 0.12, 0.12, skin, 0, 1.58, 0, 10));                  // boyun
+  g.add(msph(0.21, skin, 0, 1.78, 0));                                   // kafa
+  g.add(mbox(0.26, 0.12, 0.09, M(0x2f2419, 0.9), 0, 1.66, 0.16));       // sakal
+  g.add(mbox(0.30, 0.07, 0.06, M(0x11161c, 0.4, 0.6), 0, 1.92, 0.17));  // gözlük
+  [-0.08, 0.08].forEach(x => g.add(mbox(0.09, 0.06, 0.03, M(0x6fc7d8, 0.2, 0.4), x, 1.92, 0.20)));
+  g.add(mcyl(0.22, 0.23, 0.12, M(t.trim, 0.6), 0, 1.98, 0, 16));        // kasket
+  const hg = new THREE.Group();
+  hg.add(mcyl(0.035, 0.04, 0.62, M(0x8a5a2b, 0.8), 0, 0, 0, 8));
+  hg.add(mbox(0.28, 0.14, 0.14, M(0x2b3038, 0.5, 0.8), 0, 0.32, 0));
+  hg.position.set(0.44, 0.9, 0.06); hg.rotation.z = 0.6; g.add(hg);     // çekiç
+  if (t.tier >= 1) g.add(mbox(0.12, 0.12, 0.14, trim, 0.0, 1.10, -0.32));
+  if (t.tier >= 2) {
+    g.add(mcyl(0.02, 0.02, 0.2, M(0x9e2b25, 0.6), 0, 2.06, 0, 6));
+    g.add(msph(0.06, M(0xc0392b, 0.5), 0, 2.16, 0));
+    g.add(mbox(0.22, 0.08, 0.03, trim, 0, 1.30, 0.345));
+  }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  return g;
+}
+/* ---------- KÜLÇE İŞÇİSİ: işe al / çıkar / görev ---------- */
+let ingotSelTier = 0;
+function ingotWorkerStatusText(w) {
+  if (!w.onDuty) return 'görevde değil';
+  if (w.cur) return w.cur.oreName + ' işleniyor…';
+  if (w.pendingCount > 0) return 'teslimat bekliyor';
+  return 'cevher bekliyor';
+}
+function hireIngotWorker(tierIdx) {
+  if (!activeWorld) { toast('🌍 Külçe işçisi almak için önce bir dünya oluştur'); return; }
+  const t = INGOT_TIERS[clamp(tierIdx | 0, 0, INGOT_TIERS.length - 1)];
+  if (ingotWorkers.length >= INGOT_MAX) { toast('🔥 En fazla ' + INGOT_MAX + ' külçe işçisi alabilirsin'); return; }
+  if (money < t.price) { moneyWarn(); return; }
+  money -= t.price;
+  const w = {
+    id: ingotSeq++, tier: t.tier,
+    name: INGOT_NAMES[(ingotWorkers.length + Math.floor(rnd(0, INGOT_NAMES.length))) % INGOT_NAMES.length],
+    onDuty: false, cur: null, processed: 0, earned: 0,
+    pending: {}, pendingCount: 0, pendingValue: 0
+  };
+  ingotWorkers.push(w);
+  updateMoney(); saveGame();
+  toast('🔥 ' + w.name + ' işe alındı! 💼 ' + fmt(t.salary) + ' ₺/gün · atölyede göreve al');
+  if (curSub === 'Külçe İşçileri') renderIngotWorkers($('subBody'));
+  if (WS.open) renderWorkshopIngotPanel();
+}
+function fireIngotWorker(id) {
+  const i = ingotWorkers.findIndex(w => w.id === id);
+  if (i < 0) return;
+  const w = ingotWorkers[i];
+  if (w.cur) giveBackOre(w.cur.oreName);      // yarıda kalan cevheri iade et
+  ingotWorkers.splice(i, 1);
+  saveGame();
+  toast('👋 ' + w.name + ' işten çıkarıldı');
+  if (curSub === 'Külçe İşçileri') renderIngotWorkers($('subBody'));
+  if (WS.open) renderWorkshopIngotPanel();
+}
+function setIngotWorkerDuty(id, on) {
+  const w = ingotWorkers.find(x => x.id === id);
+  if (!w) return;
+  w.onDuty = !!on;
+  if (!on && w.cur) { giveBackOre(w.cur.oreName); w.cur = null; }   // görevden çıkınca cevher iade
+  saveGame();
+  toast((on ? '🔥 ' : '🛑 ') + w.name + (on ? ' göreve alındı' : ' görevden çıkarıldı'));
+  if (WS.open) renderWorkshopIngotPanel();
+  if (curSub === 'Külçe İşçileri') renderIngotWorkers($('subBody'));
+}
+function setShipWorkerDuty(id, on) {
+  const w = workers.find(x => x.id === id);
+  if (!w) return;
+  if (on) {
+    w.rest = false;
+    if (w.state !== 'sailing') { w.state = 'loading'; w.t = 1.2; w.job = null; w.toId = null; }
+    toast('🚢 ' + w.name + ' göreve alındı');
+  } else {
+    w.rest = true;
+    if (w.state === 'sailing') { w.state = 'loading'; w.t = 0; w.job = null; w.toId = null; }
+    toast('🛑 ' + w.name + ' görevden çıkarıldı');
+  }
+  saveGame(); updateWorkerHud();
+  if (WS.open) renderWorkshopShipPanel();
+}
+/* Envanterdeki cevheri geri ekler (işçi iptal/iade) */
+function giveBackOre(oreName) {
+  const def = ORES.find(o => o.name === oreName);
+  if (def) inv.push({ t:'ore', name:def.name, value:def.value });
+}
+/* ---------- MAĞAZA: "İşçiler" seçim ekranı (2 seçenekli) ---------- */
+function renderWorkerMenu(body) {
+  menuSel = null; clearPreview();
+  const wrap = document.createElement('div'); wrap.className = 'invx';
+  const head = document.createElement('div'); head.className = 'invx-head';
+  head.innerHTML = '<span class="invx-title">👷 İşçiler</span>'
+    + '<span class="invx-money">🚢 ' + workers.length + ' gemi · 🔥 ' + ingotWorkers.length + ' külçe</span>';
+  wrap.appendChild(head);
+  const note = document.createElement('div'); note.className = 'q-hint';
+  note.textContent = 'İki tür işçi vardır: gemi işçileri limanlar arası kargo taşır, külçe işçileri atölyede cevheri saf külçeye çevirir.';
+  wrap.appendChild(note);
+  const choices = document.createElement('div');
+  choices.style.display = 'flex'; choices.style.flexDirection = 'column'; choices.style.gap = '8px';
+  const mk = (ico, title, sub, onClick) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'menu-btn';
+    b.textContent = ico + ' ' + title;
+    b.addEventListener('click', onClick);
+    choices.appendChild(b);
+    const d = document.createElement('div'); d.className = 'q-hint';
+    d.style.margin = '-4px 0 4px'; d.textContent = sub;
+    choices.appendChild(d);
+  };
+  mk('🚢', 'Gemi İşçileri', 'Limanlar arası kargo taşıyan kaptan işçiler — satın al, göreve koy.',
+    () => openSub('Gemi İşçileri'));
+  mk('🔥', 'Külçe İşçileri', 'Atölyede cevheri saf külçeye çeviren dökümcüler — satın al, atölyede göreve koy.',
+    () => openSub('Külçe İşçileri'));
+  wrap.appendChild(choices);
+  body.innerHTML = '';
+  body.appendChild(wrap);
+  const bb = $('buyBtn'); if (bb) bb.style.display = 'none';
+  updateActionBar();
+}
+
+/* ---------- MAĞAZA: Külçe İşçileri istatistik paneli ---------- */
+function showIngotWorkerStats(tier) {
+  const el = $('shipStats'); if (!el) return;
+  const t = INGOT_TIERS[clamp(tier | 0, 0, INGOT_TIERS.length - 1)];
+  const pct = (v, m) => (clamp(v / m, 0, 1) * 100).toFixed(0) + '%';
+  const rows = [
+    ['İşleme Hızı', pct(8 - t.speed, 8), t.speed.toFixed(1) + ' sn / cevher'],
+    ['Günlük Maaş', pct(t.salary, 2600), fmt(t.salary) + ' ₺/gün'],
+    ['Verim', pct((t.quality - 1) * 10, 1.5), '×' + t.quality.toFixed(2) + ' kalite'],
+    ['Külçe Değeri', '100%', 'cevher fiyatının ×6']
+  ].map(([k, w, txt]) => '<div class="ss-row"><div class="ss-k">' + k + '</div>'
+    + '<div class="ss-bar"><i style="width:' + w + '"></i></div>'
+    + '<div class="ss-v">' + txt + '</div></div>').join('');
+  const hired = ingotWorkers.filter(w => w.tier === t.tier).length;
+  el.innerHTML = '<div class="ss-head"><span class="ss-name">🔥 ' + esc(t.name) + '</span>'
+    + '<span class="ss-price">' + fmt(t.price) + ' ₺</span></div>'
+    + '<div class="ss-desc">Atölyede envanterdeki cevherleri saf külçeye çevirir · günlük maaş</div>'
+    + rows
+    + '<div class="ss-foot">' + (hired ? 'Alınan: ×' + hired : 'Henüz alınmadı')
+    + ' · Toplam maaş: ' + fmt(ingotSalaryTotal()) + ' ₺/gün</div>';
+  el.classList.add('show');
+}
+function renderIngotWorkers(body) {
+  if (!body) body = $('subBody');
+  clearPreview();
+  const wrap = document.createElement('div'); wrap.className = 'invx';
+  const head = document.createElement('div'); head.className = 'invx-head';
+  head.innerHTML = '<span class="invx-title">🔥 Külçe İşçileri</span>'
+    + '<span class="invx-money">' + ingotWorkers.length + ' / ' + INGOT_MAX + ' · 💼 ' + fmt(ingotSalaryTotal()) + ' ₺/gün</span>';
+  wrap.appendChild(head);
+  const note = document.createElement('div'); note.className = 'q-hint';
+  note.textContent = 'Dökümcü satın al; atölyede envanterindeki cevheri saf külçeye çevirsin. Külçe satışı cevherin tam 6 katıdır. Maaş her gece 00:00\'da ödenir.';
+  wrap.appendChild(note);
+  const list = document.createElement('div'); list.className = 'invx-sec';
+  INGOT_TIERS.forEach(t => {
+    const hired = ingotWorkers.filter(w => w.tier === t.tier).length;
+    const card = document.createElement('button'); card.type = 'button';
+    card.className = 'wcap' + (ingotSelTier === t.tier ? ' sel' : '');
+    const img = document.createElement('img'); img.alt = '';
+    lazyPhoto(img, 'ingotworker' + t.tier, () => buildIngotWorkerModel(t.tier));
+    const info = document.createElement('div'); info.className = 'wcap-info';
+    info.innerHTML = '<div class="wcap-name">' + esc(t.name) + (hired ? ' <span class="whired">×' + hired + ' alındı</span>' : '') + '</div>'
+      + '<div class="wcap-meta">işleme ' + t.speed.toFixed(1) + ' sn/cevher · 💼 ' + fmt(t.salary) + ' ₺/gün</div>'
+      + '<div class="wcap-price">' + fmt(t.price) + ' ₺</div>';
+    card.append(img, info);
+    card.addEventListener('click', () => {
+      ingotSelTier = t.tier;
+      menuSel = { kind:'ingotworker', tier:t.tier };
+      showPreview(buildIngotWorkerModel(t.tier));
+      showIngotWorkerStats(t.tier);
+      body.querySelectorAll('.wcap').forEach(x => x.classList.remove('sel'));
+      card.classList.add('sel');
+      updateActionBar();
+    });
+    list.appendChild(card);
+  });
+  wrap.appendChild(list);
+  const hh = document.createElement('div'); hh.className = 'invx-sech';
+  hh.innerHTML = '<span>Alınan Külçe İşçileri</span><span class="invx-secn">' + ingotWorkers.length + ' / ' + INGOT_MAX + '</span>';
+  wrap.appendChild(hh);
+  if (!ingotWorkers.length) {
+    const e = document.createElement('div'); e.className = 'invx-empty';
+    e.textContent = 'Henüz külçe işçisi yok. Yukarıdan bir dökümcü seç ve "İşe Al"a bas.';
+    wrap.appendChild(e);
+  } else {
+    ingotWorkers.forEach(w => {
+      const row = document.createElement('div'); row.className = 'worker-row';
+      const t = INGOT_TIERS[w.tier] || INGOT_TIERS[0];
+      row.innerHTML = '<span class="wr-name">' + esc(w.name) + '</span>'
+        + '<span class="wr-st">' + esc(t.name) + ' · ' + esc(ingotWorkerStatusText(w)) + ' · ' + w.processed + ' cevher</span>'
+        + '<span class="wr-earn">+' + fmt(w.earned) + ' ₺</span>';
+      const fb = document.createElement('button'); fb.type = 'button'; fb.className = 'wr-fire'; fb.textContent = 'İşten Çıkar';
+      fb.addEventListener('click', ev => { ev.stopPropagation(); fireIngotWorker(w.id); });
+      row.appendChild(fb);
+      wrap.appendChild(row);
+    });
+  }
+  const foot = document.createElement('div'); foot.className = 'q-hint';
+  foot.textContent = 'İşçileri atölyeden göreve alıp çıkarabilirsin. Üretilen külçeler teslimat olarak limandaki atölyeden alınır.';
+  wrap.appendChild(foot);
+  body.innerHTML = ''; body.appendChild(wrap);
+  menuSel = { kind:'ingotworker', tier:ingotSelTier };
+  showIngotWorkerStats(ingotSelTier);
+  showPreview(buildIngotWorkerModel(ingotSelTier));
+  updateActionBar();
+}
+/* ---------- KÜLÇE ÜRETİMİ (külçe işçileri otomatik çalışır) ---------- */
+function pickOreForWorker() {
+  let best = null, bv = -1;
+  for (const it of inv) {
+    if (it.t !== 'ore') continue;
+    const dd = ingotDefForOre(it.name); if (!dd) continue;
+    const o = ORES.find(x => x.name === it.name);
+    const v = o ? o.value : 0;
+    if (v > bv) { bv = v; best = it.name; }
+  }
+  return best;
+}
+function pushIngotDelivery(w) {
+  if (!w.pendingCount) return;
+  const ingots = [];
+  for (const k in w.pending) {
+    const c = w.pending[k] | 0; if (c <= 0) continue;
+    const dd = ingotDefByName(k); if (!dd) continue;
+    ingots.push({ name:k, count:c, value:dd.value });
+  }
+  w.pending = {}; w.pendingCount = 0; w.pendingValue = 0;
+  if (!ingots.length) return;
+  const total = ingots.reduce((s, x) => s + x.value * x.count, 0);
+  ingotDeliveries.push({ id: ingotDeliverySeq++, workerId: w.id, workerName: w.name, ingots, total, created: Date.now() });
+  // Mevcut gemi işçisi teslimat bildiriminin AYNI arayüzü kullanılır.
+  showWorkerPop(w.name + ' · +' + fmt(total) + ' ₺', 'Külçe teslimatı hazır → Liman / Atölye');
+  toast('🔥 ' + w.name + ': külçe teslimatı hazır! Limandaki atölyeden al.', 'success', 'kargo');
+  beep(); saveGame();
+}
+function updateIngotWorkers(dt) {
+  if (!ingotWorkers.length || !started) return;    // menüde/duraklatınca üretim durur
+  let changed = false, uiDirty = false;
+  for (const w of ingotWorkers) {
+    if (!w.onDuty) continue;
+    if (w.cur) {
+      w.cur.t += dt;
+      if (w.cur.t >= w.cur.dur) {
+        const def = ingotDefForOre(w.cur.oreName);
+        if (def) {
+          w.pending[def.name] = (w.pending[def.name] | 0) + 1;
+          w.pendingCount++; w.pendingValue += def.value;
+          w.processed++; w.earned += def.value;
+          addXp(1);
+        }
+        w.cur = null; changed = true; uiDirty = true;
+      }
+    } else {
+      const oreName = pickOreForWorker();
+      if (!oreName) {
+        if (w.pendingCount > 0) { pushIngotDelivery(w); changed = true; uiDirty = true; }
+        continue;
+      }
+      const idx = inv.findIndex(x => x.t === 'ore' && x.name === oreName);
+      if (idx < 0) continue;
+      inv.splice(idx, 1);                            // cevher üretim başında rezerve edilir
+      const tt = INGOT_TIERS[w.tier] || INGOT_TIERS[0];
+      w.cur = { oreName, t: 0, dur: tt.speed };
+      changed = true; uiDirty = true;
+    }
+  }
+  if (changed) saveGame();
+  if (uiDirty && WS.open) renderWorkshopIngotPanel();
+}
+/* ---------- TESLİMAT: limanda atölyeden teslim al ---------- */
+function ingotDeliveryCount() { return ingotDeliveries.length; }
+function claimIngotDelivery(id) {
+  const i = ingotDeliveries.findIndex(d => d.id === id);
+  if (i < 0) return;                                  // aynı teslimat iki kez alınamaz
+  const dv = ingotDeliveries.splice(i, 1)[0];
+  let n = 0, val = 0;
+  for (const x of dv.ingots) {
+    const dd = ingotDefByName(x.name); if (!dd) continue;
+    for (let k = 0; k < x.count; k++) { inv.push({ t:'ingot', name:x.name, value:dd.value }); n++; val += dd.value; }
+    ingotSeen[x.name] = (ingotSeen[x.name] | 0) + x.count;
+  }
+  saveGame();
+  if (harborOpen && harborScreen === 'workshop') renderHarbor();
+  if (WS.open) renderWorkshopIngotPanel();
+  if (n) { toast('🔥 ' + n + ' külçe teslim alındı (+' + fmt(val) + ' ₺ değer)', 'success', 'para'); beep(); }
+}
+function claimAllIngotDeliveries() {
+  while (ingotDeliveries.length) claimIngotDelivery(ingotDeliveries[0].id);
+}
+/* Liman nav "Atölye" rozeti: bekleyen teslimat sayısı */
+function syncWorkshopBadge() {
+  const b = $('hbWorkshopBadge'); if (!b) return;
+  const n = ingotDeliveries.length;
+  b.hidden = n <= 0;
+  if (n > 0) b.textContent = String(n);
+}
+/* ---------- LİMAN: ATÖLYE EKRANI (satın alma / teslimat) ---------- */
+function buyWorkshop() {
+  if (workshop.owned) { openWorkshop(); return; }
+  if (money < WORKSHOP_PRICE) { moneyWarn(); return; }
+  money -= WORKSHOP_PRICE;
+  workshop.owned = true;
+  updateMoney(); saveGame();
+  toast('🔥 Atölye satın alındı! Artık külçe işleyebilirsin.', 'success', 'para');
+  beep();
+  if (harborOpen) renderHarbor();
+}
+function renderHarborWorkshop(body, I) {
+  const wrap = document.createElement('div'); wrap.className = 'hb-cards';
+  if (!workshop.owned) {
+    wrap.innerHTML = `<div class="hb-sum">
+        <div class="hb-sumcard"><div class="s-k">Atölye</div><div class="s-v" style="color:#ff9a4d">Kilitli</div><div class="s-d">Külçe işleme tesisi</div></div>
+        <div class="hb-sumcard"><div class="s-k">Fiyat</div><div class="s-v" style="color:#ffd24a">${fmt(WORKSHOP_PRICE)} ₺</div><div class="s-d">Kasa: ${sandbox ? '∞' : fmt(money) + ' ₺'}</div></div>
+        <div class="hb-sumcard"><div class="s-k">Kazanç</div><div class="s-v">×6</div><div class="s-d">külçe = cevherin tam 6 katı</div></div>
+        <div class="hb-sumcard"><div class="s-k">Külçe İşçisi</div><div class="s-v">${ingotWorkers.length} / ${INGOT_MAX}</div><div class="s-d">dökümcü çalıştır</div></div>
+      </div>
+      <div class="hb-hintrow">💡 <span>Atölyeyi satın alınca cevherleri <b>kendin</b> işleyebilir (yıka → erit → presle) ve <b>külçe işçisi</b> çalıştırabilirsin. Külçe satışı cevherin 6 katıdır.</span></div>`;
+    body.appendChild(wrap);
+    return;
+  }
+  const oreN = inv.filter(x => x.t === 'ore').length;
+  const ingN = inv.filter(x => x.t === 'ingot').length;
+  const dN = ingotDeliveries.length;
+  wrap.innerHTML = `<div class="hb-sum">
+      <div class="hb-sumcard"><div class="s-k">Atölye</div><div class="s-v" style="color:#3ce6b0">Açık</div><div class="s-d">külçe işleme tesisi</div></div>
+      <div class="hb-sumcard"><div class="s-k">Cevher</div><div class="s-v">${oreN}</div><div class="s-d">işlenmeyi bekliyor</div></div>
+      <div class="hb-sumcard"><div class="s-k">Külçe</div><div class="s-v" style="color:#ff9a4d">${ingN}</div><div class="s-d">envanterde satışa hazır</div></div>
+      <div class="hb-sumcard"><div class="s-k">Teslimat</div><div class="s-v" style="color:${dN ? '#7ef0b0' : '#a9c6dd'}">${dN}</div><div class="s-d">${dN ? 'teslim alınmayı bekliyor' : 'bekleyen teslimat yok'}</div></div>
+    </div>`;
+  body.appendChild(wrap);
+  const sec = document.createElement('div'); sec.className = 'hb-sec';
+  sec.textContent = '📥 Külçe İşçisi Teslimatları';
+  body.appendChild(sec);
+  if (!dN) {
+    const e = document.createElement('div'); e.className = 'hb-empty';
+    e.innerHTML = '<div class="e-ico">🔥</div><div class="e-t">Bekleyen teslimat yok</div>'
+      + '<div class="e-d">Külçe işçileri envanterindeki cevherleri işleyip bitirince teslimat oluşur.</div>';
+    body.appendChild(e);
+  } else {
+    const list = document.createElement('div'); list.className = 'hb-cards';
+    ingotDeliveries.forEach(dv => {
+      const el = document.createElement('div'); el.className = 'ws-deliv';
+      el.innerHTML = '<div class="ws-deliv-h"><span>🔥 ' + esc(dv.workerName) + '</span><span class="dv-tot">' + fmt(dv.total) + ' ₺</span></div>'
+        + '<div class="ws-deliv-items">' + dv.ingots.map(x => '<span class="ws-deliv-chip">' + esc(x.name) + ' ×' + x.count + '</span>').join('') + '</div>'
+        + '<button class="ws-deliv-btn" type="button">📥 Teslim Al</button>';
+      el.querySelector('.ws-deliv-btn').addEventListener('click', () => claimIngotDelivery(dv.id));
+      list.appendChild(el);
+    });
+    body.appendChild(list);
+  }
+  const hint = document.createElement('div'); hint.className = 'hb-hintrow';
+  hint.innerHTML = '💡 <span>Külçeleri <b>Satış</b> sekmesinden satabilirsin. Külçe fiyatı, ait olduğu cevherin tam <b>6 katıdır</b>.</span>';
+  body.appendChild(hint);
+}
+function syncHarborWorkshopStage(I) {
+  const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), rail = $('harborStageSell');
+  if (nameEl) nameEl.textContent = '🔥 Atölye';
+  if (tagEl) tagEl.textContent = workshop.owned ? 'Külçe işleme tesisi · aktif' : 'Atölye · kilitli';
+  if (!rail) return;
+  rail.innerHTML = '';
+  const card = document.createElement('div'); card.className = 'hb-actioncard';
+  if (!workshop.owned) {
+    card.innerHTML = '<div class="hb-act-k">Atölye Fiyatı</div>'
+      + '<div class="hb-act-v">' + fmt(WORKSHOP_PRICE) + ' ₺</div>'
+      + '<div class="hb-act-d">Kasa: <b>' + (sandbox ? '∞' : fmt(money) + ' ₺') + '</b> · külçe işleme tesisini satın al</div>';
+    rail.appendChild(card);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'stage-sell';
+    b.innerHTML = '<span>🛒 Atölye Satın Al</span><span class="pr">' + fmt(WORKSHOP_PRICE) + ' ₺</span>';
+    b.disabled = !sandbox && money < WORKSHOP_PRICE;
+    b.addEventListener('click', buyWorkshop);
+    rail.appendChild(b);
+    return;
+  }
+  card.innerHTML = '<div class="hb-act-k">Atölye Durumu</div>'
+    + '<div class="hb-act-v" style="color:#3ce6b0">Hazır</div>'
+    + '<div class="hb-act-d">' + ingotWorkers.length + ' külçe işçisi · ' + ingotDeliveries.length + ' bekleyen teslimat</div>';
+  rail.appendChild(card);
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'stage-sell';
+  b.innerHTML = '<span>⚒️ Atölyeye Gir</span>';
+  b.addEventListener('click', openWorkshop);
+  rail.appendChild(b);
+  if (ingotDeliveries.length) {
+    const ball = document.createElement('button'); ball.type = 'button'; ball.className = 'stage-sell-all';
+    const tot = ingotDeliveries.reduce((s, d) => s + d.total, 0);
+    ball.innerHTML = '📥 Tüm teslimatları al · <b>' + fmt(tot) + ' ₺</b>';
+    ball.addEventListener('click', claimAllIngotDeliveries);
+    rail.appendChild(ball);
+  }
+  const hint = document.createElement('div'); hint.className = 'stage-hint';
+  hint.textContent = 'Atölyede işçileri yönet, kendin külçe yap ve teslimatları al.';
+  rail.appendChild(hint);
+}
+/* ---------- ATÖLYE KATMANI: durum + aç/kapa + sekmeler ---------- */
+const WS = {
+  open:false, tab:'ship', mode:'room', pickOpen:false,
+  rt:null, canvas:null, cur:null, last:0, raf:0, inited:false,
+  room:null, scenes:{}, game:null
+};
+function openWorkshop() {
+  if (!workshop.owned) { toast('🔥 Önce atölyeyi satın al'); return; }
+  const el = $('workshop'); if (!el || WS.open) return;
+  WS.open = true; WS.tab = 'ship';
+  el.classList.add('open'); el.classList.remove('ws-game');
+  el.setAttribute('data-mode', 'room'); el.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('workshop-open');
+  wsInit();
+  wsSetMode('room');
+  refreshWorkshopUI();
+  wsLoopStart();
+  saveGame();
+}
+function closeWorkshop() {
+  const el = $('workshop'); if (!el || !WS.open) return;
+  wsExitGame(true);                    // aktif minigame varsa iptal + iade
+  WS.open = false;
+  el.classList.remove('open', 'ws-game'); el.setAttribute('data-mode', 'room');
+  el.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('workshop-open');
+  const pick = $('wsPick'); if (pick) pick.classList.remove('open'); WS.pickOpen = false;
+  wsLoopStop();
+  if (harborOpen) renderHarbor();
+  saveGame();
+}
+function refreshWorkshopUI() {
+  const sub = $('wsSub'); if (sub) sub.textContent = 'Külçe İşleme Tesisi';
+  const moneyEl = $('wsMoney');
+  if (moneyEl) {
+    moneyEl.textContent = sandbox ? '∞' : fmt(Math.round(money));
+    if (moneyEl.parentElement) moneyEl.parentElement.classList.toggle('neg', !sandbox && money < 0);
+  }
+  const foot = $('wsLeftFoot');
+  if (foot) foot.innerHTML = 'Günlük toplam maaş <b>' + fmt(workerSalaryTotal() + ingotSalaryTotal()) + ' ₺</b>'
+    + (money < 0 ? ' · <b style="color:#ff8a8a">Kasa ekside!</b>' : '')
+    + '<br>Maaşlar gece 00:00\'da ödenir · Külçe = cevherin ×6';
+  renderWorkshopShipPanel();
+  renderWorkshopIngotPanel();
+  updateWorkshopTabs();
+}
+function updateWorkshopTabs() {
+  document.querySelectorAll('#workshop .ws-tab').forEach(b =>
+    b.classList.toggle('active', b.dataset.wstab === WS.tab));
+  const ship = $('wsPanelShip'), ing = $('wsPanelIngot');
+  if (ship) ship.hidden = WS.tab !== 'ship';
+  if (ing) ing.hidden = WS.tab !== 'ingot';
+}
+function setWorkshopTab(tab) {
+  WS.tab = (tab === 'ingot' ? 'ingot' : 'ship');
+  updateWorkshopTabs();
+}
+/* ---------- ATÖLYE: Gemi İşçileri paneli ---------- */
+function renderWorkshopShipPanel() {
+  const el = $('wsPanelShip'); if (!el) return;
+  if (!workers.length) {
+    el.innerHTML = '<div class="ws-empty"><div class="e-ico">🚢</div>Henüz gemi işçin yok.'
+      + '<br>Mağaza → <b>İşçiler</b> → Gemi İşçileri</div>';
+    return;
+  }
+  let html = '<div class="ws-sec-h"><span>Gemi İşçileri</span><span>' + workers.length + ' / ' + WORKER_MAX + '</span></div>';
+  workers.forEach(w => {
+    const tier = WORKER_TIERS[w.tier] || WORKER_TIERS[0];
+    const onDuty = !w.rest;
+    const status = onDuty ? workerStatusText(w) : 'görevde değil';
+    html += '<div class="wsw-card">'
+      + '<div class="wsw-top"><img class="wsw-img" data-wphoto="' + tier.tier + '" alt="">'
+      + '<div class="wsw-info"><div class="wsw-name">' + esc(w.name) + '</div>'
+      + '<div class="wsw-role">' + esc(tier.name) + ' · ' + esc(getModel(tier.shipIdx).name) + '</div>'
+      + '<div class="wsw-st"><span class="wsw-dot ' + (onDuty ? 'sailing' : 'rest') + '"></span>' + esc(status) + '</div></div></div>'
+      + '<div class="wsw-stats"><div>Kazanç <b class="val-pos">+' + fmt(w.earned) + ' ₺</b></div>'
+      + '<div>Teslimat <b>' + w.deliveries + '</b></div>'
+      + '<div>Maaş <b>' + fmt(tier.salary) + ' ₺/gün</b></div>'
+      + '<div>Durum <b>' + (onDuty ? 'Aktif' : 'Beklemede') + '</b></div></div>'
+      + '<div class="wsw-actions">' + (onDuty
+          ? '<button class="wsw-btn stop" data-wact="off" data-wid="' + w.id + '">🛑 Görevden Çıkar</button>'
+          : '<button class="wsw-btn go" data-wact="on" data-wid="' + w.id + '">▶ Göreve Koy</button>')
+      + '</div></div>';
+  });
+  el.innerHTML = html;
+  el.querySelectorAll('[data-wphoto]').forEach(img =>
+    lazyPhoto(img, 'captain' + img.dataset.wphoto, () => buildCaptainModel(+img.dataset.wphoto)));
+  el.querySelectorAll('[data-wact]').forEach(b =>
+    b.addEventListener('click', () => setShipWorkerDuty(+b.dataset.wid, b.dataset.wact === 'on')));
+}
+/* ---------- ATÖLYE: Külçe İşçileri paneli ---------- */
+function renderWorkshopIngotPanel() {
+  const el = $('wsPanelIngot'); if (!el) return;
+  const oreN = inv.filter(x => x.t === 'ore').length;
+  let html = '<button class="ws-make" id="wsMakeBtn"' + (oreN ? '' : ' disabled') + '>'
+    + '<span class="m-ico">⚒️</span><span class="m-txt"><span class="m-title">Kendin Külçe Yap</span>'
+    + '<span class="m-sub">' + (oreN ? oreN + ' cevher hazır · yıka → erit → presle' : 'Envanterinde cevher yok') + '</span></span></button>';
+
+  if (ingotDeliveries.length) {
+    html += '<div class="ws-sec-h"><span>Teslim Alınacak Külçeler</span><span>' + ingotDeliveries.length + ' teslimat</span></div>';
+    ingotDeliveries.forEach(dv => {
+      html += '<div class="ws-deliv"><div class="ws-deliv-h"><span>🔥 ' + esc(dv.workerName) + '</span>'
+        + '<span class="dv-tot">' + fmt(dv.total) + ' ₺</span></div>'
+        + '<div class="ws-deliv-items">' + dv.ingots.map(x => '<span class="ws-deliv-chip">' + esc(x.name) + ' ×' + x.count + '</span>').join('') + '</div>'
+        + '<button class="ws-deliv-btn" data-wclaim="' + dv.id + '">📥 Teslim Al</button></div>';
+    });
+  }
+
+  html += '<div class="ws-sec-h"><span>Külçe İşçileri</span><span>' + ingotWorkers.length + ' / ' + INGOT_MAX + '</span></div>';
+  if (!ingotWorkers.length) {
+    html += '<div class="ws-empty"><div class="e-ico">🔥</div>Henüz külçe işçin yok.'
+      + '<br>Mağaza → <b>İşçiler</b> → Külçe İşçileri</div>';
+  } else {
+    ingotWorkers.forEach(w => {
+      const t = INGOT_TIERS[w.tier] || INGOT_TIERS[0];
+      const dotCls = !w.onDuty ? 'rest' : (w.cur ? 'working' : 'sailing');
+      html += '<div class="wsw-card"><div class="wsw-top"><img class="wsw-img" data-ipho="' + w.tier + '" alt="">'
+        + '<div class="wsw-info"><div class="wsw-name">' + esc(w.name) + '</div>'
+        + '<div class="wsw-role">' + esc(t.name) + '</div>'
+        + '<div class="wsw-st"><span class="wsw-dot ' + dotCls + '"></span>' + esc(ingotWorkerStatusText(w)) + '</div></div></div>'
+        + '<div class="wsw-stats"><div>İşlenen cevher <b>' + w.processed + '</b></div>'
+        + '<div>Kazandırdığı <b class="val-pos">+' + fmt(w.earned) + ' ₺</b></div>'
+        + '<div>Maaş <b>' + fmt(t.salary) + ' ₺/gün</b></div>'
+        + '<div>Bekleyen külçe <b>' + w.pendingCount + '</b></div></div>'
+        + '<div class="wsw-actions">' + (w.onDuty
+            ? '<button class="wsw-btn stop" data-iact="off" data-wid="' + w.id + '">🛑 Görevden Çıkar</button>'
+            : '<button class="wsw-btn go" data-iact="on" data-wid="' + w.id + '">▶ Göreve Koy</button>')
+        + '</div></div>';
+    });
+  }
+  el.innerHTML = html;
+  el.querySelectorAll('[data-ipho]').forEach(img =>
+    lazyPhoto(img, 'ingotworker' + img.dataset.ipho, () => buildIngotWorkerModel(+img.dataset.ipho)));
+  const mk = $('wsMakeBtn'); if (mk) mk.addEventListener('click', openOrePicker);
+  el.querySelectorAll('[data-iact]').forEach(b =>
+    b.addEventListener('click', () => setIngotWorkerDuty(+b.dataset.wid, b.dataset.iact === 'on')));
+  el.querySelectorAll('[data-wclaim]').forEach(b =>
+    b.addEventListener('click', () => claimIngotDelivery(+b.dataset.wclaim)));
+}
+/* ---------- 3D MOTOR: renderer, döngü, sahne yönetimi ---------- */
+function wsInit() {
+  if (WS.inited) return;
+  WS.canvas = $('wsCanvas');
+  const rt = new THREE.WebGLRenderer({ canvas: WS.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  rt.setPixelRatio(Math.min(devicePixelRatio || 1, 1.7));
+  rt.toneMapping = THREE.ACESFilmicToneMapping; rt.toneMappingExposure = 1.12;
+  rt.shadowMap.enabled = true; rt.shadowMap.type = THREE.PCFSoftShadowMap;
+  WS.rt = rt;
+  WS.room = wsBuildRoom();
+  WS.scenes.room = WS.room;
+  WS.inited = true;
+  wsResize();
+}
+function wsResize() {
+  const rt = WS.rt, canvas = WS.canvas; if (!rt || !canvas) return;
+  const w = Math.max(2, canvas.clientWidth || innerWidth), h = Math.max(2, canvas.clientHeight || innerHeight);
+  const pr = rt.getPixelRatio();
+  if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) rt.setSize(w, h, false);
+  const a = w / h;
+  for (const k in WS.scenes) {
+    const sc = WS.scenes[k];
+    if (sc && sc.cam && Math.abs(sc.cam.aspect - a) > 0.002) { sc.cam.aspect = a; sc.cam.updateProjectionMatrix(); }
+  }
+}
+function wsSetMode(mode) {
+  WS.mode = mode;
+  const el = $('workshop'); if (el) el.setAttribute('data-mode', mode);
+  WS.cur = WS.scenes[mode] || WS.room;
+}
+function wsLoopStart() {
+  if (WS.raf) return;
+  WS.last = performance.now();
+  const step = (now) => {
+    WS.raf = requestAnimationFrame(step);
+    if (!WS.open) return;
+    const dt = Math.min(0.05, Math.max(0, (now - WS.last) / 1000)); WS.last = now;
+    wsFrame(dt);
+  };
+  WS.raf = requestAnimationFrame(step);
+}
+function wsLoopStop() { if (WS.raf) cancelAnimationFrame(WS.raf); WS.raf = 0; }
+function wsFrame(dt) {
+  if (!WS.rt) return;
+  wsResize();
+  if (WS.game && WS.game.update) WS.game.update(dt);
+  const sc = WS.cur;
+  if (!sc) return;
+  if (sc.tick) sc.tick(dt);
+  WS.rt.render(sc.scene, sc.cam);
+}
+/* Sahne kaynağını (geometri + doku) bellekten düşürür — sızıntı olmasın */
+function wsDisposeScene(name) {
+  const sc = WS.scenes[name];
+  if (!sc || name === 'room') return;
+  try {
+    sc.scene.traverse(o => {
+      if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of mats) m.dispose();   // NOT: dokular paylaşımlı olabilir → dispose EDİLMEZ
+    });
+  } catch (_) {}
+  delete WS.scenes[name];
+  if (WS.cur === sc) WS.cur = WS.room;
+}
+/* ---------- 3D: ATÖLYE ODASI ---------- */
+function wsBuildRoom() {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0908);
+  scene.fog = new THREE.FogExp2(0x0b0908, 0.026);
+  const cam = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 240);
+  cam.position.set(8.5, 5.6, 15.5); cam.lookAt(0, 2.4, -2);
+
+  scene.add(new THREE.HemisphereLight(0x54606e, 0x120d09, 0.5));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.10));
+  const key = new THREE.DirectionalLight(0xbfd4ff, 0.35); key.position.set(-9, 13, 7); scene.add(key);
+
+  // ZEMİN (metal plakalar) + DUVARLAR
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(50, 36), withTexture(M(0x24272c, 0.82, 0.62), 'metal', 7, 5));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  const grid = new THREE.GridHelper(50, 25, 0x3a4046, 0x2a2e33);
+  grid.position.y = 0.01; grid.material.opacity = 0.35; grid.material.transparent = true; scene.add(grid);
+  const wallMat = withTexture(M(0x39332c, 0.96, 0.05), 'plaster', 9, 5);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(50, 18), wallMat); back.position.set(0, 9, -18); back.receiveShadow = true; scene.add(back);
+  const left = new THREE.Mesh(new THREE.PlaneGeometry(36, 18), wallMat); left.rotation.y = Math.PI / 2; left.position.set(-25, 9, 0); left.receiveShadow = true; scene.add(left);
+  const right = left.clone(); right.rotation.y = -Math.PI / 2; right.position.set(25, 9, 0); right.receiveShadow = true; scene.add(right);
+
+  const furnace = wsRoomFurnace();
+  furnace.group.position.set(-10, 0, -11); scene.add(furnace.group);
+  const props = wsRoomProps(); scene.add(props.group);
+
+  const anvil = buildAnvilModel(); anvil.position.set(-1.2, 0, 0.5); anvil.scale.setScalar(1.7); scene.add(anvil);
+
+  // Toz zerreleri
+  const dg = new THREE.BufferGeometry(); const dp = [];
+  for (let i = 0; i < 220; i++) dp.push(rnd(-20, 20), rnd(0.5, 12), rnd(-16, 12));
+  dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3));
+  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffd9a8, size: 0.05, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(dust);
+
+  const tick = (dt) => {
+    const ang = 0.35 + Math.sin(T * 0.05) * 0.45;
+    cam.position.set(Math.sin(ang) * 14 + 1.5, 5.4 + Math.sin(T * 0.7) * 0.16, Math.cos(ang) * 14 + 4);
+    cam.lookAt(0, 2.3, -3);
+    // ocak parıltısı
+    const fl = 1.55 + Math.sin(T * 8.3) * 0.22 + Math.sin(T * 3.1) * 0.14;
+    if (furnace.glow) furnace.glow.material.emissiveIntensity = fl;
+    if (furnace.light) furnace.light.intensity = 26 + fl * 7;
+    if (furnace.coals) furnace.coals.material.emissiveIntensity = 0.9 + fl * 0.25;
+    if (furnace.embers) {
+      const p = furnace.embers.geometry.attributes.position; const a = p.array;
+      for (let i = 0; i < a.length; i += 3) {
+        a[i + 1] += dt * (0.6 + (i % 7) * 0.12);
+        a[i] += Math.sin(T * 1.3 + i) * dt * 0.35;
+        if (a[i + 1] > 7) { a[i + 1] = 0.4; a[i] = rnd(-1.4, 1.4); a[i + 2] = rnd(-1.4, 1.4); }
+      }
+      p.needsUpdate = true;
+    }
+    dust.rotation.y += dt * 0.01;
+    if (props.lamps) props.lamps.forEach((l, i) => { l.rotation.z = Math.sin(T * 0.9 + i) * 0.045; });
+  };
+  return { scene, cam, tick };
+}
+/* ---------- 3D: dev eritme ocağı (oda dekoru) ---------- */
+function wsRoomFurnace() {
+  const group = new THREE.Group();
+  const stone = withTexture(M(0x4a423a, 0.95, 0.06), 'stone', 3, 3);
+  const metal = withTexture(M(0x2b2f34, 0.55, 0.8), 'metal', 2, 2);
+  group.add(mbox(6.2, 5.4, 4.6, stone, 0, 2.7, 0));                    // gövde
+  group.add(mbox(3.6, 3.0, 0.5, metal, 0, 2.2, 2.32));                 // ağız çerçevesi
+  group.add(mbox(3.0, 2.5, 0.2, M(0x0a0604, 1), 0, 2.2, 2.55));       // koyu iç
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.2),
+    new THREE.MeshStandardMaterial({ color:0xff5a1e, emissive:0xff6a1e, emissiveIntensity:1.6, roughness:0.6 }));
+  glow.position.set(0, 2.1, 2.62); group.add(glow);
+  const coals = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8),
+    new THREE.MeshStandardMaterial({ color:0x3a1206, emissive:0xff4a10, emissiveIntensity:1.0, roughness:0.9 }));
+  coals.scale.set(1.5, 0.5, 0.8); coals.position.set(0, 1.05, 2.35); group.add(coals);
+  group.add(mcyl(0.8, 0.95, 5.5, metal, 0, 7.6, 0, 14));               // baca
+  group.add(mcyl(0.95, 0.95, 0.4, metal, 0, 10.3, 0, 14));
+  group.add(mcyl(0.22, 0.22, 3.2, metal, 2.4, 1.3, 1.9, 10)).rotation; // boru (görsel)
+  const pipe = mcyl(0.22, 0.22, 3.6, metal, 3.4, 1.6, 1.6, 10); pipe.rotation.z = Math.PI / 2; group.add(pipe);
+  const light = new THREE.PointLight(0xff7a2e, 30, 28, 2.0); light.position.set(0, 2.7, 3.6); group.add(light);
+  const eg = new THREE.BufferGeometry(); const ep = [];
+  for (let i = 0; i < 70; i++) ep.push(rnd(-1.2, 1.2), rnd(0.5, 5), rnd(-0.6, 0.6));
+  eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+  const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color:0xffa040, size:0.12, transparent:true,
+    opacity:0.9, blending:THREE.AdditiveBlending, depthWrite:false }));
+  embers.position.set(0, 0, 2.45); group.add(embers);
+  group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group, glow, coals, light, embers };
+}
+/* ---------- 3D: tezgah, aletler, lambalar, sandık/varil ---------- */
+function wsRoomProps() {
+  const group = new THREE.Group();
+  const wood = withTexture(M(0x6a4a28, 0.85, 0.05), 'plank', 2, 2);
+  const metal = withTexture(M(0x33383e, 0.5, 0.8), 'metal', 2, 2);
+  const iron = M(0x24282d, 0.6, 0.6);
+  const lamps = [];
+
+  const bench = new THREE.Group(); bench.position.set(11, 0, 2.5);
+  bench.add(mbox(7, 0.32, 2.7, wood, 0, 2.4, 0));
+  [[-3.1, -1.05], [3.1, -1.05], [-3.1, 1.05], [3.1, 1.05]].forEach(([x, z]) => bench.add(mbox(0.3, 2.4, 0.3, metal, x, 1.2, z)));
+  bench.add(mbox(0.95, 0.55, 0.65, metal, 2.4, 2.8, 0));                    // mengene
+  bench.add(mcyl(0.07, 0.07, 2.4, metal, -1.8, 2.62, 0.2, 8).rotateZ(Math.PI / 2));
+  bench.add(mbox(1.1, 0.12, 0.5, iron, 0.4, 2.56, 0.4));                    // metal levha
+  group.add(bench);
+
+  const rack = new THREE.Group(); rack.position.set(-3, 4.8, -17.4);
+  rack.add(mbox(9.5, 0.22, 0.22, metal, 0, 0, 0));
+  for (let i = 0; i < 6; i++) {
+    const t = new THREE.Group(); t.position.x = -4 + i * 1.6;
+    t.add(mcyl(0.05, 0.05, 1.1, wood, 0, -0.6, 0, 6));
+    t.add(mbox(0.52, 0.22, 0.22, iron, 0, -1.15, 0));
+    rack.add(t);
+  }
+  group.add(rack);
+
+  [[-7, 6], [8, 5.5]].forEach(([x, z]) => {
+    const lp = new THREE.Group(); lp.position.set(x, 0, z);
+    lp.add(mcyl(0.03, 0.03, 4.2, iron, 0, 9, 0, 6));
+    lp.add(mcyl(0.15, 0.55, 0.5, iron, 0, 6.6, 0, 12));
+    lp.add(msph(0.16, new THREE.MeshStandardMaterial({ color:0xffc070, emissive:0xffa040, emissiveIntensity:2.4 }), 0, 6.45, 0));
+    const pl = new THREE.PointLight(0xffb060, 18, 22, 2.0); pl.position.set(0, 6.15, 0); lp.add(pl);
+    group.add(lp); lamps.push(lp);
+  });
+
+  // sandıklar
+  const crateMat = withTexture(M(0x8a5f36, 0.88, 0.05), 'plank', 2, 2);
+  [[-17, -7, 0.9], [-16, -7.1, 0.6], [16, -8, 1.0], [15.2, -7.6, 0.7]].forEach(([x, z, s]) => {
+    const c = new THREE.Group(); c.position.set(x, 0, z); c.scale.setScalar(s);
+    c.add(mbox(1.4, 1.2, 1.4, crateMat, 0, 0.6, 0));
+    c.add(mbox(1.44, 0.12, 1.44, iron, 0, 1.15, 0));
+    c.add(mbox(1.44, 0.12, 1.44, iron, 0, 0.12, 0));
+    group.add(c);
+  });
+  // variller
+  [[17, -3], [-18, -2]].forEach(([x, z]) => {
+    const b = new THREE.Group(); b.position.set(x, 0, z);
+    b.add(mcyl(0.55, 0.55, 1.3, wood, 0, 0.65, 0, 14));
+    b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.35, 0, 14));
+    b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.95, 0, 14));
+    group.add(b);
+  });
+  // arka duvar boruları
+  for (let i = 0; i < 3; i++) {
+    const p = mcyl(0.16, 0.16, 34, metal, 0, 9.5 + i * 0.7, -17.2, 10); p.rotation.z = Math.PI / 2; group.add(p);
+  }
+  group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group, lamps };
+}
+/* ---------- HUD YARDIMCILARI ---------- */
+let wgWarnEl = null;
+function wgSetSteps(active) {
+  const el = $('wgSteps'); if (!el) return;
+  const names = ['Yıkama', 'Eritme', 'Presleme'];
+  el.innerHTML = names.map((n, i) => {
+    const cls = i < active ? 'done' : (i === active ? 'cur' : '');
+    return '<span class="wg-step ' + cls + '"><span class="n">' + (i < active ? '✓' : (i + 1)) + '</span>' + n + '</span>';
+  }).join('');
+}
+function wgSetCenter(title, desc) {
+  const el = $('wgCenter'); if (!el) return;
+  el.innerHTML = '<div class="wg-title">' + title + '</div>' + (desc ? '<div class="wg-desc">' + desc + '</div>' : '');
+}
+function wgBottom(html) { const el = $('wgBottom'); if (el) el.innerHTML = html; return el; }
+function wgWarn(msg) {
+  const hud = $('wgHud'); if (!hud) return;
+  if (!wgWarnEl) { wgWarnEl = document.createElement('div'); wgWarnEl.className = 'wg-warn'; hud.appendChild(wgWarnEl); }
+  wgWarnEl.textContent = msg; wgWarnEl.classList.add('show');
+  clearTimeout(wgWarnEl._t); wgWarnEl._t = setTimeout(() => wgWarnEl.classList.remove('show'), 1500);
+}
+
+/* ---------- CEVHER SEÇİM EKRANI ---------- */
+function closeOrePicker() {
+  const pick = $('wsPick'); if (pick) pick.classList.remove('open');
+  WS.pickOpen = false;
+}
+function openOrePicker() {
+  const pick = $('wsPick'), grid = $('wspGrid'); if (!pick || !grid) return;
+  const cnt = new Map();
+  for (const it of inv) { if (it.t !== 'ore') continue; cnt.set(it.name, (cnt.get(it.name) | 0) + 1); }
+  const list = [];
+  cnt.forEach((n, name) => { const o = ORES.find(x => x.name === name); if (o) list.push({ o, n }); });
+  list.sort((a, b) => b.o.value - a.o.value);
+  grid.innerHTML = '';
+  if (!list.length) {
+    const e = document.createElement('div'); e.className = 'ws-empty'; e.style.gridColumn = '1/-1';
+    e.innerHTML = '<div class="e-ico">⛏️</div>İşlenecek cevher yok. Sandık aç ya da maden topla.';
+    grid.appendChild(e);
+  } else {
+    for (const { o, n } of list) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'wsp-ore';
+      b.innerHTML = '<span class="o-qty">×' + n + '</span><img src="' + invPhoto('ore', o.name) + '" alt="">'
+        + '<div class="o-name">' + esc(o.name) + '</div>'
+        + '<div class="o-meta"><span class="o-rare">' + RARITY[o.r] + '</span><span>' + fmt(o.value) + ' ₺</span></div>'
+        + '<div class="o-meta"><span>Külçe</span><span style="color:#ffb35a">' + fmt(o.value * INGOT_MUL) + ' ₺</span></div>';
+      b.addEventListener('click', () => { closeOrePicker(); startCraftOre(o.name); });
+      grid.appendChild(b);
+    }
+  }
+  pick.classList.add('open'); WS.pickOpen = true;
+}
+
+/* ---------- MİNİGAME GİRİŞ / ÇIKIŞ ---------- */
+function wsEnterGameMode() {
+  const el = $('workshop'); if (el) el.classList.add('ws-game');
+  closeOrePicker();
+  const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
+}
+function wsExitGame(refund) {
+  const g = WS.game;
+  if (g) {
+    if (refund && g.oreName && !g.completed) giveBackOre(g.oreName);   // iptal → cevher iade
+    if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  }
+  WS.game = null;
+  ['wash', 'smelt', 'press', 'reward'].forEach(wsDisposeScene);
+  const el = $('workshop'); if (el) el.classList.remove('ws-game');
+  const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
+  const spray = $('wgSpray'); if (spray) spray.style.display = '';
+  wsSetMode('room');
+}
+function startCraftOre(oreName) {
+  if (!workshop.owned) return;
+  const idx = inv.findIndex(x => x.t === 'ore' && x.name === oreName);
+  if (idx < 0) { toast('⛏️ Bu cevher artık yok'); return; }
+  const ore = ORES.find(x => x.name === oreName); if (!ore) return;
+  inv.splice(idx, 1);                                  // cevher rezerve edilir (çift harcama yok)
+  const def = ingotDefForOre(oreName) || { name: ingotNameFor(oreName), value: Math.round(ore.value * INGOT_MUL), col: ore.col, r: ore.r };
+  WS.game = { oreName, ore, def, completed:false, quality:'normal', heatQuality:1, pressQuality:1, stage:0 };
+  wsEnterGameMode();
+  startWashStage();
+}
+/* ---------- MİNİGAME 1: CEVHER YIKAMA (gerçek yüzey temizleme) ---------- */
+function wsBuildWash(g) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0d12);
+  scene.fog = new THREE.FogExp2(0x0a0d12, 0.03);
+  const cam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 0.45, 5.5); cam.lookAt(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x0a0f14, 1.15));
+  const key = new THREE.DirectionalLight(0xfff2dd, 2.4); key.position.set(3, 5, 4); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x66aaff, 1.5); rim.position.set(-5, 2, -4); scene.add(rim);
+  const cool = new THREE.PointLight(0x66c8ff, 14, 20, 2); cool.position.set(-2, 1.6, 3); scene.add(cool);
+
+  const geo = new THREE.IcosahedronGeometry(1.55, 5);
+  const pos = geo.attributes.position; const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const d = 1 + (Math.sin(v.x * 3.1 + v.y * 2.2) * 0.08 + Math.sin(v.z * 2.7 + v.y * 3.3) * 0.07 + Math.sin(v.x * 5.3 + v.z * 4.1) * 0.045);
+    v.multiplyScalar(d); pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+
+  const D = 512, C = 128;
+  const cv = document.createElement('canvas'); cv.width = D; cv.height = D; const dctx = cv.getContext('2d', { willReadFrequently: true });
+  const cov = document.createElement('canvas'); cov.width = C; cov.height = C; const cctx = cov.getContext('2d', { willReadFrequently: true });
+  const base = new THREE.Color(g.ore.col);
+  const oreCss = '#' + base.getHexString();
+  const litCss = '#' + base.clone().lerp(new THREE.Color(0xffffff), 0.55).getHexString();
+  const cleanCss = '#' + base.clone().lerp(new THREE.Color(0xffffff), 0.2).getHexString();
+  const wetCss = 'rgba(200,236,255,.34)';
+  dctx.fillStyle = oreCss; dctx.fillRect(0, 0, D, D);
+  for (let i = 0; i < 900; i++) { dctx.fillStyle = 'rgba(255,255,255,' + rnd(0.03, 0.16).toFixed(2) + ')'; dctx.fillRect(Math.random() * D, Math.random() * D, rnd(1, 3), rnd(1, 3)); }
+  dctx.fillStyle = 'rgba(34,27,21,.5)'; dctx.fillRect(0, 0, D, D);
+  for (let i = 0; i < 520; i++) {
+    const x = Math.random() * D, y = Math.random() * D, r = rnd(D * 0.012, D * 0.07);
+    const g2 = dctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+    g2.addColorStop(0, 'rgba(46,36,26,' + rnd(0.28, 0.72).toFixed(2) + ')');
+    g2.addColorStop(1, 'rgba(46,36,26,0)');
+    dctx.fillStyle = g2; dctx.beginPath(); dctx.arc(x, y, r, 0, Math.PI * 2); dctx.fill();
+  }
+  for (let i = 0; i < 220; i++) {
+    const x = Math.random() * D, y = Math.random() * D, r = rnd(D * 0.03, D * 0.10);
+    dctx.fillStyle = 'rgba(24,19,15,' + rnd(0.2, 0.5).toFixed(2) + ')';
+    dctx.beginPath(); dctx.ellipse(x, y, r, r * rnd(0.5, 1), rnd(0, 3), 0, Math.PI * 2); dctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.36, metalness: 0.76, emissive: base.clone().multiplyScalar(0.09) });
+  const pivot = new THREE.Group(); scene.add(pivot);
+  const ore = new THREE.Mesh(geo, mat); ore.castShadow = true; pivot.add(ore);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(2.3, 40), new THREE.MeshBasicMaterial({ color: 0x05070a, transparent: true, opacity: 0.5 }));
+  disc.rotation.x = -Math.PI / 2; disc.position.y = -2.05; scene.add(disc);
+
+  let cleaned = 0, running = true, lastMeasure = 0;
+  const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+  const canvas = WS.canvas, drops = $('wgDrops'), spray = $('wgSpray');
+  let drag = false, lastX = 0, lastY = 0;
+
+  /* ---- 3D FISFIS (sprey) + su jeti + 3D damlalar ---- */
+  const sprayer = buildSprayerModel(curSprayIdx());
+  sprayer.scale.setScalar(0.8);
+  sprayer.position.set(1.15, -0.95, 2.85);
+  sprayer.rotation.set(0.0, -0.5, 0.25);
+  scene.add(sprayer);
+  const tip = new THREE.Vector3(1.32, 0.02, 2.7);
+  const jetMat = new THREE.MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.05, 1, 8, 1, true), jetMat);
+  jet.visible = false; scene.add(jet);
+  const mistMat = new THREE.MeshBasicMaterial({ color: 0xd6f2ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mist = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), mistMat);
+  mist.visible = false; scene.add(mist);
+  const UP = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3();
+  const ND = 96, dPos = new Float32Array(ND * 3), dVel = new Float32Array(ND * 3), dLife = new Float32Array(ND);
+  for (let i = 0; i < ND; i++) dPos[i * 3 + 1] = -999;
+  const dGeo = new THREE.BufferGeometry(); dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+  const dPoints = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: 0xbfe6ff, size: 0.05, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  dPoints.frustumCulled = false; scene.add(dPoints);
+  let dHead = 0, lastSpray = 0;
+  const sprayFx = {
+    aim(p) {
+      if (!p) { jet.visible = false; mist.visible = false; return; }
+      _dir.copy(p).sub(tip);
+      const len = _dir.length(); if (len < 0.02) return;
+      const bm = Math.max(0.6, curSprayer().radius);
+      jet.visible = true;
+      jet.position.copy(tip).addScaledVector(_dir, 0.5);
+      jet.scale.set(bm, len, bm);
+      jet.quaternion.setFromUnitVectors(UP, _dir.clone().normalize());
+      mist.visible = true; mist.position.copy(p);
+      mist.scale.setScalar(0.55 * bm * (0.9 + Math.random() * 0.3));
+      lastSpray = performance.now();
+    },
+    burst(p) {
+      for (let k = 0; k < 3; k++) {
+        const j = dHead; dHead = (dHead + 1) % ND;
+        dPos[j * 3] = p.x + rnd(-0.08, 0.08);
+        dPos[j * 3 + 1] = p.y + rnd(-0.08, 0.08);
+        dPos[j * 3 + 2] = p.z + rnd(-0.08, 0.08);
+        const a = Math.random() * 6.283, sp = rnd(0.4, 1.2);
+        dVel[j * 3] = Math.cos(a) * sp; dVel[j * 3 + 1] = rnd(0.4, 1.1); dVel[j * 3 + 2] = Math.sin(a) * sp;
+        dLife[j] = rnd(0.25, 0.5) + (curSprayer().radius - 1) * 0.06;
+      }
+      dGeo.attributes.position.needsUpdate = true;
+    },
+    update(dt) {
+      let any = false;
+      for (let i = 0; i < ND; i++) {
+        if (dLife[i] > 0) {
+          dLife[i] -= dt;
+          dPos[i * 3] += dVel[i * 3] * dt;
+          dPos[i * 3 + 1] += dVel[i * 3 + 1] * dt;
+          dPos[i * 3 + 2] += dVel[i * 3 + 2] * dt;
+          dVel[i * 3 + 1] -= 4.5 * dt;
+          if (dLife[i] <= 0) dPos[i * 3 + 1] = -999;
+          any = true;
+        }
+      }
+      if (any) dGeo.attributes.position.needsUpdate = true;
+      if (performance.now() - lastSpray > 160) { jet.visible = false; mist.visible = false; }
+    }
+  };
+  function measureClean() {
+    let num = 0, den = 0;
+    try {
+      const data = cctx.getImageData(0, 0, C, C).data;
+      for (let y = 0; y < C; y++) {
+        const w = Math.sin(((y + 0.5) / C) * Math.PI);
+        let rc = 0;
+        for (let x = 0; x < C; x++) if (data[(y * C + x) * 4 + 3] > 10) rc++;
+        num += w * rc; den += w * C;
+      }
+    } catch (_) { return cleaned; }
+    return den > 0 ? num / den : 0;
+  }
+  function spawnDrop(cx, cy) {
+    if (!drops) return;
+    const d = document.createElement('div'); d.className = 'wg-drop';
+    d.style.left = (cx + rnd(-12, 12)) + 'px'; d.style.top = (cy + rnd(-8, 6)) + 'px';
+    drops.appendChild(d);
+    while (drops.childElementCount > 44) drops.removeChild(drops.firstChild);
+    setTimeout(() => { if (d.parentNode) d.remove(); }, 620);
+  }
+  function paint(uvx, uvy) {
+    const bm = Math.max(0.6, curSprayer().radius);
+    const x = uvx * D, y = (1 - uvy) * D, rad = D * 0.075 * bm;
+    const grad = dctx.createRadialGradient(x - rad * 0.3, y - rad * 0.3, rad * 0.12, x, y, rad);
+    grad.addColorStop(0, litCss); grad.addColorStop(0.62, cleanCss); grad.addColorStop(1, cleanCss);
+    dctx.save(); dctx.fillStyle = grad;
+    dctx.beginPath(); dctx.arc(x, y, rad, 0, Math.PI * 2); dctx.fill();
+    dctx.fillStyle = wetCss; dctx.beginPath(); dctx.arc(x - rad * 0.2, y - rad * 0.25, rad * 0.4, 0, Math.PI * 2); dctx.fill();
+    dctx.restore(); tex.needsUpdate = true;
+    cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.arc(uvx * C, (1 - uvy) * C, C * 0.064 * bm, 0, Math.PI * 2); cctx.fill();
+  }
+  function hitAt(e) {
+    const r = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ndc, cam);
+    const hits = ray.intersectObject(ore, false);
+    return hits.length ? hits[0] : null;
+  }
+  function onMove(e) {
+    if (!running) return;
+    if (drag) {
+      pivot.rotation.y += (e.clientX - lastX) * 0.011;
+      pivot.rotation.x += (e.clientY - lastY) * 0.011;
+      lastX = e.clientX; lastY = e.clientY; wsSpraySfx(); return;
+    }
+    const hit = hitAt(e);
+    if (hit && hit.uv) { paint(hit.uv.x, hit.uv.y); sprayFx.aim(hit.point); sprayFx.burst(hit.point); wsSpraySfx(); }
+    else sprayFx.aim(null);
+  }
+  function onDown(e) {
+    if (!running) return;
+    if (e.button === 2) { drag = true; lastX = e.clientX; lastY = e.clientY; e.preventDefault(); }
+    else { const hit = hitAt(e); if (hit && hit.uv) { paint(hit.uv.x, hit.uv.y); sprayFx.aim(hit.point); sprayFx.burst(hit.point); wsSpraySfx(); } }
+  }
+  function onUp() { drag = false; }
+  function onCtx(e) { e.preventDefault(); }
+  function onLeave() { drag = false; }
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('contextmenu', onCtx);
+  canvas.addEventListener('pointerleave', onLeave);
+
+  return {
+    scene, cam, get cleaned() { return cleaned; },
+    spinBy(d) { pivot.rotation.y += d; },
+    pitchBy(d) { pivot.rotation.x += d; },
+    update(dt) {
+      if (!running) return;
+      dt = dt || 0.016;
+      pivot.position.y = Math.sin(T * 1.2) * 0.03;
+      sprayFx.update(dt);
+      const now = performance.now();
+      if (now - lastMeasure > 150) { lastMeasure = now; cleaned = Math.min(1, measureClean() / 0.97); }
+    },
+    cleanup() {
+      running = false;
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('contextmenu', onCtx);
+      canvas.removeEventListener('pointerleave', onLeave);
+      if (drops) drops.innerHTML = '';
+    }
+  };
+}
+/* ---------- su püskürtme sesi (kısa gürültü patlaması) ---------- */
+function wsSpraySfx() {
+  if (!AC || muted) return;
+  const now = performance.now();
+  if (now - (wsSpraySfx._t || 0) < 120) return; wsSpraySfx._t = now;
+  try {
+    const s = AC.createBufferSource(); s.buffer = audio.brown;
+    const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1600;
+    const g = AC.createGain();
+    g.gain.setValueAtTime(0.0001, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.10, AC.currentTime + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.14);
+    s.connect(f).connect(g).connect(audio.uiBus || audio.master || AC.destination);
+    s.start(0, Math.random() * 2); s.stop(AC.currentTime + 0.16);
+  } catch (_) {}
+}
+/* ---------- AŞAMA 1 BAŞLAT ---------- */
+function startWashStage() {
+  const g = WS.game; if (!g) return;
+  g.stage = 0; g.washDone = false;
+  wgSetSteps(0);
+  wgSetCenter('💧 Cevher Yıkama',
+    'Fareyi <b>cevherin üzerinde</b> gezdirerek su püskürt. Kirli bölgeler temizlenir. Sağ tık sürükle veya ↺↻ / ↑↓ düğmeleriyle cevheri her yöne döndür — üst ve alt dahil tüm yüzeyi temizle.');
+  wsDisposeScene('wash');
+  const sc = wsBuildWash(g);
+  WS.scenes.wash = sc;
+  wsSetMode('wash');
+  const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
+  const spray = $('wgSpray');
+  if (spray) { spray.style.left = (innerWidth * 0.5) + 'px'; spray.style.top = (innerHeight * 0.5) + 'px'; }
+  wgBottom(
+    '<div class="wg-row"><span class="wg-k">Temizlik</span><span class="wg-vbig" id="wgCleanPct">0%</span>'
+    + '<div class="wg-prog" id="wgCleanBar" style="flex:1;min-width:160px"><i id="wgCleanFill" style="width:0%"></i></div></div>'
+    + '<div class="wg-row"><div class="wg-rot"><button id="wgRotL" type="button" title="Sola döndür (yatay)">↺</button><button id="wgRotR" type="button" title="Sağa döndür (yatay)">↻</button><button id="wgRotUp" type="button" title="Yukarı çevir">↑</button><button id="wgRotDown" type="button" title="Aşağı çevir">↓</button></div>'
+    + '<span class="wg-vsub">🖱️ Gezdir = su · Sağ tık sürükle = serbest döndür (üst/alt dahil)</span>'
+    + '<button id="wgWashNext" class="wg-btn green" type="button" disabled>Sonraki: Eritme →</button></div>'
+  );
+  const rotL = $('wgRotL'), rotR = $('wgRotR'), rotUp = $('wgRotUp'), rotDown = $('wgRotDown'), next = $('wgWashNext');
+  if (rotL) rotL.addEventListener('click', () => sc.spinBy(-0.55));
+  if (rotR) rotR.addEventListener('click', () => sc.spinBy(0.55));
+  if (rotUp) rotUp.addEventListener('click', () => sc.pitchBy(0.55));
+  if (rotDown) rotDown.addEventListener('click', () => sc.pitchBy(-0.55));
+  if (next) next.addEventListener('click', () => { if (g.washDone && g.stage === 0) startSmeltStage(); });
+  g.update = (dt) => {
+    sc.update(dt || 0.016);
+    const p = sc.cleaned;
+    const pctEl = $('wgCleanPct'), fill = $('wgCleanFill'), bar = $('wgCleanBar');
+    if (pctEl) { const t = Math.round(p * 100) + '%'; if (pctEl.textContent !== t) pctEl.textContent = t; }
+    if (fill) fill.style.width = (p * 100) + '%';
+    if (bar) bar.classList.toggle('ok', p >= 1);
+    if (next) next.disabled = p < 1;
+    if (p >= 1 && !g.washDone) {
+      g.washDone = true;
+      wgWarn('✨ Cevher tertemiz! “Sonraki”ye bas');
+      beep();
+    }
+  };
+  g.cleanup = () => { if (sc.cleanup) sc.cleanup(); };
+}
+/* ---------- MİNİGAME 2: ERİTME (fırın + pota + ısıtma) ---------- */
+function wsBuildSmelt(g) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0705);
+  scene.fog = new THREE.FogExp2(0x0a0705, 0.035);
+  const cam = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 1.8, 6.6); cam.lookAt(0, 1.4, 0);
+  scene.add(new THREE.HemisphereLight(0x6b5a4a, 0x120a06, 0.55));
+  const key = new THREE.DirectionalLight(0xffd8a8, 0.85); key.position.set(3, 6, 5); scene.add(key);
+  const metal = withTexture(M(0x2a2d31, 0.6, 0.8), 'metal', 3, 3);
+  const brick = withTexture(M(0x4a332a, 0.95, 0.05), 'stone', 3, 3);
+  scene.add(mbox(6.2, 0.4, 4, metal, 0, 0.2, 0));
+  scene.add(mbox(4.6, 3.4, 1.6, brick, 0, 2.0, -1.25));
+  scene.add(mbox(5.0, 0.5, 1.9, metal, 0, 3.7, -1.25));
+  const mouthGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.0),
+    new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff5a1e, emissiveIntensity: 1.4, roughness: 0.6 }));
+  mouthGlow.position.set(0, 1.5, 0.18); scene.add(mouthGlow);
+  const lip = mcyl(1.0, 0.95, 0.18, metal, 0, 1.75, 0.55, 22); scene.add(lip);
+  const potMat = new THREE.MeshStandardMaterial({ color: 0x2c2c30, roughness: 0.5, metalness: 0.7, emissive: 0x000000 });
+  scene.add(mcyl(0.82, 0.68, 1.1, potMat, 0, 1.05, 0.55, 22));
+  const oreCol = new THREE.Color(g.ore.col);
+  const molten = new THREE.Mesh(new THREE.CircleGeometry(0.76, 26),
+    new THREE.MeshStandardMaterial({ color: oreCol.clone().lerp(new THREE.Color(0xff7a1e), 0.6).getHex(),
+      emissive: oreCol.clone().lerp(new THREE.Color(0xff6a10), 0.7).getHex(), emissiveIntensity: 0.4, roughness: 0.3, metalness: 0.6 }));
+  molten.rotation.x = -Math.PI / 2; molten.position.set(0, 1.6, 0.55); scene.add(molten);
+  const oreBit = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34, 0),
+    new THREE.MeshStandardMaterial({ color: oreCol.getHex(), roughness: 0.75, metalness: 0.3, emissive: oreCol.clone().multiplyScalar(0.15) }));
+  oreBit.position.set(0, 1.35, 0.55); scene.add(oreBit);
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8a2e, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flames = new THREE.Group(); flames.position.set(0, 1.1, 0.55);
+  for (let i = 0; i < 8; i++) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.16, rnd(0.5, 0.95), 6), flameMat);
+    c.position.set(rnd(-0.55, 0.55), rnd(0.25, 0.8), rnd(-0.35, 0.35)); flames.add(c);
+  }
+  scene.add(flames);
+  const light = new THREE.PointLight(0xff7a2e, 18, 18, 2.0); light.position.set(0, 1.6, 1.8); scene.add(light);
+  const eg = new THREE.BufferGeometry(); const ep = [];
+  for (let i = 0; i < 80; i++) ep.push(rnd(-1.4, 1.4), rnd(1.0, 3.4), rnd(-0.4, 0.6));
+  eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+  const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xffb060, size: 0.07, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(embers);
+  let heat = 0.2;
+  return {
+    scene, cam,
+    setHeat(k) {
+      heat = clamp(k, 0, 1);
+      molten.material.emissiveIntensity = 0.4 + heat * 3.4;
+      mouthGlow.material.emissiveIntensity = 0.8 + heat * 2.8;
+      light.intensity = 12 + heat * 60;
+      potMat.emissive.setRGB(heat * 0.55, heat * 0.18, 0);
+      flames.scale.setScalar(0.7 + heat * 0.8);
+      flames.visible = heat > 0.12;
+      oreBit.visible = heat < 0.9;
+    },
+    tick(dt) {
+      flames.rotation.y += dt * 0.6;
+      const p = embers.geometry.attributes.position; const a = p.array;
+      for (let i = 0; i < a.length; i += 3) {
+        a[i + 1] += dt * (0.5 + heat * 1.6) * (0.6 + (i % 5) * 0.15);
+        a[i] += Math.sin(T * 2 + i) * dt * 0.3;
+        if (a[i + 1] > 4.2) { a[i + 1] = 1.0; a[i] = rnd(-1.3, 1.3); }
+      }
+      p.needsUpdate = true;
+    }
+  };
+}
+/* ---------- AŞAMA 2 BAŞLAT ---------- */
+function startSmeltStage() {
+  const g = WS.game; if (!g || g.stage !== 0) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  wsDisposeScene('wash');
+  g.stage = 1; g.smeltDone = false;
+  wgSetSteps(1);
+  wgSetCenter('🔥 Eritme', 'Fareyi <b>basılı tutarak</b> körüğü pompalayıp fırını ısıt. Sıcaklığı <b>850–1000°C</b> aralığında tut — bu aralıkta metal erir. Bırakınca fırın soğur.');
+  const sc = wsBuildSmelt(g);
+  WS.scenes.smelt = sc;
+  wsSetMode('smelt');
+  const TMIN = 850, TMAX = 1000, TSAFE = 1120, TABS = 1250;
+  let temp = 20, heating = false, melt = 0, heatQ = 1, done = false, overAcc = 0, lastWarn = 0;
+  sc.setHeat(temp / TABS);
+  wgBottom(
+    '<div class="wg-row"><span class="wg-k">Sıcaklık</span><span class="wg-vbig" id="wgTemp">20°C</span>'
+    + '<span class="wg-vsub" id="wgTempHint">Hedef: 850–1000°C</span></div>'
+    + '<div class="wg-gauge" id="wgGauge"><div class="zg" style="left:68%;width:12%"></div><div class="needle" id="wgNeedle" style="left:1.6%"></div></div>'
+    + '<div class="wg-scale"><span>0°C</span><span>850</span><span>1000</span><span>1250°C</span></div>'
+    + '<div class="wg-row"><span class="wg-k">Erime</span><div class="wg-prog hot" style="flex:1;min-width:150px"><i id="wgMeltFill" style="width:0%"></i></div>'
+    + '<button id="wgSmeltNext" class="wg-btn green" type="button" disabled>Sonraki: Presleme →</button></div>'
+    + '<div class="wg-hold"><kbd>Fare basılı tut</kbd> = ısıt · bırak = soğur</div>'
+  );
+  const canvas = WS.canvas;
+  const onDown = (e) => { if (e.button === 2) return; heating = true; temp = Math.min(TABS, temp + 22); uiClick(); };
+  const onUp = () => { heating = false; };
+  const onLeave = () => { heating = false; };
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointerleave', onLeave);
+  const next = $('wgSmeltNext');
+  if (next) next.addEventListener('click', () => { if (g.smeltDone && g.stage === 1) startPressStage(); });
+
+  g.update = (dt) => {
+    if (!done) {
+      if (heating) temp += 330 * dt; else temp -= 150 * dt;
+      if (temp < 20) temp = 20;
+      if (temp > TABS) temp = TABS;
+      const inBand = temp >= TMIN && temp <= TMAX;
+      if (inBand) melt += dt / 6.5;
+      else if (temp > TSAFE) {
+        melt = Math.max(0, melt - dt * 0.25);
+        overAcc += dt; heatQ = Math.max(0.62, heatQ - dt * 0.07);
+        if (overAcc > 0.6) { overAcc = 0; wgWarn('🔥 AŞIRI ISINMA! Bırak, soğusun'); }
+      } else overAcc = 0;
+      melt = clamp(melt, 0, 1);
+      g.heatQuality = heatQ;
+      sc.setHeat(temp / TABS);
+      const tempEl = $('wgTemp'), needle = $('wgNeedle'), meltFill = $('wgMeltFill'), hint = $('wgTempHint');
+      if (tempEl) { const t = Math.round(temp) + '°C'; if (tempEl.textContent !== t) tempEl.textContent = t; }
+      if (needle) needle.style.left = (temp / TABS * 100) + '%';
+      if (meltFill) meltFill.style.width = (melt * 100) + '%';
+      if (hint) {
+        const txt = inBand ? '✔ İdeal sıcaklık — metal eriyor' : (temp > TSAFE ? '🔥 Çok sıcak! Bırak soğusun' : 'Hedef: 850–1000°C');
+        if (hint.textContent !== txt) { hint.textContent = txt; hint.style.color = inBand ? '#7ef0b0' : (temp > TSAFE ? '#ff8a8a' : '#9fb2c0'); }
+      }
+      if (next) next.disabled = melt < 1;
+      if (melt >= 1) {
+        done = true; g.smeltDone = true;
+        wgWarn('✨ Metal eridi! “Sonraki”ye bas'); beep();
+      }
+    }
+  };
+  g.cleanup = () => {
+    canvas.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointerup', onUp);
+    canvas.removeEventListener('pointerleave', onLeave);
+  };
+}
+/* ---------- MİNİGAME 3: PRESLEME (3D pres + zamanlama) ---------- */
+function wsBuildPress(g) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x090b0e);
+  scene.fog = new THREE.FogExp2(0x090b0e, 0.03);
+  const cam = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 2.0, 7.6); cam.lookAt(0, 1.9, 0);
+  scene.add(new THREE.HemisphereLight(0x8fa0b4, 0x0a0c10, 0.7));
+  const key = new THREE.DirectionalLight(0xd8e6ff, 1.6); key.position.set(4, 7, 6); scene.add(key);
+  const warm = new THREE.PointLight(0xff7a2e, 12, 16, 2); warm.position.set(0, 1.2, 1.8); scene.add(warm);
+  const metal = withTexture(M(0x33383e, 0.5, 0.8), 'metal', 3, 3);
+  const dark = M(0x1d2126, 0.6, 0.6);
+  scene.add(mbox(6.5, 0.4, 4.2, dark, 0, 0.2, 0));
+  scene.add(mbox(2.7, 0.9, 1.9, metal, 0, 0.85, 0));
+  const oreCol = new THREE.Color(g.ore.col);
+  const molTop = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.2),
+    new THREE.MeshStandardMaterial({ color: oreCol.clone().lerp(new THREE.Color(0xff7a1e), 0.6).getHex(),
+      emissive: oreCol.clone().lerp(new THREE.Color(0xff6a10), 0.7).getHex(), emissiveIntensity: 1.6, roughness: 0.35, metalness: 0.7 }));
+  molTop.rotation.x = -Math.PI / 2; molTop.position.set(0, 1.31, 0); scene.add(molTop);
+  [-1.9, 1.9].forEach(x => scene.add(mcyl(0.28, 0.32, 6, metal, x, 3, 0, 14)));
+  scene.add(mbox(4.6, 0.7, 1.4, metal, 0, 6, 0));
+  const ram = new THREE.Group();
+  ram.add(mcyl(0.42, 0.42, 1.6, dark, 0, 0.8, 0, 14));
+  ram.add(mbox(2.4, 0.9, 1.5, metal, 0, 0, 0));
+  ram.position.set(0, 4.6, 0); scene.add(ram);
+  const ingot = buildIngotModel(g.def); ingot.position.set(0, 1.5, 0); ingot.scale.setScalar(0.9); ingot.visible = false; scene.add(ingot);
+  const sg = new THREE.BufferGeometry(); const sp = [];
+  for (let i = 0; i < 90; i++) sp.push(rnd(-1.6, 1.6), rnd(1.3, 1.6), rnd(-1, 1));
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffc060, size: 0.06, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(sparks);
+  return {
+    scene, cam,
+    setRam(k) { ram.position.y = 4.6 - clamp(k, 0, 1) * 3.0; },
+    reveal() { ingot.visible = true; molTop.visible = false; },
+    sparksOn(v) { sparks.material.opacity = v; },
+    tick(dt) {
+      if (sparks.material.opacity > 0.01) {
+        sparks.material.opacity = Math.max(0, sparks.material.opacity - dt * 1.6);
+        const p = sparks.geometry.attributes.position; const a = p.array;
+        for (let i = 0; i < a.length; i += 3) { a[i] += Math.sin(T * 3 + i) * dt * 1.4; a[i + 1] += dt * (0.5 + (i % 5) * 0.4); }
+        p.needsUpdate = true;
+      }
+      if (ingot.visible) ingot.rotation.y += dt * 0.6;
+    }
+  };
+}
+/* ---------- AŞAMA 3 BAŞLAT (zamanlama) ---------- */
+function startPressStage() {
+  const g = WS.game; if (!g || g.stage !== 1) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  wsDisposeScene('smelt');
+  g.stage = 2; g.pressDone = false; g.pressQuality = 0.6;
+  wgSetSteps(2);
+  wgSetCenter('🔨 Presleme',
+    'İlerleyen çubuğu <b>yeşil ideal alanda</b> durdur (butona bas / boşluk). Zamanlama ne kadar isabetliyse külçe o kadar kaliteli çıkar.');
+  const sc = wsBuildPress(g);
+  WS.scenes.press = sc;
+  wsSetMode('press');
+  let marker = 0, dir = 1, speed = 0.95, pressed = false, ramK = 0, revealed = false, done = false;
+  const idealHalf = 0.08, coreHalf = 0.025;
+  wgBottom(
+    '<div class="wg-timing"><div class="ideal"></div><div class="core"></div><div class="knob" id="wgKnob"></div></div>'
+    + '<div class="wg-row"><span class="wg-vsub" id="wgPressHint">Yeşil alanda PRESLE</span>'
+    + '<button id="wgPressBtn" class="wg-btn" type="button">🔨 PRESLE</button></div>'
+  );
+  const knob = $('wgKnob'), btn = $('wgPressBtn'), hint = $('wgPressHint');
+  const doPress = () => {
+    if (pressed || !g) return;
+    pressed = true;
+    const d = Math.abs(marker - 0.5);
+    let q = 0.55, label = 'Iska', col = '#ff8a8a';
+    if (d <= coreHalf) { q = 1.0; label = 'MÜKEMMEL'; col = '#5ff0b4'; }
+    else if (d <= idealHalf) { q = 0.82; label = 'İyi'; col = '#7ef0b0'; }
+    g.pressQuality = q;
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Presleniyor…'; }
+    if (hint) { hint.textContent = 'İsabet: ' + label; hint.style.color = col; }
+    if (knob) knob.classList.toggle('hit', d <= idealHalf);
+    beep();
+  };
+  if (btn) btn.addEventListener('click', doPress);
+  const canvas = WS.canvas;
+  const onCanvasDown = (e) => { if (e.button === 2) return; doPress(); };
+  canvas.addEventListener('pointerdown', onCanvasDown);
+  const onKey = (e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); doPress(); } };
+  window.addEventListener('keydown', onKey);
+
+  g.update = (dt) => {
+    if (!pressed) {
+      marker += dir * speed * dt;
+      if (marker > 1) { marker = 1; dir = -1; }
+      else if (marker < 0) { marker = 0; dir = 1; }
+      if (knob) knob.style.left = (marker * 100) + '%';
+      return;
+    }
+    if (ramK < 1) {
+      ramK = Math.min(1, ramK + dt * 2.6);
+      sc.setRam(ramK);
+      if (ramK >= 0.92 && !revealed) {
+        revealed = true; sc.reveal(); sc.sparksOn(1);
+        wgWarn('💥 Pres indi!'); beep();
+      }
+    } else if (!done) {
+      done = true; g.pressDone = true;
+      const el = $('wgBottom');
+      if (el) {
+        const row = document.createElement('div'); row.className = 'wg-row';
+        const b = document.createElement('button'); b.className = 'wg-btn green'; b.type = 'button';
+        b.textContent = '✨ Külçeyi Gör →'; b.addEventListener('click', startRewardStage);
+        row.appendChild(b); el.appendChild(row);
+      }
+    }
+  };
+  g.cleanup = () => {
+    canvas.removeEventListener('pointerdown', onCanvasDown);
+    window.removeEventListener('keydown', onKey);
+  };
+}
+/* ---------- MİNİGAME 4: ÖDÜL (3D külçe vitrini) ---------- */
+function wsBuildReward(def) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0a0c);
+  const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 1.7, 5.6); cam.lookAt(0, 0.9, 0);
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x101014, 1.15));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 6, 4); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x66aaff, 1.6); rim.position.set(-4, 3, -3); scene.add(rim);
+  const spot = new THREE.SpotLight(0xffe6b0, 70, 22, 0.6, 0.4, 1.2);
+  spot.position.set(0, 6, 2); spot.target.position.set(0, 1, 0); scene.add(spot, spot.target);
+  const metal = withTexture(M(0x2a2f36, 0.4, 0.85), 'metal', 2, 2);
+  scene.add(mcyl(1.5, 1.7, 0.5, metal, 0, 0.25, 0, 32));
+  scene.add(mcyl(1.3, 1.4, 0.3, M(0x1a1e23, 0.6, 0.6), 0, 0.55, 0, 32));
+  const ing = buildIngotModel(def); ing.position.set(0, 1.05, 0); ing.scale.setScalar(1.6); scene.add(ing);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.32, 48),
+    new THREE.MeshBasicMaterial({ color: def.col, transparent: true, opacity: 0.35, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.44; scene.add(ring);
+  const pg = new THREE.BufferGeometry(); const pp = [];
+  for (let i = 0; i < 120; i++) { const a = Math.random() * 6.283, r = rnd(0.2, 2.4); pp.push(Math.cos(a) * r, rnd(0.5, 3.2), Math.sin(a) * r); }
+  pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
+  const parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffe0a0, size: 0.06, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(parts);
+  return {
+    scene, cam,
+    rotate(dt) {
+      ing.rotation.y += dt * 0.9;
+      ing.position.y = 1.05 + Math.sin(T * 1.6) * 0.06;
+      ring.scale.setScalar(1 + Math.sin(T * 2.4) * 0.05);
+      parts.rotation.y += dt * 0.15;
+    }
+  };
+}
+function startRewardStage() {
+  const g = WS.game; if (!g || g.stage !== 2) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  wsDisposeScene('press');
+  g.stage = 3;
+  // Külçeyi TEK SEFER envantere ekle (completed = çift ekleme/iade koruması)
+  if (!g.completed) {
+    inv.push({ t:'ingot', name:g.def.name, value:g.def.value });
+    ingotSeen[g.def.name] = (ingotSeen[g.def.name] | 0) + 1;
+    stats.ingot = (stats.ingot || 0) + 1;
+    g.completed = true;
+    addXp(g.def.r >= 3 ? 12 : 8);
+    saveGame();
+  }
+  const quality = (g.pressQuality || 1) * (g.heatQuality || 1);
+  g.quality = quality;
+  const sc = wsBuildReward(g.def); WS.scenes.reward = sc; wsSetMode('reward');
+  wgSetSteps(3);
+  wgSetCenter('✨ Külçe Döküldü!', 'Saf külçe envanterine eklendi. Limanda <b>×6</b> fiyata satabilirsin.');
+  const qLabel = quality >= 0.95 ? 'Mükemmel' : quality >= 0.75 ? 'İyi' : 'Normal';
+  const qCol = quality >= 0.95 ? '#5ff0b4' : quality >= 0.75 ? '#ffd24a' : '#9fb2c0';
+  wgBottom('<div class="wg-reward"><div class="rw-ico">' + (g.def.r >= 3 ? '💎' : '🔥') + '</div>'
+    + '<div class="rw-name">' + esc(g.def.name) + '</div>'
+    + '<div class="rw-val">' + fmt(g.def.value) + ' ₺ <span style="color:#9fb2c0;font-size:13px">· cevherin ×6</span></div>'
+    + '<div class="rw-tag" style="background:' + qCol + '">' + qLabel + ' kalite</div>'
+    + '<button id="wgFinish" class="wg-btn green" type="button">✔ Envantere Eklendi · Atölyeye Dön</button></div>');
+  const b = $('wgFinish'); if (b) b.addEventListener('click', wsFinishCraft);
+  g.update = (dt) => sc.rotate(dt);
+  g.cleanup = null;
+  beep(); setTimeout(() => { if (WS.game === g) beep(); }, 140);
+}
+function wsFinishCraft() {
+  const g = WS.game;
+  if (g && !g.completed && g.def) {         // güvenlik ağı: külçe eklenmemişse ekle
+    inv.push({ t:'ingot', name:g.def.name, value:g.def.value });
+    g.completed = true;
+  }
+  wsExitGame(false);
+  if (WS.open) { WS.tab = 'ingot'; refreshWorkshopUI(); }
+  saveGame();
+}
+/* ---------- ATÖLYE: olay bağlantıları ---------- */
+function abortMinigame() {
+  wsExitGame(true);                       // iptal → cevher iade (külçe tamamlanmadıysa)
+  if (WS.open) { WS.tab = 'ingot'; refreshWorkshopUI(); }
+}
+{
+  const el = $('workshop');
+  if (el) {
+    el.querySelectorAll('.ws-tab').forEach(b =>
+      b.addEventListener('click', () => setWorkshopTab(b.dataset.wstab)));
+    const x = $('wsClose'); if (x) x.addEventListener('click', closeWorkshop);
+    const gx = $('wgClose'); if (gx) gx.addEventListener('click', abortMinigame);
+    const px = $('wspClose'); if (px) px.addEventListener('click', closeOrePicker);
+    // Modal dışına tıklayınca cevher seçimini kapat
+    const pick = $('wsPick');
+    if (pick) pick.addEventListener('click', (e) => { if (e.target === pick) closeOrePicker(); });
+  }
+  addEventListener('resize', () => { if (WS.open) wsResize(); });
+}
+/* ============================================================
+   ATÖLYE & KÜLÇE ÜRETİMİ — bitiş
+   Veri modeli: init öncesi tanımlı (loadFrom/resetRun uyumlu).
+   3D atölye: wsBuildRoom · Minigame: wsBuildWash/Smelt/Press/Reward
+   ============================================================ */

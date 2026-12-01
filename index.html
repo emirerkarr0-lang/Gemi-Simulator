@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="theme.css?v=1">
 <link rel="stylesheet" href="motion.css?v=8">
 <link rel="stylesheet" href="mobile.css?v=9">
+<link rel="stylesheet" href="workshop.css?v=3">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -304,6 +305,7 @@
         <button class="hb-navbtn" data-hview="cargo" type="button"><i class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 7.5v9L12 21 3 16.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/></svg></i><span><b>KARGO</b><em>İlan &amp; teslimat</em></span></button>
         <button class="hb-navbtn" data-hview="borsa" type="button" aria-pressed="false"><i class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7.5 15l3.5-4 3 3 4.5-6"/></svg></i><span><b>BORSA</b><em>Fiyat &amp; işlem</em></span></button>
         <button class="hb-navbtn" data-hview="repair" type="button"><i class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a3.5 3.5 0 0 0-4.6 4.6l-6 6 1.9 1.9 6-6a3.5 3.5 0 0 0 4.6-4.6l-2 2-1.9-1.9 2-2Z"/></svg></i><span><b>ONARIM</b><em>Tersane</em></span></button>
+        <button class="hb-navbtn hb-navbtn-workshop" data-hview="workshop" type="button"><i class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9l7-4 7 4v12"/><path d="M9 21v-6h6v6"/><path d="M9.5 9.5c0 1.4 1.1 2.5 2.5 2.5s2.5-1.1 2.5-2.5"/></svg></i><span><b>ATÖLYE</b><em>Külçe üretimi</em></span><span class="hb-nav-badge" id="hbWorkshopBadge" hidden>0</span></button>
         <button id="harborClose" class="hb-navbtn hb-navbtn-leave" type="button"><i class="ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10"/><path d="M12 4l6 8h-6"/><path d="M12 6l-6 6h6"/><path d="M4 17.5h16L18 21H6l-2-3.5Z"/></svg></i><span><b>AYRIL</b><em>Denize açıl</em></span></button>
       </nav>
     </div>
@@ -440,8 +442,9 @@
       <button class="menu-btn" data-shop="Gemi Mağazası">Gemi Mağazası</button>
       <button class="menu-btn" data-shop="Olta Mağazası">Olta Mağazası</button>
       <button class="menu-btn" data-shop="Kürek Mağazası">Kürek Mağazası</button>
+      <button class="menu-btn" data-shop="Fısfıs Mağazası">Fısfıs Mağazası</button>
       <button class="menu-btn" data-shop="Gemi Yükseltmeleri">Gemi Yükseltmeleri</button>
-      <button class="menu-btn" data-shop="İşçi Kaptanlar">İşçi Kaptanlar</button>
+      <button class="menu-btn" data-shop="İşçiler">İşçiler</button>
       <button class="menu-btn" data-shop="Eşyalar">Eşyalar</button>
     </div>
     <div class="menu-screen" id="menuSub">
@@ -460,8 +463,64 @@
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
 </div>
 
+<!-- ============================================================
+     ATÖLYE — tam ekran 3D atölye + minigame katmanları
+     ============================================================ -->
+<div id="workshop" data-mode="room" aria-hidden="true">
+  <canvas id="wsCanvas"></canvas>
+  <div class="ws-grade"></div>
+  <header class="ws-top">
+    <div class="ws-brand">
+      <span class="ws-ico">🔥</span>
+      <div class="ws-brandtxt"><div class="ws-name">Atölye</div><div class="ws-sub" id="wsSub">Külçe İşleme Tesisi</div></div>
+    </div>
+    <div class="ws-topright">
+      <div class="ws-money"><span id="wsMoney">0</span> ₺</div>
+      <button id="wsClose" class="ws-x" type="button" title="Atölyeden çık">✕</button>
+    </div>
+  </header>
+
+  <aside class="ws-left">
+    <div class="ws-tabs">
+      <button class="ws-tab active" data-wstab="ship" type="button">🚢 Gemi İşçileri</button>
+      <button class="ws-tab" data-wstab="ingot" type="button">🔥 Külçe İşçileri</button>
+    </div>
+    <div class="ws-scroll">
+      <div class="ws-panel" id="wsPanelShip"></div>
+      <div class="ws-panel" id="wsPanelIngot" hidden></div>
+    </div>
+    <div class="ws-leftfoot" id="wsLeftFoot"></div>
+  </aside>
+
+  <div class="ws-stagehint" id="wsStageHint">Atölye ortamı — sol panelden işçileri yönet</div>
+
+  <!-- MINIGAME HUD (3D tuvalin üzerine biner) -->
+  <div id="wgHud">
+    <header class="wg-top">
+      <div class="wg-steps" id="wgSteps"></div>
+      <button id="wgClose" class="ws-x" type="button" title="Vazgeç">✕</button>
+    </header>
+    <div class="wg-center" id="wgCenter"></div>
+    <div class="wg-bottom" id="wgBottom"></div>
+    <div class="wg-spray" id="wgSpray"><span class="wg-bottle">🧴</span></div>
+    <div class="wg-drops" id="wgDrops"></div>
+  </div>
+
+  <!-- CEVHER SEÇİM EKRANI -->
+  <div id="wsPick">
+    <div class="wsp-card">
+      <div class="wsp-head">
+        <span class="wsp-title">⚒️ Kendin Külçe Yap</span>
+        <button id="wspClose" class="ws-x" type="button" title="Kapat">✕</button>
+      </div>
+      <div class="wsp-sub">Envanterinden bir cevher seç. Sırayla <b>yıka</b>, <b>erit</b> ve <b>presle</b> — sonunda saf külçe envanterine eklenir.</div>
+      <div class="wsp-grid" id="wspGrid"></div>
+    </div>
+  </div>
+</div>
+
 <script src="motion.js?v=1"></script>
 <script src="mobile.js?v=10"></script>
-<script type="module" src="script.js?v=73"></script>
+<script type="module" src="script.js?v=77"></script>
 </body>
 </html>

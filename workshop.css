@@ -1,0 +1,329 @@
+/* ==================================================================
+   ATÖLYE / KÜLÇE ÜRETİM SİSTEMİ — arayüz stilleri
+   Oyunun mevcut koyu-slate + mercan vurgu diliyle uyumludur.
+   ================================================================== */
+
+/* ---- Liman nav rozeti (bekleyen teslimat sayısı) ---- */
+.hb-navbtn{position:relative}
+.hb-nav-badge{
+  position:absolute; top:-7px; right:-7px; min-width:20px; height:20px; padding:0 5px;
+  display:flex; align-items:center; justify-content:center; border-radius:999px;
+  font-family:var(--font-mono,monospace); font-size:11px; font-weight:800; color:#1a0d07;
+  background:linear-gradient(180deg,#ffd24a,#ff8c1a); box-shadow:0 4px 12px rgba(255,140,26,.6);
+  border:1px solid rgba(0,0,0,.25); animation:wsBadgePulse 1.6s ease-in-out infinite;
+}
+.hb-nav-badge[hidden]{display:none}
+@keyframes wsBadgePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.hb-navbtn-workshop i{color:#ff9a4d}
+.hb-navbtn-workshop:hover{border-color:rgba(255,138,63,.6);
+  background:linear-gradient(160deg,rgba(80,40,18,.78),rgba(28,12,6,.82))}
+
+/* ==================================================================
+   ATÖLYE TAM EKRAN KATMANI
+   ================================================================== */
+#workshop{
+  position:fixed; inset:0; z-index:120; display:none; overflow:hidden;
+  color:var(--text,#e9eff3); font-family:var(--font-ui,'Manrope',sans-serif);
+  background:#0a0806;
+}
+#workshop.open{display:block; animation:wsIn .34s cubic-bezier(.22,.9,.35,1) both}
+@keyframes wsIn{from{opacity:0}to{opacity:1}}
+#wsCanvas{position:absolute; inset:0; width:100%; height:100%; display:block}
+.ws-grade{
+  position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(120% 90% at 22% 12%, rgba(255,140,60,.10), transparent 55%),
+    radial-gradient(140% 120% at 80% 100%, rgba(255,90,20,.07), transparent 60%),
+    linear-gradient(90deg, rgba(4,4,6,.72) 0%, rgba(4,4,6,.28) 26%, rgba(4,4,6,0) 52%, rgba(4,4,6,.12) 100%),
+    linear-gradient(180deg, rgba(4,4,6,.55) 0%, rgba(4,4,6,0) 16%, rgba(4,4,6,0) 78%, rgba(4,4,6,.5) 100%);
+}
+.ws-grade::after{content:''; position:absolute; inset:0; opacity:.05; mix-blend-mode:overlay;
+  background:repeating-linear-gradient(0deg, rgba(255,255,255,.5) 0 1px, transparent 1px 3px)}
+
+/* ---- ÜST BAR ---- */
+.ws-top{position:absolute; left:0; right:0; top:0; height:64px; z-index:6;
+  display:flex; align-items:center; justify-content:space-between; gap:14px; padding:0 18px;
+  background:linear-gradient(180deg, rgba(6,5,4,.86), rgba(6,5,4,0)); pointer-events:none}
+.ws-brand{display:flex; align-items:center; gap:12px; pointer-events:auto}
+.ws-ico{width:42px; height:42px; display:flex; align-items:center; justify-content:center; font-size:22px;
+  border-radius:12px; background:radial-gradient(120% 120% at 50% 20%, rgba(255,150,60,.35), rgba(30,14,6,.9));
+  border:1px solid rgba(255,150,70,.4); box-shadow:0 0 22px rgba(255,120,40,.28)}
+.ws-brandtxt .ws-name{font-family:var(--font-display,'Saira Semi Condensed',sans-serif); font-size:20px; font-weight:700; letter-spacing:.04em; line-height:1}
+.ws-brandtxt .ws-sub{font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:#ffb37a; margin-top:3px}
+.ws-topright{display:flex; align-items:center; gap:12px; pointer-events:auto}
+.ws-money{font-family:var(--font-mono,monospace); font-weight:800; font-size:15px; color:#ffd24a;
+  padding:8px 14px; border-radius:11px; background:rgba(6,20,28,.7);
+  border:1px solid rgba(255,210,74,.28); box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.ws-money.neg{color:#ff6b6b; border-color:rgba(255,90,90,.4)}
+.ws-x{width:38px; height:38px; flex-shrink:0; border-radius:10px; cursor:pointer; font-size:15px; font-weight:800;
+  color:#ffe6d2; background:rgba(40,16,10,.72); border:1px solid rgba(255,120,80,.4);
+  transition:transform .14s, background .14s; font-family:inherit}
+.ws-x:hover{background:rgba(150,40,26,.8); transform:rotate(90deg)}
+/* ==================================================================
+   SOL YÖNETİM PANELİ
+   ================================================================== */
+.ws-left{position:absolute; left:16px; top:74px; bottom:16px; z-index:7;
+  width:clamp(292px, 26vw, 366px); display:flex; flex-direction:column; gap:10px;
+  background:linear-gradient(180deg, rgba(18,26,32,.9), rgba(9,14,18,.94));
+  border:1px solid rgba(255,255,255,.1); border-radius:16px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter:blur(16px) saturate(120%); -webkit-backdrop-filter:blur(16px) saturate(120%);
+  padding:12px}
+.ws-tabs{display:grid; grid-template-columns:1fr 1fr; gap:7px; flex-shrink:0}
+.ws-tab{padding:10px 8px; border-radius:11px; cursor:pointer; font-family:inherit; font-size:12.5px; font-weight:800;
+  letter-spacing:.02em; color:#cfe0ee; background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.1); transition:all .15s; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ws-tab:hover{background:rgba(255,138,63,.14); border-color:rgba(255,138,63,.4)}
+.ws-tab.active{color:#1a0d07; background:linear-gradient(180deg,#ffb066,#ff7a2f); border-color:transparent;
+  box-shadow:0 8px 20px -8px rgba(255,122,47,.9)}
+.ws-scroll{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding-right:3px;
+  display:flex; flex-direction:column; gap:9px; scrollbar-width:thin}
+.ws-scroll::-webkit-scrollbar{width:7px}
+.ws-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16); border-radius:9px}
+.ws-panel{display:flex; flex-direction:column; gap:9px}
+.ws-panel[hidden]{display:none}
+.ws-leftfoot{flex-shrink:0; font-size:10.5px; line-height:1.45; color:#9fb2c0; padding-top:2px}
+.ws-leftfoot b{color:#ffd24a}
+
+/* ---- Yönetim kartları ---- */
+.wsw-card{display:flex; flex-direction:column; gap:8px; padding:9px; border-radius:12px;
+  background:linear-gradient(160deg, rgba(20,32,42,.85), rgba(9,16,22,.9));
+  border:1px solid rgba(255,255,255,.09); transition:border-color .15s, transform .15s}
+.wsw-card:hover{border-color:rgba(255,138,63,.4)}
+.wsw-top{display:flex; gap:10px; align-items:center}
+.wsw-img{width:58px; height:58px; flex-shrink:0; border-radius:10px; object-fit:contain;
+  background:radial-gradient(120% 120% at 50% 15%, rgba(255,150,70,.18), rgba(8,14,20,.85));
+  border:1px solid rgba(255,255,255,.08)}
+.wsw-info{flex:1; min-width:0}
+.wsw-name{font-size:13.5px; font-weight:800; color:#f2f7fb; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.wsw-role{font-size:10.5px; font-weight:700; color:#ffb37a; letter-spacing:.02em; margin-top:1px}
+.wsw-st{display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:700; margin-top:4px; color:#a9c6dd}
+.wsw-dot{width:8px; height:8px; border-radius:50%; background:#7f8a94; flex-shrink:0}
+.wsw-dot.sailing{background:#37c98f; box-shadow:0 0 8px rgba(55,201,143,.8); animation:wswPulse 1.2s infinite}
+.wsw-dot.working{background:#ff9a4d; box-shadow:0 0 8px rgba(255,154,77,.9); animation:wswPulse 1s infinite}
+.wsw-dot.rest{background:#8a97a3}
+@keyframes wswPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.wsw-stats{display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; font-size:10.5px; color:#b9cddc}
+.wsw-stats b{color:#eaf6ff; font-weight:800}
+.wsw-stats .val-pos{color:#7ef0b0}
+.wsw-actions{display:flex; gap:6px}
+.wsw-btn{flex:1; padding:8px 10px; border-radius:9px; cursor:pointer; font-family:inherit; font-size:11.5px; font-weight:800;
+  letter-spacing:.02em; transition:all .14s; border:1px solid transparent}
+.wsw-btn.go{color:#062a1c; background:linear-gradient(180deg,#5ff0b4,#22c98a); box-shadow:0 6px 16px -8px rgba(34,201,138,.9)}
+.wsw-btn.go:hover{filter:brightness(1.08); transform:translateY(-1px)}
+.wsw-btn.stop{color:#ffd9d2; background:rgba(150,40,30,.5); border-color:rgba(255,110,90,.45)}
+.wsw-btn.stop:hover{background:rgba(190,50,36,.62)}
+.wsw-btn:disabled{opacity:.45; cursor:default; filter:none; transform:none}
+
+.ws-empty{padding:16px 12px; border-radius:12px; text-align:center; font-size:12px; line-height:1.5; color:#a9c6dd;
+  background:rgba(255,255,255,.03); border:1px dashed rgba(255,255,255,.14)}
+.ws-empty .e-ico{font-size:26px; margin-bottom:6px}
+.ws-sec-h{display:flex; align-items:center; justify-content:space-between; font-size:10.5px; font-weight:800;
+  letter-spacing:.12em; text-transform:uppercase; color:#8fb2cc; margin-top:2px}
+/* ---- "Kendin Külçe Yap" büyük buton ---- */
+.ws-make{position:relative; width:100%; padding:14px 16px; border-radius:13px; cursor:pointer; font-family:inherit;
+  display:flex; align-items:center; gap:12px; text-align:left; overflow:hidden;
+  color:#2a1206; background:linear-gradient(135deg,#ffd27a,#ff8a2f 55%,#e2560f);
+  border:1px solid rgba(255,210,140,.7); box-shadow:0 14px 30px -12px rgba(255,120,40,.85), inset 0 1px 0 rgba(255,255,255,.5);
+  transition:transform .15s, filter .15s; flex-shrink:0}
+.ws-make::after{content:''; position:absolute; inset:0; background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.5) 50%,transparent 70%);
+  transform:translateX(-120%); animation:wsShine 3.6s ease-in-out infinite}
+@keyframes wsShine{0%,60%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+.ws-make:hover{transform:translateY(-2px); filter:brightness(1.05)}
+.ws-make:active{transform:translateY(0)}
+.ws-make .m-ico{font-size:26px; flex-shrink:0; filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.ws-make .m-txt{flex:1; min-width:0}
+.ws-make .m-title{font-size:15px; font-weight:900; letter-spacing:.01em; line-height:1.1}
+.ws-make .m-sub{font-size:10.5px; font-weight:700; opacity:.82; margin-top:2px}
+.ws-make:disabled{opacity:.5; cursor:not-allowed; filter:grayscale(.4); box-shadow:none}
+.ws-make:disabled::after{display:none}
+
+/* ---- Teslimat listesi ---- */
+.ws-deliv{padding:10px; border-radius:12px; background:linear-gradient(150deg, rgba(30,52,34,.7), rgba(10,20,16,.9));
+  border:1px solid rgba(60,230,176,.35); display:flex; flex-direction:column; gap:7px}
+.ws-deliv-h{display:flex; align-items:center; justify-content:space-between; font-size:11.5px; font-weight:800; color:#c9ffe9}
+.ws-deliv-h .dv-tot{color:#ffd24a; font-family:var(--font-mono,monospace)}
+.ws-deliv-items{display:flex; flex-wrap:wrap; gap:5px}
+.ws-deliv-chip{font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:999px;
+  background:rgba(60,230,176,.14); border:1px solid rgba(60,230,176,.3); color:#d6fff0}
+.ws-deliv-btn{padding:8px 12px; border-radius:9px; cursor:pointer; font-family:inherit; font-size:11.5px; font-weight:800;
+  color:#062a1c; background:linear-gradient(180deg,#5ff0b4,#22c98a)}
+.ws-deliv-btn:hover{filter:brightness(1.08)}
+
+/* ==================================================================
+   CEVHER SEÇİM MODALI
+   ================================================================== */
+#wsPick{position:absolute; inset:0; z-index:14; display:none; align-items:center; justify-content:center; padding:20px;
+  background:rgba(4,5,7,.62); backdrop-filter:blur(6px)}
+#wsPick.open{display:flex; animation:wsIn .2s ease both}
+.wsp-card{width:min(760px,94vw); max-height:86vh; display:flex; flex-direction:column; gap:12px; padding:18px;
+  border-radius:18px; background:linear-gradient(180deg, rgba(22,30,38,.98), rgba(10,15,20,.99));
+  border:1px solid rgba(255,138,63,.3); box-shadow:0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+  animation:wsPop .26s cubic-bezier(.22,.9,.35,1) both}
+@keyframes wsPop{from{transform:translateY(14px) scale(.97); opacity:0}to{transform:none; opacity:1}}
+.wsp-head{display:flex; align-items:center; justify-content:space-between; gap:10px}
+.wsp-title{font-family:var(--font-display,'Saira Semi Condensed',sans-serif); font-size:20px; font-weight:700; color:#ffd9b0}
+.wsp-sub{font-size:12px; line-height:1.5; color:#b9cddc}
+.wsp-sub b{color:#ffb37a}
+.wsp-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(128px,1fr)); gap:10px; overflow-y:auto; padding:2px; scrollbar-width:thin}
+.wsp-grid::-webkit-scrollbar{width:7px}
+.wsp-grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16); border-radius:9px}
+.wsp-ore{position:relative; display:flex; flex-direction:column; gap:3px; padding:8px; border-radius:12px; cursor:pointer;
+  text-align:left; font-family:inherit; color:#eaf6ff;
+  background:linear-gradient(160deg, rgba(30,42,52,.7), rgba(12,20,26,.85));
+  border:1px solid rgba(255,255,255,.1); transition:all .15s}
+.wsp-ore:hover{transform:translateY(-2px); border-color:rgba(255,138,63,.6); box-shadow:0 12px 24px rgba(0,0,0,.4)}
+.wsp-ore img{width:100%; height:78px; object-fit:contain; border-radius:8px;
+  background:radial-gradient(120% 120% at 50% 15%, rgba(255,150,70,.14), rgba(8,14,20,.6))}
+.wsp-ore .o-name{font-size:12px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.wsp-ore .o-meta{font-size:10.5px; font-weight:700; color:#a9c6dd; display:flex; justify-content:space-between; gap:6px}
+.wsp-ore .o-meta .o-rare{color:#ffd24a}
+.wsp-ore .o-qty{position:absolute; top:10px; right:10px; font-family:var(--font-mono,monospace); font-size:11px; font-weight:800;
+  padding:1px 7px; border-radius:999px; background:rgba(6,20,28,.85); border:1px solid rgba(255,255,255,.2); color:#bfffe4}
+/* ==================================================================
+   MİNİGAME HUD
+   ================================================================== */
+#wgHud{position:absolute; inset:0; z-index:10; display:none; pointer-events:none}
+#workshop.ws-game #wgHud{display:block}
+#workshop.ws-game .ws-left,#workshop.ws-game .ws-top .ws-brand,
+#workshop.ws-game .ws-stagehint{display:none}
+#workshop.ws-game .ws-grade{background:
+  radial-gradient(120% 80% at 50% 40%, rgba(0,0,0,0) 30%, rgba(4,4,6,.55) 100%),
+  linear-gradient(180deg, rgba(4,4,6,.5), rgba(4,4,6,0) 20%, rgba(4,4,6,0) 66%, rgba(4,4,6,.6))}
+
+.wg-top{position:absolute; left:0; right:0; top:0; height:58px; display:flex; align-items:center;
+  justify-content:space-between; padding:0 18px; pointer-events:none}
+.wg-top .ws-x{pointer-events:auto}
+.wg-steps{display:flex; align-items:center; gap:6px; pointer-events:auto; flex-wrap:wrap}
+.wg-step{display:flex; align-items:center; gap:7px; padding:6px 12px 6px 8px; border-radius:999px;
+  font-size:11.5px; font-weight:800; letter-spacing:.03em; color:#c7d8e6;
+  background:rgba(10,16,22,.72); border:1px solid rgba(255,255,255,.12); backdrop-filter:blur(8px)}
+.wg-step .n{width:19px; height:19px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-family:var(--font-mono,monospace); font-size:10.5px; font-weight:800; background:rgba(255,255,255,.14); color:#eaf6ff}
+.wg-step.done{color:#9ff5cf; border-color:rgba(55,201,143,.5); background:rgba(12,40,30,.72)}
+.wg-step.done .n{background:#22c98a; color:#04261a}
+.wg-step.cur{color:#2a1206; background:linear-gradient(180deg,#ffc07a,#ff8a2f); border-color:transparent;
+  box-shadow:0 8px 20px -8px rgba(255,122,47,.85)}
+.wg-step.cur .n{background:#2a1206; color:#ffcf9a}
+
+.wg-center{position:absolute; left:50%; top:66px; transform:translateX(-50%); z-index:2;
+  display:flex; flex-direction:column; align-items:center; gap:6px; pointer-events:none; text-align:center; width:min(92vw,720px)}
+.wg-title{font-family:var(--font-display,'Saira Semi Condensed',sans-serif); font-size:clamp(20px,3vw,30px);
+  font-weight:700; letter-spacing:.02em; color:#fff; text-shadow:0 4px 22px rgba(0,0,0,.7)}
+.wg-desc{font-size:12.5px; font-weight:600; color:#d3e2ee; text-shadow:0 2px 10px rgba(0,0,0,.8); max-width:640px; line-height:1.45}
+.wg-desc b{color:#ffc07a}
+
+.wg-bottom{position:absolute; left:50%; bottom:22px; transform:translateX(-50%); z-index:3;
+  width:min(94vw,760px); display:flex; flex-direction:column; gap:10px; align-items:center;
+  padding:16px 18px; border-radius:16px; pointer-events:auto;
+  background:linear-gradient(180deg, rgba(16,24,30,.9), rgba(8,13,18,.95));
+  border:1px solid rgba(255,255,255,.12); box-shadow:0 22px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+  backdrop-filter:blur(14px) saturate(120%)}
+.wg-row{display:flex; align-items:center; gap:12px; width:100%; justify-content:center; flex-wrap:wrap}
+.wg-k{font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#8fb2cc; min-width:72px}
+.wg-vbig{font-family:var(--font-mono,monospace); font-size:24px; font-weight:800; color:#ffd24a; letter-spacing:.02em}
+.wg-vsub{font-size:11.5px; font-weight:700; color:#9fb2c0}
+
+/* ---- Temizlik / ilerleme ---- */
+.wg-prog{position:relative; width:100%; height:16px; border-radius:999px; overflow:hidden;
+  background:rgba(255,255,255,.1); box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.wg-prog>i{display:block; height:100%; width:0%; border-radius:999px;
+  background:linear-gradient(90deg,#37d5ff,#1a9bff); transition:width .15s}
+.wg-prog.hot>i{background:linear-gradient(90deg,#ffd24a,#ff7a2f)}
+.wg-prog.ok>i{background:linear-gradient(90deg,#5ff0b4,#22c98a)}
+.wg-prog span{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  font-family:var(--font-mono,monospace); font-size:10.5px; font-weight:800; color:#eaf6ff; text-shadow:0 1px 3px rgba(0,0,0,.8)}
+
+/* ---- Sıcaklık göstergesi ---- */
+.wg-gauge{position:relative; width:100%; height:22px; border-radius:7px; overflow:hidden;
+  background:linear-gradient(90deg,#123a52,#1e5c6b 22%,#2f7a3f 42%,#e0b24a 62%,#e2560f 80%,#c81f13);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.6); border:1px solid rgba(255,255,255,.12)}
+.wg-gauge .zg{position:absolute; top:0; bottom:0; opacity:.2; background:#7ef0b0; border-left:2px solid rgba(126,240,176,.8); border-right:2px solid rgba(126,240,176,.8)}
+.wg-gauge .needle{position:absolute; top:-3px; bottom:-3px; width:4px; left:0; transform:translateX(-50%);
+  border-radius:3px; background:#fff; box-shadow:0 0 12px rgba(255,255,255,.95), 0 0 4px rgba(0,0,0,.8); transition:left .06s}
+.wg-scale{display:flex; justify-content:space-between; width:100%; font-family:var(--font-mono,monospace);
+  font-size:10px; font-weight:700; color:#9fb2c0}
+/* ---- Zamanlama çubuğu ---- */
+.wg-timing{position:relative; width:100%; height:34px; border-radius:10px; overflow:hidden;
+  background:linear-gradient(180deg, rgba(10,16,22,.9), rgba(4,8,12,.95));
+  border:1px solid rgba(255,255,255,.14); box-shadow:inset 0 2px 8px rgba(0,0,0,.6)}
+.wg-timing .ideal{position:absolute; top:0; bottom:0; left:50%; width:16%; transform:translateX(-50%);
+  background:linear-gradient(180deg, rgba(95,240,180,.5), rgba(34,201,138,.28));
+  border-left:2px solid rgba(95,240,180,.9); border-right:2px solid rgba(95,240,180,.9)}
+.wg-timing .core{position:absolute; top:0; bottom:0; left:50%; width:5%; transform:translateX(-50%);
+  background:linear-gradient(180deg,#eafff6,rgba(95,240,180,.75)); opacity:.55}
+.wg-timing .knob{position:absolute; top:-4px; bottom:-4px; width:5px; left:0; transform:translateX(-50%);
+  background:#ffd24a; border-radius:4px; box-shadow:0 0 14px rgba(255,210,74,.95),0 0 4px rgba(0,0,0,.7)}
+.wg-timing .knob.hit{background:#5ff0b4; box-shadow:0 0 20px rgba(95,240,180,1)}
+
+/* ---- Butonlar ---- */
+.wg-btn{padding:12px 20px; border-radius:12px; cursor:pointer; font-family:inherit; font-size:14px; font-weight:800;
+  letter-spacing:.02em; color:#1a0d07; background:linear-gradient(180deg,#ffc07a,#ff7a2f); border:1px solid transparent;
+  box-shadow:0 12px 26px -12px rgba(255,122,47,.9); transition:transform .13s, filter .13s}
+.wg-btn:hover{filter:brightness(1.07); transform:translateY(-1px)}
+.wg-btn:active{transform:translateY(0)}
+.wg-btn:disabled{opacity:.45; cursor:default; filter:grayscale(.4); transform:none; box-shadow:none}
+.wg-btn.green{color:#062a1c; background:linear-gradient(180deg,#5ff0b4,#22c98a); box-shadow:0 12px 26px -12px rgba(34,201,138,.9)}
+.wg-btn.ghost{color:#dbe9f4; background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.18); box-shadow:none}
+.wg-hold{display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; color:#9fb2c0}
+.wg-hold kbd{font-family:var(--font-mono,monospace); font-size:11px; padding:2px 7px; border-radius:6px;
+  background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.2); color:#eaf6ff}
+
+/* ---- Su püskürtme (wash) ---- */
+.wg-spray{position:absolute; left:0; top:0; width:64px; height:64px; margin:-46px 0 0 -8px; z-index:4;
+  pointer-events:none; display:none; transform-origin:bottom left}
+/* (DOM fısfıs kaldırıldı — yıkamada 3D fısfıs + su jeti kullanılıyor) */
+.wg-spray .wg-bottle{font-size:34px; display:block; filter:drop-shadow(0 6px 8px rgba(0,0,0,.5)); transform:rotate(-18deg)}
+.wg-drops{position:absolute; inset:0; z-index:3; pointer-events:none; overflow:hidden}
+.wg-drop{position:absolute; width:7px; height:7px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #eaf9ff, #7fd4ff 55%, rgba(120,200,255,0));
+  filter:blur(.2px); animation:wgDrop .6s ease-out forwards}
+@keyframes wgDrop{from{transform:translateY(0) scale(.4); opacity:.95}
+  70%{opacity:.85} to{transform:translateY(-46px) scale(1.5); opacity:0}}
+
+/* ---- Ödül / sonuç kartı ---- */
+.wg-reward{display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; width:100%}
+.wg-reward .rw-ico{font-size:40px; filter:drop-shadow(0 0 20px rgba(255,180,80,.8))}
+.wg-reward .rw-name{font-family:var(--font-display,'Saira Semi Condensed',sans-serif); font-size:22px; font-weight:700; color:#ffe6c2}
+.wg-reward .rw-val{font-family:var(--font-mono,monospace); font-size:18px; font-weight:800; color:#ffd24a}
+.wg-reward .rw-tag{font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase;
+  padding:4px 12px; border-radius:999px; color:#062a1c; background:linear-gradient(180deg,#ffe08a,#ffab3d)}
+
+/* ---- Uyarı bandı ---- */
+.wg-warn{position:absolute; left:50%; top:150px; transform:translateX(-50%) scale(.9); z-index:5; opacity:0;
+  padding:9px 18px; border-radius:10px; font-weight:900; font-size:13px; letter-spacing:.05em; pointer-events:none;
+  color:#fff2ee; background:linear-gradient(180deg,rgba(200,40,28,.95),rgba(120,16,10,.95));
+  border:1px solid rgba(255,120,100,.7); box-shadow:0 10px 30px rgba(180,20,10,.6); transition:opacity .18s, transform .18s}
+.wg-warn.show{opacity:1; transform:translateX(-50%) scale(1)}
+
+/* ---- Döndürme kontrolleri ---- */
+.wg-rot{display:flex; gap:8px}
+.wg-rot button{width:42px; height:42px; border-radius:11px; cursor:pointer; font-size:18px; font-family:inherit;
+  color:#dbe9f4; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.18); transition:all .14s}
+.wg-rot button:hover{background:rgba(255,138,63,.2); border-color:rgba(255,138,63,.5)}
+
+/* ==================================================================
+   RESPONSIVE
+   ================================================================== */
+@media (max-width: 900px){
+  .ws-left{width:min(340px, calc(100vw - 24px)); left:12px; top:64px; bottom:12px}
+  .wg-bottom{width:calc(100vw - 20px); bottom:12px; padding:13px 14px}
+  .wg-center{top:58px}
+}
+@media (max-width: 620px){
+  .ws-brandtxt .ws-name{font-size:17px}
+  .ws-money{font-size:13px; padding:6px 10px}
+  .ws-left{width:calc(100vw - 20px); left:10px; right:10px; top:60px}
+  .ws-tabs{grid-template-columns:1fr 1fr}
+  .ws-tab{font-size:11px; padding:9px 6px}
+  .wg-step{font-size:10px; padding:5px 9px 5px 6px}
+  .wg-step .n{width:16px; height:16px; font-size:9.5px}
+  .wg-title{font-size:19px}
+  .wg-desc{font-size:11px}
+  .wg-vbig{font-size:19px}
+  .wsp-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+}
+@media (prefers-reduced-motion: reduce){
+  .ws-make::after,.hb-nav-badge{animation:none!important}
+  #workshop.open,.wsp-card{animation:none!important}
+}
