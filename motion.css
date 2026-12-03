@@ -1,211 +1,591 @@
 /* ==================================================================
-   MOTION — menü geçişleri, giriş stagger'ları ve mikro etkileşimler
-   theme.css'ten sonra yüklenir. Tümü CSS; JS gerektirmez.
-   Not: giriş animasyonları "backwards" kullanır → bittiğinde hover
-   transform'larını engellemez.
+   MOTION — ULTRA PREMIUM ARAYÜZ ANİMASYON KATMANI  (v4)
+   theme.css / workshop.css / mobile.css'ten sonra yüklenir.
+   Kural: yalnızca transform + opacity (+ ışık/gölge) animasyonu.
+   Oyun mantığına dokunmaz; sınıf adları korunur.
+   ==================================================================
+   GİRİŞ KAPISI (.fx-enter)
+   Liste/kart giriş animasyonları yalnız panel veya sekme GERÇEKTEN
+   açıldığında oynar. motion.js bu sınıfı kısa süreli ekler; böylece
+   bir satın alma / adet değişimi yüzünden tüm kartlar yeniden
+   animasyona girmez (aynı animasyonun üst üste tetiklenmesi engellenir).
    ================================================================== */
-@keyframes mIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
-@keyframes cardIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-@keyframes modalIn{from{opacity:0;transform:translateY(10px) scale(.965)}to{opacity:1;transform:none}}
-@keyframes scrimIn{from{opacity:0}to{opacity:1}}
-@keyframes logoIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-@keyframes selPulse{0%{box-shadow:0 0 0 0 rgba(255,107,61,.5)}100%{box-shadow:0 0 0 10px rgba(255,107,61,0)}}
 
-/* ---------------- ANA MENÜ ---------------- */
-#menu:not(.shop):not(.sub) #menuMain .menu-logo,
-#menu:not(.shop):not(.sub) #menuMain .menu-worldtag,
-#menu:not(.shop):not(.sub) #menuMain .menu-ship{animation:logoIn .5s cubic-bezier(.22,.9,.35,1) backwards}
-#menu:not(.shop):not(.sub) #menuMain .menu-btn{animation:mIn .5s cubic-bezier(.22,.9,.35,1) backwards}
-#menuMain .menu-btn:nth-of-type(1){animation-delay:.04s}
-#menuMain .menu-btn:nth-of-type(2){animation-delay:.08s}
-#menuMain .menu-btn:nth-of-type(3){animation-delay:.12s}
-#menuMain .menu-btn:nth-of-type(4){animation-delay:.16s}
-#menuMain .menu-btn:nth-of-type(5){animation-delay:.20s}
-#menuMain .menu-btn:nth-of-type(6){animation-delay:.24s}
-#menuMain .menu-btn:nth-of-type(7){animation-delay:.28s}
-#menuMain .menu-btn:nth-of-type(8){animation-delay:.32s}
-#menuMain .menu-btn:nth-of-type(9){animation-delay:.36s}
-#menuMain .menu-btn:nth-of-type(10){animation-delay:.40s}
-#menuMain .menu-btn:nth-of-type(11){animation-delay:.44s}
+:root{
+  /* Tek easing dili — tüm arayüzlerde aynı his */
+  --fx-e1:cubic-bezier(.16,1,.3,1);       /* expo-out  : büyük paneller  */
+  --fx-e2:cubic-bezier(.22,1,.36,1);      /* quint-out : kart / liste    */
+  --fx-e3:cubic-bezier(.34,1.56,.64,1);   /* spring    : buton / seçim   */
+  --fx-e4:cubic-bezier(.2,.7,.3,1);       /* soft out  : mikro geçişler  */
+  --fx-t1:150ms;                          /* mikro                        */
+  --fx-t2:260ms;                          /* orta                         */
+  --fx-t3:420ms;                          /* panel                        */
+}
 
-/* ---------------- MAĞAZA MENÜSÜ ---------------- */
-#menu.shop #menuShop .menu-logo{animation:logoIn .45s cubic-bezier(.22,.9,.35,1) backwards}
-#menu.shop #menuShop .menu-btn{animation:mIn .45s cubic-bezier(.22,.9,.35,1) backwards}
-#menu.shop #menuShop .menu-btn:nth-of-type(1){animation-delay:.03s}
-#menu.shop #menuShop .menu-btn:nth-of-type(2){animation-delay:.07s}
-#menu.shop #menuShop .menu-btn:nth-of-type(3){animation-delay:.11s}
-#menu.shop #menuShop .menu-btn:nth-of-type(4){animation-delay:.15s}
-#menu.shop #menuShop .menu-btn:nth-of-type(5){animation-delay:.19s}
-#menu.shop #menuShop .menu-btn:nth-of-type(6){animation-delay:.23s}
-#menu.shop #menuShop .menu-btn:nth-of-type(7){animation-delay:.27s}
-
-/* ---------------- ALT EKRAN (sub) ---------------- */
-#menu.sub #menuSub .menu-logo,
-#menu.sub #menuSub #subBack{animation:logoIn .4s cubic-bezier(.22,.9,.35,1) backwards}
-#menu.sub #subBody > *{animation:cardIn .38s cubic-bezier(.22,.9,.35,1) backwards}
-#menu.sub #subBody > *:nth-child(1){animation-delay:.02s}
-#menu.sub #subBody > *:nth-child(2){animation-delay:.06s}
-#menu.sub #subBody > *:nth-child(3){animation-delay:.10s}
-#menu.sub #subBody > *:nth-child(4){animation-delay:.14s}
-#menu.sub #subBody > *:nth-child(5){animation-delay:.18s}
-#menu.sub #subBody > *:nth-child(6){animation-delay:.22s}
-#menu.sub #subBody > *:nth-child(7){animation-delay:.26s}
-#menu.sub #subBody > *:nth-child(8){animation-delay:.30s}
-
-/* ---------------- MODALLAR ---------------- */
-#worldCreate.open,#mpPanel.open,#questDone.open{animation:scrimIn .24s ease backwards}
-#worldCreate.open .wc-card,#mpPanel.open .mp-card,#questDone.open .qd-card{animation:modalIn .3s cubic-bezier(.22,.9,.35,1) backwards}
-
-/* ---------------- LİMAN ---------------- */
-#harbor.open{animation:scrimIn .3s ease backwards}
-#harborMain.harbor-view.active .hb-cards > *{animation:cardIn .34s cubic-bezier(.22,.9,.35,1) backwards}
-#harborMain.harbor-view.active .hb-cards > *:nth-child(1){animation-delay:.02s}
-#harborMain.harbor-view.active .hb-cards > *:nth-child(2){animation-delay:.05s}
-#harborMain.harbor-view.active .hb-cards > *:nth-child(3){animation-delay:.08s}
-#harborMain.harbor-view.active .hb-cards > *:nth-child(4){animation-delay:.11s}
-#harborMain.harbor-view.active .hb-cards > *:nth-child(5){animation-delay:.14s}
-#harborMain.harbor-view.active .hb-cards > *:nth-child(6){animation-delay:.17s}
-.harbor-view.active #harborRepairBody > *{animation:cardIn .34s cubic-bezier(.22,.9,.35,1) backwards}
-
-/* ---------------- MİKRO ETKİLEŞİMLER ---------------- */
-.menu-btn,.hb-navbtn,.ship-card,.hb-prod,.hb-cargo,.icard,.fb-card,.wg-card,.wcap,.borsa-row,
-.cap-tab,.fb-tab,.borsa-chip,.borsa-mrow,.menu-arrow,.mini-btn,.stage-sell,.wc-create,.qd-claim,
-.bt-sell,.hb-back,.mp-world,.hb-qty button{
-  transition:transform .18s cubic-bezier(.2,.7,.3,1),border-color .18s,background .18s,box-shadow .18s,filter .18s}
-.menu-btn:active,.hb-navbtn:active,.menu-arrow:active,.mini-btn:active,.stage-sell:active,
-.wc-create:active,.qd-claim:active,.bt-sell:active,.mp-world:active{transform:scale(.97)}
-.ship-card:hover,.icard:hover,.fb-card:hover,.wg-card:hover,.wcap:hover,.borsa-row:hover,
-.hb-prod:hover:not(:disabled),.hb-cargo:hover:not(:disabled){transform:translateY(-2px)}
-.ship-card.sel,.hb-prod.active,.inv-card.active,.borsa-row.active{animation:selPulse .55s ease-out}
-:focus-visible{outline:2px solid rgba(255,107,61,.65);outline-offset:2px}
-
-/* Not: Bu oyun animasyonları bilinçli olarak her zaman gösterir.
-   (OS "hareketi azalt" ayarı tüm menü animasyonlarını kapatmasın diye
-   global bir animation/transition sıfırlama bilerek eklenmedi.) */
+/* ---------- ORTAK KEYFRAME'LER ---------- */
+@keyframes fxFade{from{opacity:0}to{opacity:1}}
+@keyframes fxRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fxRiseSm{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes fxDrop{from{opacity:0;transform:translateY(-9px)}to{opacity:1;transform:none}}
+@keyframes fxSlideL{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@keyframes fxSlideR{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@keyframes fxPop{from{opacity:0;transform:translateY(10px) scale(.955)}to{opacity:1;transform:none}}
+@keyframes fxPanelIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes fxChatIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes fxSelect{0%{box-shadow:0 0 0 0 rgba(255,107,61,.5)}100%{box-shadow:0 0 0 11px rgba(255,107,61,0)}}
+@keyframes fxWinPop{0%{transform:scale(1.03)}38%{transform:scale(1.13)}100%{transform:scale(1.03)}}
+@keyframes fxLevelPop{0%,100%{transform:none}32%{transform:scale(1.2)}62%{transform:scale(.97)}}
+@keyframes fxGlowOk{0%{box-shadow:0 0 0 0 rgba(55,201,143,.55)}100%{box-shadow:0 0 0 13px rgba(55,201,143,0)}}
+@keyframes fxGlowBad{0%{box-shadow:0 0 0 0 rgba(255,93,93,.5)}100%{box-shadow:0 0 0 12px rgba(255,93,93,0)}}
+@keyframes fxReelIn{from{opacity:0;transform:translate(-50%,-44%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)}}
+@keyframes fxCinemaIn{0%{opacity:0;transform:translateY(26px) scale(.96)}
+  58%{opacity:1;transform:translateY(-3px) scale(1.004)}100%{opacity:1;transform:none}}
+@keyframes fxHudIn{from{opacity:0;transform:translateX(-50%) translateY(-9px)}to{opacity:1;transform:translateX(-50%)}}
+@keyframes fxShakeSm{0%,100%{transform:translateX(0)}22%{transform:translateX(-5px)}58%{transform:translateX(5px)}82%{transform:translateX(-2px)}}
+@keyframes fxSellOut{0%{opacity:1;transform:none}100%{opacity:0;transform:translateX(28px) scale(.9)}}
+@keyframes fxRepairRing{0%{transform:scale(.62);opacity:.8}100%{transform:scale(1.45);opacity:0}}
+@keyframes fxShipBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes fxHitFlash{0%{opacity:.95}100%{opacity:0}}
+@keyframes fxBoostPulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes fxLowHull{0%,100%{opacity:.45}50%{opacity:.95}}
 
 /* ==================================================================
-   MOTION v2 — her GUI'ye kendine özgü animasyon + basış/çıkış efektleri
+   1) ANA MENÜ
    ================================================================== */
-@keyframes shopUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
-@keyframes cardPop{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
-@keyframes modalSpring{0%{opacity:0;transform:translateY(16px) scale(.9)}62%{opacity:1;transform:translateY(-3px) scale(1.02)}100%{opacity:1;transform:none}}
-@keyframes dockRise{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
-@keyframes navRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
-@keyframes chatIn{from{opacity:0;transform:translate(-26px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
+/* Ana menü — CSS-ÖNCELİKLİ: JS beklemeden ilk karede oynar.
+   (Ağır modüller/CDN yüklenirken menü çoktan görünür olduğu için
+    giriş animasyonu JS'e bağlı OLMAMALI.) */
+#menuMain .menu-logo{animation:fxDrop .5s var(--fx-e2) backwards}
+#menuMain .menu-worldtag{animation:fxRiseSm .46s var(--fx-e2) .06s backwards}
+#menuMain .menu-ship{animation:fxRise .5s var(--fx-e2) .14s backwards}
 
-/* --- ANA MENÜ: soldan kayma (süre bir tık uzun) --- */
-#menu:not(.shop):not(.sub) #menuMain .menu-btn{animation:mIn .62s cubic-bezier(.22,.9,.35,1) backwards}
-/* --- MAĞAZA MENÜSÜ: aşağıdan yukarı süzülme (farklı his) --- */
-#menu.shop #menuShop .menu-btn{animation:shopUp .56s cubic-bezier(.22,.9,.35,1) backwards}
-/* --- ALT EKRAN KARTLARI: pop-in --- */
-#menu.sub #subBody > *{animation:cardPop .48s cubic-bezier(.22,.9,.35,1) backwards}
-/* --- MODALLAR: yaylı (spring) giriş --- */
-#worldCreate.open .wc-card,#mpPanel.open .mp-card,#questDone.open .qd-card{animation:modalSpring .48s cubic-bezier(.22,.9,.35,1) backwards}
+/* Menü butonları: aşağıdan hafif yükselerek, 55 ms stagger */
+#menuMain .menu-btn{animation:fxRise .52s var(--fx-e2) backwards}
+#menuMain .menu-btn:nth-of-type(1){animation-delay:.06s}
+#menuMain .menu-btn:nth-of-type(2){animation-delay:.115s}
+#menuMain .menu-btn:nth-of-type(3){animation-delay:.17s}
+#menuMain .menu-btn:nth-of-type(4){animation-delay:.225s}
+#menuMain .menu-btn:nth-of-type(5){animation-delay:.28s}
+#menuMain .menu-btn:nth-of-type(6){animation-delay:.335s}
+#menuMain .menu-btn:nth-of-type(7){animation-delay:.39s}
+#menuMain .menu-btn:nth-of-type(8){animation-delay:.445s}
+#menuMain .menu-btn:nth-of-type(9){animation-delay:.5s}
+#menuMain .menu-btn:nth-of-type(10){animation-delay:.555s}
+#menuMain .menu-btn:nth-of-type(11){animation-delay:.61s}
 
-/* --- LİMAN: dock yukarıdan yükselir, nav butonları sırayla, kartlar pop --- */
-#harbor.open .hb-dock{animation:dockRise .55s cubic-bezier(.22,.9,.35,1) backwards}
-#harbor.open .hb-topbar{animation:logoIn .5s cubic-bezier(.22,.9,.35,1) backwards}
-#harbor.open .hb-navbtn{animation:navRise .5s cubic-bezier(.22,.9,.35,1) backwards}
-#harbor.open .hb-navbtn:nth-of-type(1){animation-delay:.05s}
-#harbor.open .hb-navbtn:nth-of-type(2){animation-delay:.10s}
-#harbor.open .hb-navbtn:nth-of-type(3){animation-delay:.15s}
-#harbor.open .hb-navbtn:nth-of-type(4){animation-delay:.20s}
-#harbor.open .hb-navbtn:nth-of-type(5){animation-delay:.25s}
-#harbor.open .hb-navbtn:nth-of-type(6){animation-delay:.30s}
-#harborMain.harbor-view.active .hb-cards > *{animation:cardPop .46s cubic-bezier(.22,.9,.35,1) backwards}
-/* --- BORSA satırları --- */
-#harbor[data-screen="borsa"] #borsaList .borsa-row{animation:shopUp .42s cubic-bezier(.22,.9,.35,1) backwards}
-#borsaList .borsa-row:nth-child(1){animation-delay:.03s}
-#borsaList .borsa-row:nth-child(2){animation-delay:.06s}
-#borsaList .borsa-row:nth-child(3){animation-delay:.09s}
-#borsaList .borsa-row:nth-child(4){animation-delay:.12s}
-#borsaList .borsa-row:nth-child(5){animation-delay:.15s}
-#borsaList .borsa-row:nth-child(6){animation-delay:.18s}
-/* --- SOHBET: soldan kayarak --- */
-#mpChatHud.on{animation:chatIn .42s cubic-bezier(.22,.9,.35,1) backwards}
+/* Mağaza menüsü ve alt ekran başlıkları: JS bunları zaten açarken
+   motion.js ilgili öğelerin animasyonunu yeniden başlatır. */
+#menuShop .menu-logo{animation:fxDrop .45s var(--fx-e2) backwards}
+#menuShop .menu-btn{animation:fxRise .5s var(--fx-e2) backwards}
+#menuShop .menu-btn:nth-of-type(1){animation-delay:.05s}
+#menuShop .menu-btn:nth-of-type(2){animation-delay:.105s}
+#menuShop .menu-btn:nth-of-type(3){animation-delay:.16s}
+#menuShop .menu-btn:nth-of-type(4){animation-delay:.215s}
+#menuShop .menu-btn:nth-of-type(5){animation-delay:.27s}
+#menuShop .menu-btn:nth-of-type(6){animation-delay:.325s}
+#menuShop .menu-btn:nth-of-type(7){animation-delay:.38s}
+#menuShop .menu-btn:nth-of-type(8){animation-delay:.435s}
+#menuSub .menu-logo{animation:fxDrop .4s var(--fx-e2) backwards}
+#menuSub #subBack{animation:fxDrop .4s var(--fx-e2) .04s backwards}
 
-/* --- BASIŞ: her butonda tatmin edici küçülme (tüm UI) --- */
-button:active:not(:disabled){transform:scale(.955)!important}
-/* Menü / liman / birincil butonlar: yaylı geri dönüş */
-.menu-btn,.hb-navbtn,.mini-btn,.q-pick,.wg-play,.ic-open,.menu-arrow,.hb-back{
-  transition:transform .3s cubic-bezier(.34,1.56,.64,1),background .18s,border-color .18s,color .18s!important}
-.stage-sell,.qd-claim,.wc-create,.bt-sell,.hb-empty .e-btn,.mk-wide,.invx-openall,#csDone,#csFast,.mp-share{
-  transition:transform .28s cubic-bezier(.34,1.56,.64,1),filter .18s,box-shadow .18s!important}
-.stage-sell:hover,.qd-claim:hover,.wc-create:hover,.bt-sell:hover,.hb-empty .e-btn:hover,.mk-wide:hover,
-.invx-openall:hover,#csDone:hover,#csFast:hover,.mp-share:hover{
-  box-shadow:0 0 0 3px rgba(255,107,61,.18),0 16px 32px -14px rgba(255,107,61,.9)!important}
+/* Menü ekranları arası geçiş: sert değil, akıcı (konum transform'u korunur) */
+#menu #menuMain,#menu #menuShop,#menu #menuSub{
+  transition:transform .52s var(--fx-e2),opacity .34s ease}
 
-/* --- ÇIKIŞ: modal pencereler yumuşak kapanır (güvenilir visibility tekniği) --- */
+/* Hover / basış — menü dili */
+.menu-btn{transition:transform .3s var(--fx-e3),background .2s,border-color .2s,color .2s,box-shadow .28s!important}
+.menu-btn:hover{transform:translateX(4px) scale(1.012);
+  box-shadow:-2px 0 0 0 rgba(255,107,61,.55),0 10px 26px -18px rgba(255,107,61,.9)}
+.menu-arrow{transition:transform .3s var(--fx-e3),background .18s,border-color .18s,color .18s!important}
+.menu-arrow:hover{transform:scale(1.08) translateY(-1px)}
+.menu-arrow:active{transform:scale(.94)}
+#moneyMenu{transition:transform .3s var(--fx-e3),color .25s}
+#moneyMenu.neg{animation:fxShakeSm .4s ease}
+#menuShipName{display:inline-block;transition:transform .4s var(--fx-e3),color .3s}
+#menuShipName.fx-bump{animation:fxLevelPop .5s var(--fx-e3)}
+
+/* ==================================================================
+   2) MAĞAZA / ALT EKRAN (Gemi · Olta · Kürek · Fısfıs · Yükseltme ·
+      İşçiler · Eşyalar · Envanter · Balık Defteri · Kaptanlık · Ayarlar)
+   ================================================================== */
+#menuSub.fx-enter #subBody > *{animation:fxPop .46s var(--fx-e2) backwards}
+#menuSub.fx-enter #subBody > *:nth-child(1){animation-delay:.03s}
+#menuSub.fx-enter #subBody > *:nth-child(2){animation-delay:.075s}
+#menuSub.fx-enter #subBody > *:nth-child(3){animation-delay:.12s}
+#menuSub.fx-enter #subBody > *:nth-child(4){animation-delay:.165s}
+#menuSub.fx-enter #subBody > *:nth-child(5){animation-delay:.21s}
+#menuSub.fx-enter #subBody > *:nth-child(6){animation-delay:.255s}
+#menuSub.fx-enter #subBody > *:nth-child(7){animation-delay:.3s}
+#menuSub.fx-enter #subBody > *:nth-child(8){animation-delay:.345s}
+#menuSub.fx-enter #subBody > *:nth-child(9){animation-delay:.39s}
+#menuSub.fx-enter #subBody > *:nth-child(10){animation-delay:.435s}
+#menuSub.fx-enter #subBody > *:nth-child(n+11){animation-delay:.47s}
+#menuSub.fx-enter #subBack{animation:fxDrop .4s var(--fx-e2) backwards}
+
+/* Gemi mağazası: kategori kutuları yükselir, içindeki gemi kartları sırayla belirir */
+#menuSub.fx-enter .ship-grid > *{animation:fxFade .42s ease backwards}
+#menuSub.fx-enter .ship-grid > *:nth-child(2){animation-delay:.03s}
+#menuSub.fx-enter .ship-grid > *:nth-child(3){animation-delay:.06s}
+#menuSub.fx-enter .ship-grid > *:nth-child(4){animation-delay:.09s}
+#menuSub.fx-enter .ship-grid > *:nth-child(5){animation-delay:.12s}
+#menuSub.fx-enter .ship-grid > *:nth-child(6){animation-delay:.15s}
+#menuSub.fx-enter .ship-grid > *:nth-child(n+7){animation-delay:.18s}
+#menuSub.fx-enter #subBody > .shop-row:nth-child(2){animation-delay:.075s}
+#menuSub.fx-enter #subBody > .shop-row:nth-child(3){animation-delay:.12s}
+#menuSub.fx-enter #subBody > .shop-row:nth-child(4){animation-delay:.165s}
+#menuSub.fx-enter #subBody > .shop-row:nth-child(5){animation-delay:.21s}
+#menuSub.fx-enter #subBody > .shop-row:nth-child(n+6){animation-delay:.255s}
+#menuSub.fx-enter .q-donelist > *{animation:fxFade .4s ease backwards}
+
+/* Ürün kartları: hover yükselme + kenar ışığı */
+.shop-row,.ship-card,.wcap,.qcard,.wg-card,.icard,.fb-card,.inv-card,.cap-row,.travel-row,.set-row,.ctrl-row{
+  transition:transform .24s var(--fx-e2),background .2s,border-color .2s,box-shadow .24s,filter .2s}
+.shop-row:hover,.ship-card:hover,.wcap:hover,.icard:hover,.fb-card:hover,.wg-card:hover,.qcard:hover,
+.inv-card:hover,.cap-row:hover,.travel-row:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 26px -16px rgba(0,0,0,.85),0 0 0 1px rgba(255,140,99,.22)}
+.shop-row:active,.wcap:active,.icard:active,.fb-card:active,.wg-card:active,.inv-card:active{transform:translateY(0) scale(.993)}
+.shop-row.sel,.wcap.sel,.ship-card.sel,.wg-card.active,.qcard.is-active{animation:fxSelect .6s var(--fx-e4) both}
+/* Limandaki seçili kartlar: üzerine tıklanınca/çizilince belirgin vurgu */
+.hb-prod.active,.hb-cargo.sel,.borsa-row.active,.inv-card.active{animation:fxSelect .5s var(--fx-e4) both}
+.shop-photo{transition:transform .4s var(--fx-e2),filter .3s}
+.shop-row:hover .shop-photo,.ship-card:hover img{transform:scale(1.035) rotate(-.4deg)}
+.ship-card-price,.shop-badge,.ic-val,.wcap-price,.qc-rw,.ss-price,.hb-prod .p-val,.borsa-price{
+  transition:color .22s,text-shadow .22s}
+.shop-row:hover .ship-card-price,.shop-row:hover .shop-badge{text-shadow:0 0 12px rgba(255,210,74,.45)}
+#subBody{scroll-behavior:smooth}
+
+/* ==================================================================
+   3) MODAL / POPUP / OVERLAY GEÇİŞLERİ
+   Açılış: overlay kararır + kart .94 → 1 ölçek. Kapanış: tersi.
+   (Görünürlük tekniği: JS yalnız .open sınıfını değiştirir; kapanış
+    animasyonu için eleman display'de kalır, tıklamayı geçirmez.)
+   ================================================================== */
 #worldCreate,#mpPanel,#questDone{
   display:flex!important;visibility:hidden;opacity:0;pointer-events:none;
-  transition:opacity .28s ease,visibility .28s ease}
+  transition:opacity .26s ease,visibility .26s ease}
 #worldCreate.open,#mpPanel.open,#questDone.open{
   visibility:visible;opacity:1;pointer-events:auto;animation:none!important}
+#worldCreate .wc-card,#mpPanel .mp-card,#questDone .qd-card{
+  opacity:0;transform:translateY(10px) scale(.94);
+  transition:transform .4s var(--fx-e2),opacity .28s ease;will-change:transform}
+#worldCreate.open .wc-card,#mpPanel.open .mp-card,#questDone.open .qd-card{
+  opacity:1;transform:none;animation:none!important}
+
+/* Mini oyun / cevher seçimi katmanları da yumuşak kapansın */
+#fishGame,#digGame,#castGame,#cutscene,#wsPick{
+  display:flex!important;visibility:hidden;opacity:0;pointer-events:none;
+  transition:opacity .24s ease,visibility .24s ease}
+#fishGame.open,#digGame.open,#castGame.open,#cutscene.open,#wsPick.open{
+  visibility:visible;opacity:1;pointer-events:auto}
+/* Gizliyken sürekli animasyonlar boşuna dönmesin */
+#fishGame:not(.open) *,#digGame:not(.open) *,#cutscene:not(.open) *,#wsPick:not(.open) *{
+  animation-play-state:paused!important}
+
+/* Modal kapatma butonları: tutarlı mikro etkileşim */
+.wc-x,.ws-x,.sb-x,.mch-x{transition:transform .24s var(--fx-e3),background .18s,color .18s,border-color .18s}
+.wc-x:hover,.mch-x:hover{transform:scale(1.08) rotate(90deg)}
+.wc-x:active,.ws-x:active,.sb-x:active,.mch-x:active{transform:scale(.92)}
+
+/* Modal içi butonlar */
+#worldCreate .wc-create,#mpPanel .wc-create,#questDone .qd-claim,
+#mpPanel .mp-share,#mpPanel .mp-leave,#worldCreate .wf-share{
+  transition:transform .28s var(--fx-e3),filter .18s,box-shadow .24s}
+#worldCreate .wc-create:hover,#mpPanel .wc-create:hover,
+#questDone .qd-claim:hover,#worldCreate .wf-share:hover{transform:translateY(-2px) scale(1.008)}
+#worldCreate .wc-create:active,#mpPanel .wc-create:active,#questDone .qd-claim:active{transform:scale(.97)}
+#worldCreate .wc-create:disabled,#mpPanel .wc-create:disabled,#questDone .qd-claim:disabled{
+  transform:none!important;filter:none!important}
+
+/* Form alanları: odak geçişi */
+.wc-input,.mch-row input{transition:border-color .2s,box-shadow .22s,background .2s}
+.wc-modes .wcm{transition:transform .22s var(--fx-e2),background .18s,border-color .18s,box-shadow .22s}
+.wcm:hover{transform:translateX(3px)}
+.wcm.sel{animation:fxSelect .55s var(--fx-e4) both}
+
+/* Dünya oluşturma: sol 3D önizleme yumuşak giriş */
+#worldCreate.open .wc-left{animation:fxFade .5s ease both}
+#worldCreate.open .wc-right{animation:fxSlideR .42s var(--fx-e2) .05s backwards}
 
 /* ==================================================================
-   MOTION v3 — satış silme, liman çıkışı, mini oyunlar, efektler
+   4) LİMAN (SATIŞ · KARGO · BORSA · ONARIM · ATÖLYE · AYRIL)
    ================================================================== */
-/* Envanter satışı: kartlar teker teker kayarak silinir */
-@keyframes sellOut{0%{opacity:1;transform:none}100%{opacity:0;transform:translateX(30px) scale(.88)}}
-.hb-prod.sell-out{animation:sellOut .28s ease forwards!important;pointer-events:none}
+#harbor.open{animation:fxFade .3s ease both}
+#harbor.fx-enter .hb-topbar{animation:fxDrop .46s var(--fx-e2) backwards}
+#harbor.fx-enter .hb-stats .hstat{animation:fxDrop .44s var(--fx-e2) backwards}
+#harbor.fx-enter .hb-stats .hstat:nth-child(1){animation-delay:.06s}
+#harbor.fx-enter .hb-stats .hstat:nth-child(2){animation-delay:.1s}
+#harbor.fx-enter .hb-stats .hstat:nth-child(3){animation-delay:.14s}
+#harbor.fx-enter .hb-stats .hstat:nth-child(4){animation-delay:.18s}
+#harbor.fx-enter .hb-dock{animation:fxRise .5s var(--fx-e2) .04s backwards}
+#harbor.fx-enter .hb-back{animation:fxSlideL .4s var(--fx-e2) backwards}
+#harbor.fx-enter .hb-navbtn{animation:fxRise .48s var(--fx-e2) backwards}
+#harbor.fx-enter .hb-navbtn:nth-of-type(1){animation-delay:.06s}
+#harbor.fx-enter .hb-navbtn:nth-of-type(2){animation-delay:.11s}
+#harbor.fx-enter .hb-navbtn:nth-of-type(3){animation-delay:.16s}
+#harbor.fx-enter .hb-navbtn:nth-of-type(4){animation-delay:.21s}
+#harbor.fx-enter .hb-navbtn:nth-of-type(5){animation-delay:.26s}
+#harbor.fx-enter .hb-navbtn:nth-of-type(6){animation-delay:.31s}
 
-/* Limandan çıkış: girişin TERSİ (dock aşağı, topbar yukarı, nav aşağı) */
-@keyframes dockFall{to{opacity:0;transform:translateY(34px)}}
-@keyframes topRise{to{opacity:0;transform:translateY(-16px)}}
-@keyframes navFall{to{opacity:0;transform:translateY(18px)}}
-#harbor.closing{pointer-events:none}
-#harbor.closing .hb-dock{animation:dockFall .32s ease forwards!important}
-#harbor.closing .hb-topbar{animation:topRise .32s ease forwards!important}
-#harbor.closing .hb-navbtn{animation:navFall .32s ease forwards!important}
+/* Sekme geçişi: içerik yumuşak süzülür */
+.harbor-view.active{animation:fxRiseSm .34s var(--fx-e2) both}
 
-/* Mini oyun girişleri */
-@keyframes overlayIn{from{opacity:0}to{opacity:1}}
-@keyframes panelPop{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
-#fishGame.open,#digGame.open,#castGame.open,#cutscene.open,#sharkGameOverlay.open{animation:overlayIn .3s ease backwards}
+/* İçerik kartları: yalnız ekran/sekme girişinde sırayla */
+#harbor.fx-enter .hb-cards > *:not(.hb-sum){animation:fxPop .42s var(--fx-e2) backwards}
+#harbor.fx-enter .hb-cards > *:nth-child(1){animation-delay:.03s}
+#harbor.fx-enter .hb-cards > *:nth-child(2){animation-delay:.065s}
+#harbor.fx-enter .hb-cards > *:nth-child(3){animation-delay:.1s}
+#harbor.fx-enter .hb-cards > *:nth-child(4){animation-delay:.135s}
+#harbor.fx-enter .hb-cards > *:nth-child(5){animation-delay:.17s}
+#harbor.fx-enter .hb-cards > *:nth-child(6){animation-delay:.205s}
+#harbor.fx-enter .hb-cards > *:nth-child(7){animation-delay:.24s}
+#harbor.fx-enter .hb-cards > *:nth-child(8){animation-delay:.275s}
+#harbor.fx-enter .hb-cards > *:nth-child(n+9){animation-delay:.31s}
+#harbor.fx-enter .hb-sum > *{animation:fxFade .44s ease backwards}
+#harbor.fx-enter .hb-sum > *:nth-child(2){animation-delay:.06s}
+#harbor.fx-enter .hb-sum > *:nth-child(3){animation-delay:.12s}
+#harbor.fx-enter .hb-sum > *:nth-child(4){animation-delay:.18s}
+#harbor.fx-enter #harborRepairBody > *{animation:fxPop .42s var(--fx-e2) backwards}
+#harbor.fx-enter #harborRepairBody > *:nth-child(2){animation-delay:.08s}
+#harbor.fx-enter #harborRepairBody > *:nth-child(3){animation-delay:.16s}
+#harbor.fx-enter #harborStageSell > *{animation:fxSlideR .42s var(--fx-e2) backwards}
+#harbor.fx-enter #harborStageSell > *:nth-child(2){animation-delay:.07s}
+#harbor.fx-enter #harborStageSell > *:nth-child(3){animation-delay:.14s}
+#harbor.fx-enter #harborStageSell > *:nth-child(4){animation-delay:.21s}
+
+/* Borsa: panel + satırlar + işlem kartı */
+#harbor.fx-enter #harborBorsa{animation:fxPanelIn .4s var(--fx-e2) both}
+#harbor.fx-enter #borsaList .borsa-row{animation:fxSlideR .4s var(--fx-e2) backwards}
+#harbor.fx-enter #borsaList .borsa-row:nth-child(1){animation-delay:.04s}
+#harbor.fx-enter #borsaList .borsa-row:nth-child(2){animation-delay:.075s}
+#harbor.fx-enter #borsaList .borsa-row:nth-child(3){animation-delay:.11s}
+#harbor.fx-enter #borsaList .borsa-row:nth-child(4){animation-delay:.145s}
+#harbor.fx-enter #borsaList .borsa-row:nth-child(5){animation-delay:.18s}
+#harbor.fx-enter #borsaList .borsa-row:nth-child(6){animation-delay:.215s}
+#harbor.fx-enter #borsaList .borsa-row:nth-child(n+7){animation-delay:.25s}
+#harbor.fx-enter #borsaTrade{animation:fxSlideR .42s var(--fx-e2) .12s backwards}
+
+/* Liman kart hover: yükselme + kenar ışığı */
+.hb-prod,.hb-cargo,.hb-sumcard,.hb-actioncard,.hb-deliver,.borsa-row,.hb-repair{
+  transition:transform .24s var(--fx-e2),border-color .2s,background .2s,box-shadow .24s}
+.hb-sumcard{position:relative}
+.hb-prod:hover,.hb-cargo:hover:not(:disabled),.hb-sumcard:hover,.hb-deliver:hover,.borsa-row:hover{
+  transform:translateY(-2px);
+  box-shadow:0 14px 30px -18px rgba(0,0,0,.9),0 0 0 1px rgba(140,205,255,.28)}
+.hb-prod::after,.hb-cargo::after,.hb-sumcard::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  background:radial-gradient(130% 120% at 0% 0%,rgba(255,255,255,.1),transparent 62%);
+  transition:opacity .26s ease}
+.hb-prod:hover::after,.hb-cargo:hover:not(:disabled)::after,.hb-sumcard:hover::after{opacity:1}
+.hb-prod.active::after,.hb-cargo.sel::after{opacity:.6}
+
+/* Adet seçici (− / + / Tümü) ve satış butonu */
+.hb-qty button{transition:transform .26s var(--fx-e3),background .16s,border-color .16s}
+.hb-qty button:hover:not(:disabled){transform:translateY(-1px)}
+.hb-qty button:active:not(:disabled){transform:scale(.93)}
+.hb-total b,.hb-act-v,.hb-prod .p-val{transition:color .22s,text-shadow .22s}
+.hb-actioncard:hover .hb-total b{text-shadow:0 0 14px rgba(55,201,143,.45)}
+
+/* ==================================================================
+   5) ENVANTER · GÖREVLER · BALIK DEFTERİ · DÜNYALAR · KAPTANLIK · İŞÇİLER
+   ================================================================== */
+/* Izgara kartları: panel girişinde sırayla; satın alma yeniden
+   çiziminde tekrar oynamaz (fx-enter kapısı). */
+#menuSub.fx-enter .invx-grid > *,
+#menuSub.fx-enter .fb-grid > *,
+#menuSub.fx-enter .q-grid > *,
+#menuSub.fx-enter .wgal > *,
+#menuSub.fx-enter .cap-rows > *,
+#menuSub.fx-enter #subBody .worker-row{animation:fxFade .44s ease backwards}
+#menuSub.fx-enter .invx-grid > *:nth-child(1),#menuSub.fx-enter .fb-grid > *:nth-child(1),
+#menuSub.fx-enter .q-grid > *:nth-child(1),#menuSub.fx-enter .wgal > *:nth-child(1),
+#menuSub.fx-enter .cap-rows > *:nth-child(1){animation-delay:.05s}
+#menuSub.fx-enter .invx-grid > *:nth-child(2),#menuSub.fx-enter .fb-grid > *:nth-child(2),
+#menuSub.fx-enter .q-grid > *:nth-child(2),#menuSub.fx-enter .wgal > *:nth-child(2),
+#menuSub.fx-enter .cap-rows > *:nth-child(2){animation-delay:.09s}
+#menuSub.fx-enter .invx-grid > *:nth-child(3),#menuSub.fx-enter .fb-grid > *:nth-child(3),
+#menuSub.fx-enter .q-grid > *:nth-child(3),#menuSub.fx-enter .wgal > *:nth-child(3),
+#menuSub.fx-enter .cap-rows > *:nth-child(3){animation-delay:.13s}
+#menuSub.fx-enter .invx-grid > *:nth-child(4),#menuSub.fx-enter .fb-grid > *:nth-child(4),
+#menuSub.fx-enter .q-grid > *:nth-child(4),#menuSub.fx-enter .wgal > *:nth-child(4),
+#menuSub.fx-enter .cap-rows > *:nth-child(4){animation-delay:.17s}
+#menuSub.fx-enter .invx-grid > *:nth-child(5),#menuSub.fx-enter .fb-grid > *:nth-child(5),
+#menuSub.fx-enter .q-grid > *:nth-child(5),#menuSub.fx-enter .wgal > *:nth-child(5),
+#menuSub.fx-enter .cap-rows > *:nth-child(5){animation-delay:.21s}
+#menuSub.fx-enter .invx-grid > *:nth-child(6),#menuSub.fx-enter .fb-grid > *:nth-child(6),
+#menuSub.fx-enter .q-grid > *:nth-child(6),#menuSub.fx-enter .wgal > *:nth-child(6),
+#menuSub.fx-enter .cap-rows > *:nth-child(6){animation-delay:.25s}
+#menuSub.fx-enter .invx-grid > *:nth-child(7),#menuSub.fx-enter .fb-grid > *:nth-child(7),
+#menuSub.fx-enter .q-grid > *:nth-child(7),#menuSub.fx-enter .wgal > *:nth-child(7),
+#menuSub.fx-enter .cap-rows > *:nth-child(7){animation-delay:.29s}
+#menuSub.fx-enter .invx-grid > *:nth-child(8),#menuSub.fx-enter .fb-grid > *:nth-child(8),
+#menuSub.fx-enter .q-grid > *:nth-child(8),#menuSub.fx-enter .wgal > *:nth-child(8),
+#menuSub.fx-enter .cap-rows > *:nth-child(8){animation-delay:.33s}
+#menuSub.fx-enter .invx-grid > *:nth-child(n+9),#menuSub.fx-enter .fb-grid > *:nth-child(n+9),
+#menuSub.fx-enter .q-grid > *:nth-child(n+9),#menuSub.fx-enter .wgal > *:nth-child(n+9),
+#menuSub.fx-enter .cap-rows > *:nth-child(n+9){animation-delay:.37s}
+
+/* Boş envanter / boş liste: yumuşak görünüm geçişi */
+.invx-empty,.qa-empty,.mk-empty,.mp-empty,.ws-empty,.shop-coming,.borsa-empty{
+  animation:fxRiseSm .4s var(--fx-e2) backwards}
+/* Sekmeler (Balık/Maden · Kaptan sekmeleri · borsa çipleri) */
+.fb-tab,.cap-tab,.borsa-chip{transition:transform .26s var(--fx-e3),background .18s,border-color .18s,color .18s,box-shadow .22s}
+.fb-tab:hover,.cap-tab:hover,.borsa-chip:hover{transform:translateY(-1px)}
+.fb-tab.sel,.cap-tab.sel,.borsa-chip.sel,.set-opt.sel{animation:fxSelect .55s var(--fx-e4) both}
+/* Görev kartı hazır olduğunda nazik vurgu */
+.qcard.is-ready .q-pick,.qcard.is-ready .qc-rw{animation:fxGlowOk 1.1s var(--fx-e4) 1}
+/* Envanter açma butonu (yanıp sönen değil, sadece parlak) */
+.ic-open{transition:transform .26s var(--fx-e3),filter .18s}
+.ic-open:hover{transform:scale(1.06)}
+.ic-open:active{transform:scale(.94)}
+/* İşçi kartları: seçim belirgin + satın alma anı */
+#subBody .worker-row{transition:background .2s,border-color .2s,transform .24s var(--fx-e2)}
+#subBody .worker-row:hover{transform:translateX(2px);border-color:rgba(255,107,61,.32)}
+.wcap .whired{transition:color .2s,text-shadow .2s}
+.wcap:hover .whired{text-shadow:0 0 10px rgba(55,201,143,.5)}
+/* İşçi teslimat bildirimi */
+#workerPop{transition:opacity .32s ease,transform .38s var(--fx-e2)}
+#workerPop.show .ach-ico{animation:fxLevelPop .6s var(--fx-e3)}
+
+/* ==================================================================
+   6) HAZİNE · SANDIK · ÖDÜL BANDI  (sinematik giriş + kazanan vurgusu)
+   Mevcut ödül hesaplama mantığı değişmez; yalnız sunum.
+   ================================================================== */
+#cutscene.open{animation:fxFade .3s ease both}
+#cutscene.open #csCard{animation:fxCinemaIn .55s var(--fx-e2) both}
+#csCard::before{content:'';position:absolute;inset:-34% -12%;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(closest-side,rgba(255,205,80,.34),rgba(255,205,80,0) 72%);
+  transition:opacity .7s ease}
+#cutscene.open #csCard::before{opacity:1}
+/* Kaydırma bandı: doğru merkezlenmiş giriş (translate korunur) */
+#csReelPanel.open{display:block;animation:fxReelIn .45s var(--fx-e2) both}
+/* Ödül satırları sırayla belirir */
+#csRewards .cs-ore{animation:fxRise .44s var(--fx-e2) backwards}
+#csRewards .cs-ore:nth-child(1){animation-delay:.05s}
+#csRewards .cs-ore:nth-child(2){animation-delay:.12s}
+#csRewards .cs-ore:nth-child(3){animation-delay:.19s}
+#csRewards .cs-ore:nth-child(4){animation-delay:.26s}
+#csRewards .cs-ore:nth-child(n+5){animation-delay:.32s}
+/* Kazanan ödül durduğunda dikkat çekici ama abartısız vurgu */
+.cs-item.win{animation:fxWinPop .62s var(--fx-e3) both}
+/* Bant durduğunda orta çizgi nefes alır */
+#csReel:not(.spinning) #csReelMark{animation:fxMarkGlow 1.5s ease-in-out 3}
+@keyframes fxMarkGlow{0%,100%{box-shadow:0 0 14px rgba(255,107,61,.85)}50%{box-shadow:0 0 26px 5px rgba(255,107,61,.65)}}
+/* Ödülü al / hızlandır butonları */
+#csDone{animation:fxRise .42s var(--fx-e2) .05s backwards}
+#csDone:hover,#csFast:hover{transform:translateY(-2px)}
+#csDone:active,#csFast:active{transform:scale(.96)}
+#csFast{transition:transform .26s var(--fx-e3),filter .18s}
+
+/* ==================================================================
+   7) MİNİ OYUNLAR (balık tutma · kazma · olta atma · köpek balığı)
+   İlerleme çubuklarına transition EKLENMEZ — JS her karede yazar,
+   oynanış tepkisi gecikmemeli. Yalnız vurgu/feedback animasyonu.
+   ================================================================== */
+#fishGame.open,#digGame.open,#castGame.open,#sharkGameOverlay.open{animation:fxFade .26s ease both}
 #fishGame.open #fgHead,#digGame.open #dgHead,#castGame.open #cgCard,
-#cutscene.open #csCard,#sharkGameOverlay.open .sk-head{animation:panelPop .4s cubic-bezier(.22,.9,.35,1) backwards}
-
-/* Köpek balığı 3D model alanı */
-.sk-3d{width:min(300px,72vw);height:120px;margin:0 auto;position:relative}
-.sk-3d canvas{width:100%!important;height:100%!important;display:block}
-
-/* Onarım: nabız halkası + gemi sallanması */
-#repairOverlay .ro-anim{position:relative}
-#repairOverlay .ro-anim::after{content:'';position:absolute;left:50%;top:50%;width:170px;height:170px;margin:-85px 0 0 -85px;
-  border-radius:50%;border:2px solid rgba(255,107,61,.5);animation:repairRing 1.6s ease-out infinite;pointer-events:none}
-@keyframes repairRing{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.45);opacity:0}}
-#repairOverlay .ro-ship{display:inline-block;animation:shipBob 1.3s ease-in-out infinite}
-@keyframes shipBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-
-/* Kurtarma: parlayan ilerleme çubuğu */
-#rescueOverlay .rs-bar{position:relative;overflow:hidden}
-#rescueOverlay .rs-bar::after{content:'';position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.5) 50%,transparent 70%);
-  background-size:220% 100%;animation:rescueShine 1.5s linear infinite}
-@keyframes rescueShine{from{background-position:180% 0}to{background-position:-80% 0}}
-
-/* Büyük harita & ESC işçi paneli */
-#bigMap.open{animation:overlayIn .24s ease backwards}
-#bigMap.open #bigMapCv{animation:panelPop .38s cubic-bezier(.22,.9,.35,1) backwards}
-#menuWorkerPanel.show{animation:panelPop .4s cubic-bezier(.22,.9,.35,1) backwards}
-
-/* Sohbet: tıklanabilir + aç/kapa */
-#mpChatHud.on{pointer-events:auto!important}
-#mpChatHud .mch-head,#mpChatHud .mch-log,#mpChatHud .mch-x,#mpChatHud .mch-title{pointer-events:auto}
+#sharkGameOverlay.open .sk-head{animation:fxPop .44s var(--fx-e2) backwards}
+#fishGame.open #fgBars,#digGame.open #dgBars,#castGame.open #cgBar,
+#sharkGameOverlay.open .sk-bars{animation:fxRise .46s var(--fx-e2) .08s backwards}
+#fishGame.open #fgHint,#digGame.open #dgHint,#castGame.open #cgHint{animation:fxRiseSm .42s var(--fx-e2) .16s backwards}
+/* Başarı / tehlike geri bildirimi: kesilebilir ama akıcı (transitions) */
+#fgBar,#dgProgressWrap{transition:box-shadow .14s ease,filter .14s ease}
+/* Olta güç göstergesi: iğne yumuşak takip */
+#cgKnob{transition:box-shadow .2s}
+#cgZone{transition:left .18s ease,width .18s ease}
+/* Köpek balığı: tur/kombo değişimleri */
+.sk-chip.now{animation:fxSelect .4s var(--fx-e4),skPop .2s ease-out}
+.sk-key.next{animation:skPulse 1s ease-in-out infinite}
+.sk-key.good{animation:fxGlowOk .4s var(--fx-e4)}
+.sk-key.bad{animation:fxShakeSm .3s ease}
+.sk-progwrap,.sk-durwrap{transition:border-color .25s}
+#sharkGameOverlay .sk-quit{transition:transform .26s var(--fx-e3),filter .16s}
+#sharkGameOverlay .sk-quit:hover{transform:translateY(-1px)}
+#sharkGameOverlay .sk-quit:active{transform:scale(.95)}
+/* Mini oyun sonuç paneli (atölye ödülü / envanter ödülü) */
+.wg-reward{animation:fxPop .46s var(--fx-e2) both}
+.wg-reward .rw-ico{animation:fxLevelPop .8s var(--fx-e3)}
 
 /* ==================================================================
-   OYNANIŞ EKSTRALARI — düşük gövde vinyeti + otomatik seyir rozeti
+   8) ÇOK OYUNCULU · SOHBET
+   Bağlantı / mesajlaşma mantığına dokunulmaz.
    ================================================================== */
+@keyframes fxChatHudIn{from{opacity:0;transform:translate(-22px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
+#mpChatHud.on{animation:fxChatHudIn .44s var(--fx-e2) backwards}
+#mpPanel.open .mp-grid > .mp-col{animation:fxRise .45s var(--fx-e2) backwards}
+#mpPanel.open .mp-grid > .mp-col:nth-child(2){animation-delay:.08s}
+/* Yeni oyuncu / dünya / mesaj: yalnız eklenen öğe süzülür (motion.js işaretler) */
+.mp-player.fx-new,.mp-world.fx-new,.mp-line.fx-new{animation:fxChatIn .32s var(--fx-e2) both}
+/* Liste ve sohbet kapları yumuşak kaydırma */
+#mpChat,#mpChatLog,.mch-log,.mp-players,.mp-worlds{scroll-behavior:smooth}
+.mp-line{transition:background .2s}
+.mp-line:hover{background:rgba(255,255,255,.035)}
+/* Satır hover / seçim */
+.mp-world,.mp-player{transition:transform .24s var(--fx-e2),background .2s,border-color .2s,box-shadow .24s}
+.mp-world:hover{transform:translateY(-1px);box-shadow:0 10px 24px -16px rgba(0,0,0,.9)}
+.mp-player:hover{border-color:rgba(140,205,255,.3)}
+/* Gönder / para gönder / bağlan butonları */
+.mp-send,.mch-row button,.mp-mini,.mp-kick,.mp-ban{
+  transition:transform .24s var(--fx-e3),background .18s,color .18s,border-color .18s}
+.mp-send:hover,.mch-row button:hover,.mp-mini:hover{transform:translateY(-1px)}
+.mp-send:active,.mch-row button:active,.mp-mini:active{transform:scale(.93)}
+.mp-kick:active,.mp-ban:active{transform:scale(.9)}
+/* Bağlantı durumu: renk geçişi yumuşak, durum değişimi hafif vurgulu */
+.mp-status{transition:color .28s ease,border-color .28s ease,background .28s ease}
+.mp-status.mp-ok,.mp-status.mp-err,.mp-status.mp-warn{animation:fxRiseSm .32s var(--fx-e2) both}
+.mp-connectbtn:disabled{animation:fxBreath 1.3s ease-in-out infinite}
+@keyframes fxBreath{0%,100%{opacity:.62}50%{opacity:1}}
+/* Host araçları / para gönder alanı */
+.mp-hostbox,.mp-hostcfg,.mp-pay,.mp-hosttools{animation:fxRiseSm .34s var(--fx-e2) backwards}
+.mp-check input{transition:transform .2s var(--fx-e3)}
+.mp-check input:active{transform:scale(.9)}
+
+/* ==================================================================
+   9) BİLDİRİMLER (toast) — türüne göre renk + yumuşak giriş/çıkış
+   ================================================================== */
+#toastWrap{gap:7px}
+.toast-item{
+  animation:fxToastIn .42s var(--fx-e2) both;
+  transition:transform .2s var(--fx-e4),box-shadow .2s}
+.toast-item.out{animation:fxToastOut .3s ease forwards}
+.toast-item.warn{box-shadow:0 12px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,180,80,.2),inset 0 1px 0 rgba(255,255,255,.1)}
+.toast-item.success{box-shadow:0 12px 30px rgba(0,0,0,.5),0 0 0 1px rgba(126,240,176,.2),inset 0 1px 0 rgba(255,255,255,.1)}
+@keyframes fxToastIn{0%{opacity:0;transform:translateY(-20px) scale(.94)}
+  62%{opacity:1;transform:translateY(2px) scale(1.008)}100%{opacity:1;transform:none}}
+@keyframes fxToastOut{to{opacity:0;transform:translateY(-12px) scale(.97)}}
+
+/* ==================================================================
+   10) HUD · SAYISAL DEĞERLER · DURUM ÇUBUKLARI
+   Okunabilirlik korunur; hareket yalnız değer değişiminde.
+   ================================================================== */
+/* Yavaş değişen çubuklar yumuşak akar; gaz çubuğu tepkisel kalır */
+#xpFill,#cargoFill,#hullFill{transition:width .55s var(--fx-e2)}
+#thrFill{transition:width .2s linear}
+#boostRow .boost-bar>div{transition:width .18s linear}
+.xp-float,.money-pop{will-change:transform,opacity}
+#xpFill{box-shadow:0 0 10px rgba(255,170,60,.4)}
+#levelTxt{display:inline-block;transition:color .3s,text-shadow .3s}
+#levelRow.flash #levelTxt{animation:fxLevelPop .9s var(--fx-e3);text-shadow:0 0 16px rgba(255,210,74,.7)}
+#levelRow{transition:background .3s,box-shadow .3s}
+#moneyHud,#speedTxt,#hullTxt,#cargoTxt,#xpTxt,#todText{transition:color .28s}
+#moneyHud.neg{animation:fxShakeSm .4s ease}
+/* Görev takibi: yumuşak aç/kapa + ilerleme çubuğu akışı */
+#questTrack{transition:opacity .3s ease,transform .36s var(--fx-e2)}
+#questTrack.show .qt-bar i{transition:width .55s var(--fx-e2)}
+/* Gemi istatistik kartı */
+#shipStats{transition:opacity .3s ease,transform .38s var(--fx-e2)}
+#shipStats .ss-bar i{transition:width .5s var(--fx-e2)}
+/* Mod / oto seyir / fırtına rozetleri: açılırken yumuşak */
+#modeHud{animation:fxDrop .32s var(--fx-e2) both}
+#stormWarn{transition:background .4s ease,border-color .4s ease,color .4s ease}
+#stormWarn.safe{animation:none}
+#mpHud{animation:fxRiseSm .34s var(--fx-e2) both;transition:opacity .3s}
+/* Radyo paneli: göründüğünde süzülür */
+#radioPanel{animation:fxRiseSm .32s var(--fx-e2) both}
+/* Mini harita: hover'da hafif büyüme */
+#minimap{transition:transform .3s var(--fx-e2),filter .2s}
+#minimap:hover{transform:scale(1.035)}
+
+/* ==================================================================
+   11) SANDBOX · AYARLAR · ATÖLYE
+   ================================================================== */
+/* Sandbox paneli: yumuşak aç/kapa (inline display'e dokunmadan) */
+#sandboxPanel{
+  display:flex!important;visibility:hidden;opacity:0;
+  transform:translateY(-6px) scale(.985);pointer-events:none;
+  transition:opacity .22s ease,transform .3s var(--fx-e2),visibility .22s}
+#sandboxPanel[data-open="1"]{visibility:visible;opacity:1;transform:none;pointer-events:auto}
+body.in-menu #sandboxPanel,body.harbor-open #sandboxPanel{display:none!important}
+#sandboxPanel[data-open="1"] .sb-scroll > *{animation:fxRiseSm .3s var(--fx-e2) backwards}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(2){animation-delay:.03s}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(3){animation-delay:.06s}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(4){animation-delay:.09s}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(5){animation-delay:.12s}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(6){animation-delay:.15s}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(7){animation-delay:.18s}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(8){animation-delay:.21s}
+#sandboxPanel[data-open="1"] .sb-scroll > *:nth-child(n+9){animation-delay:.24s}
+#sandboxPanel button{transition:transform .24s var(--fx-e3),background .16s,border-color .16s,color .16s}
+#sandboxPanel button:hover{transform:translateY(-1px)}
+#sandboxPanel button:active{transform:scale(.94)}
+#sandboxPanel button.on{animation:fxSelect .5s var(--fx-e4) both}
+
+/* Ayarlar: satır ve seçenek etkileşimleri */
+.set-row,.ctrl-row{transition:background .22s,border-color .22s,transform .24s var(--fx-e2)}
+.set-row:hover,.ctrl-row:hover{transform:translateX(2px);border-color:rgba(255,107,61,.28)}
+.set-opt{transition:transform .24s var(--fx-e3),background .18s,border-color .18s,color .18s}
+.set-opt:hover{transform:translateY(-1px)}
+.set-opt:active{transform:scale(.96)}
+.set-val{transition:color .22s,text-shadow .22s}
+input[type=range]{transition:filter .2s}
+input[type=range]:hover{filter:brightness(1.15)}
+input[type=range]:active{filter:brightness(1.25)}
+.wc-input:hover,.mp-select:hover{border-color:rgba(140,205,255,.42)}
+
+/* ---------- ATÖLYE (tam ekran 3D + minigame) ---------- */
+@keyframes fxBottomIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes fxCenterIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translateX(-50%)}}
+#workshop.open{animation:fxFade .34s ease both}
+#workshop.fx-enter .ws-top{animation:fxDrop .44s var(--fx-e2) backwards}
+#workshop.fx-enter .ws-left{animation:fxSlideL .48s var(--fx-e2) .05s backwards}
+#workshop.fx-enter .ws-tabs .ws-tab:nth-child(1){animation:fxRiseSm .34s var(--fx-e2) .02s backwards}
+#workshop.fx-enter .ws-tabs .ws-tab:nth-child(2){animation:fxRiseSm .34s var(--fx-e2) .07s backwards}
+#workshop.fx-enter .ws-panel:not([hidden]) > *{animation:fxRiseSm .36s var(--fx-e2) backwards}
+#workshop.fx-enter .ws-panel:not([hidden]) > *:nth-child(2){animation-delay:.05s}
+#workshop.fx-enter .ws-panel:not([hidden]) > *:nth-child(3){animation-delay:.1s}
+#workshop.fx-enter .ws-panel:not([hidden]) > *:nth-child(4){animation-delay:.15s}
+#workshop.fx-enter .ws-panel:not([hidden]) > *:nth-child(5){animation-delay:.2s}
+#workshop.fx-enter .ws-panel:not([hidden]) > *:nth-child(6){animation-delay:.25s}
+#workshop.fx-enter .ws-panel:not([hidden]) > *:nth-child(n+7){animation-delay:.3s}
+#workshop.fx-enter .ws-stagehint{animation:fxRiseSm .4s var(--fx-e2) .12s backwards}
+.ws-tab{transition:transform .26s var(--fx-e3),background .18s,border-color .18s,color .18s,box-shadow .22s}
+.ws-tab:hover{transform:translateY(-1px)}
+.ws-tab:active{transform:scale(.97)}
+.wsw-card{transition:transform .24s var(--fx-e2),border-color .2s,box-shadow .24s}
+.wsw-card:hover{transform:translateY(-2px);box-shadow:0 14px 30px -18px rgba(0,0,0,.9)}
+.wsw-btn,.ws-deliv-btn,.ws-make{transition:transform .26s var(--fx-e3),filter .18s,box-shadow .22s}
+.wsw-btn:active,.ws-deliv-btn:active{transform:scale(.96)}
+.wg-step{transition:transform .26s var(--fx-e3),background .2s,border-color .2s,color .2s}
+.wg-step.cur{animation:fxPop .32s var(--fx-e2)}
+.wg-btn,.wg-rot button{transition:transform .26s var(--fx-e3),filter .16s,background .16s,border-color .16s}
+.wg-btn:active,.wg-rot button:active{transform:scale(.95)}
+/* Minigame katmanı göründüğünde dinamik giriş */
+.wg-center{animation:fxCenterIn .4s var(--fx-e2) both}
+.wg-bottom{animation:fxBottomIn .44s var(--fx-e2) .05s both}
+/* Cevher seçim modalı: kartlar sırayla */
+#wsPick.fx-enter .wsp-ore{animation:fxPop .4s var(--fx-e2) backwards}
+#wsPick.fx-enter .wsp-ore:nth-child(1){animation-delay:.03s}
+#wsPick.fx-enter .wsp-ore:nth-child(2){animation-delay:.07s}
+#wsPick.fx-enter .wsp-ore:nth-child(3){animation-delay:.11s}
+#wsPick.fx-enter .wsp-ore:nth-child(4){animation-delay:.15s}
+#wsPick.fx-enter .wsp-ore:nth-child(5){animation-delay:.19s}
+#wsPick.fx-enter .wsp-ore:nth-child(6){animation-delay:.23s}
+#wsPick.fx-enter .wsp-ore:nth-child(n+7){animation-delay:.27s}
+.wsp-ore:active{transform:translateY(0) scale(.985)}
+
+/* ==================================================================
+   12) OYNANIŞ EFEKTLERİ (mevcut sistemlerle uyumlu)
+   ================================================================== */
+/* Düşük gövde vinyeti */
 body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;transition:opacity .5s ease;
   box-shadow:inset 0 0 150px 34px rgba(200,30,30,.5)}
-body.low-hull::after{opacity:1;animation:lowHullPulse 1.6s ease-in-out infinite}
-@keyframes lowHullPulse{0%,100%{opacity:.45}50%{opacity:.95}}
+body.low-hull::after{opacity:1;animation:fxLowHull 1.6s ease-in-out infinite}
 
+/* Hasar flaşı */
+#dmgFlash{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;
+  background:radial-gradient(circle at 50% 50%,rgba(255,0,0,0) 42%,rgba(200,20,20,.5) 100%)}
+body.hit-flash #dmgFlash{animation:fxHitFlash .28s ease-out}
+/* Turbo hız ışıkları */
+#boostLines{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;transition:opacity .25s;
+  background:radial-gradient(120% 80% at 50% 50%,transparent 58%,rgba(120,200,255,.10) 100%)}
+body.boost-on #boostLines{opacity:1;animation:fxBoostPulse .7s ease-in-out infinite}
+
+/* Oto seyir rozeti (konum transform'u korunur) */
 #autoHud{display:none;position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:31;
   align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:12px;
   font-family:var(--font-ui);font-size:12px;font-weight:700;letter-spacing:.05em;
   color:var(--text);background:var(--surface-grad);border:1px solid var(--line-2);box-shadow:var(--shadow)}
-body.auto-on #autoHud{display:flex;animation:panelPop .35s cubic-bezier(.22,.9,.35,1) backwards}
+body.auto-on #autoHud{display:flex;animation:fxHudIn .34s var(--fx-e2) backwards}
 #autoHud .ah-ico{font-size:14px;color:var(--accent)}
 #autoHud .ah-txt{color:var(--text)}
 #autoHud .ah-dist{font-family:var(--font-mono,monospace);font-size:11.5px;color:#ffb27a;
@@ -215,13 +595,72 @@ body.auto-on #autoHud{display:flex;animation:panelPop .35s cubic-bezier(.22,.9,.
   display:flex;align-items:center;justify-content:center}
 #autoHud #ahStop:hover{background:rgba(255,93,93,.26);color:#fff}
 
-/* Hasar flaşı + turbo hız ışıkları */
-#dmgFlash{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;
-  background:radial-gradient(circle at 50% 50%,rgba(255,0,0,0) 42%,rgba(200,20,20,.5) 100%)}
-body.hit-flash #dmgFlash{animation:hitFlash .28s ease-out}
-@keyframes hitFlash{0%{opacity:.95}100%{opacity:0}}
+/* Köpek balığı 3D model alanı */
+.sk-3d{width:min(300px,72vw);height:120px;margin:0 auto;position:relative}
+.sk-3d canvas{width:100%!important;height:100%!important;display:block}
 
-#boostLines{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;transition:opacity .25s;
-  background:radial-gradient(120% 80% at 50% 50%,transparent 58%,rgba(120,200,255,.10) 100%)}
-body.boost-on #boostLines{opacity:1;animation:boostPulse .7s ease-in-out infinite}
-@keyframes boostPulse{0%,100%{opacity:.55}50%{opacity:1}}
+/* Onarım: nabız halkası + gemi sallanması */
+#repairOverlay .ro-anim{position:relative}
+#repairOverlay .ro-anim::after{content:'';position:absolute;left:50%;top:50%;width:170px;height:170px;margin:-85px 0 0 -85px;
+  border-radius:50%;border:2px solid rgba(255,107,61,.5);animation:fxRepairRing 1.6s ease-out infinite;pointer-events:none}
+#repairOverlay .ro-ship{display:inline-block;animation:fxShipBob 1.3s ease-in-out infinite}
+#repairOverlay.open,#rescueOverlay.open{animation:fxFade .3s ease both}
+#repairOverlay .ro-inner,#rescueOverlay .rs-inner{animation:fxPop .42s var(--fx-e2) backwards}
+
+/* Kurtarma: parlayan ilerleme çubuğu */
+#rescueOverlay .rs-bar{position:relative;overflow:hidden}
+#rescueOverlay .rs-bar::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.5) 50%,transparent 70%);
+  background-size:220% 100%;animation:fxShine 1.5s linear infinite}
+
+/* Büyük harita */
+#bigMap.open{animation:fxFade .24s ease both}
+#bigMap.open #bigMapCv{animation:fxPanelIn .38s var(--fx-e2) backwards}
+#bigMap.open #mapTools{animation:fxDrop .4s var(--fx-e2) .08s backwards}
+.map-tool{transition:transform .24s var(--fx-e3),background .18s,border-color .18s,color .18s,opacity .2s}
+.map-tool:hover{transform:translateY(-1px);opacity:.92}
+.map-tool:active{transform:scale(.95)}
+
+/* ESC menüsü işçi paneli (içeriği 0.5 sn'de bir yenilenir → yalnız kap animasyonu) */
+#menuWorkerPanel.show{animation:fxPanelIn .4s var(--fx-e2) backwards}
+#menuWorkerPanel .mwp-row{transition:background .2s,border-color .2s}
+
+/* Envanter satışı: kartlar teker teker kayarak silinir */
+.hb-prod.sell-out{animation:fxSellOut .28s ease forwards!important;pointer-events:none}
+
+/* Limandan çıkış: girişin tersi (dock aşağı, topbar yukarı, nav aşağı) */
+@keyframes fxDockFall{to{opacity:0;transform:translateY(34px)}}
+@keyframes fxTopRise{to{opacity:0;transform:translateY(-16px)}}
+@keyframes fxNavFall{to{opacity:0;transform:translateY(18px)}}
+#harbor.closing{pointer-events:none}
+#harbor.closing .hb-dock{animation:fxDockFall .32s ease forwards!important}
+#harbor.closing .hb-topbar{animation:fxTopRise .32s ease forwards!important}
+#harbor.closing .hb-navbtn{animation:fxNavFall .32s ease forwards!important}
+
+/* Sohbet: tıklanabilir + aç/kapa (işlevsel) */
+#mpChatHud.on{pointer-events:auto!important}
+#mpChatHud .mch-head,#mpChatHud .mch-log,#mpChatHud .mch-x,#mpChatHud .mch-title{pointer-events:auto}
+
+/* Tutarlı basış geri bildirimi — mevcut click event'lerine dokunmaz */
+button:active:not(:disabled){transform:scale(.955)!important}
+button:disabled{cursor:default}
+.btn{transition:transform .2s var(--fx-e2),background .18s,border-color .18s,color .18s}
+.btn:hover{transform:translateY(-1px)}
+
+/* Klavye odağı */
+:focus-visible{outline:2px solid rgba(255,107,61,.7);outline-offset:2px}
+
+/* ==================================================================
+   13) HAREKETİ AZALT — yalnız SÜREKLİ dekoratif döngüleri durdur
+   Giriş / etkileşim animasyonları korunur: arayüz animasyon dili
+   bozulmaz (menüler, paneller, kartlar çalışmaya devam eder).
+   ================================================================== */
+@media (prefers-reduced-motion: reduce){
+  #fgFishBadge,#dgBadge,.sk-badge,#stormWarn,.hb-nav-badge,
+  .wsw-dot.sailing,.wsw-dot.working,.ws-make::after,#csCard::after,
+  #rescueOverlay .rs-bar::after,#repairOverlay .ro-anim::after,
+  #repairOverlay .ro-hammer,#repairOverlay .ro-ship,
+  body.low-hull::after,body.boost-on #boostLines,#rainLens,
+  .sk-key.next,#csReel.spinning,#digGame.warn #dgWarn,
+  .mp-connectbtn:disabled,#rotateHint .phone{animation:none!important}
+}
