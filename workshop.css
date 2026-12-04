@@ -24,7 +24,7 @@
 #workshop{
   position:fixed; inset:0; z-index:120; display:none; overflow:hidden;
   color:var(--text,#e9eff3); font-family:var(--font-ui,'Manrope',sans-serif);
-  background:#0a0806;
+  background:linear-gradient(165deg,#081a2b 0%,#040d18 58%,#02070d 100%);
 }
 #workshop.open{display:block; animation:wsIn .34s cubic-bezier(.22,.9,.35,1) both}
 @keyframes wsIn{from{opacity:0}to{opacity:1}}
@@ -32,10 +32,10 @@
 .ws-grade{
   position:absolute; inset:0; pointer-events:none;
   background:
-    radial-gradient(120% 90% at 22% 12%, rgba(255,140,60,.10), transparent 55%),
-    radial-gradient(140% 120% at 80% 100%, rgba(255,90,20,.07), transparent 60%),
-    linear-gradient(90deg, rgba(4,4,6,.72) 0%, rgba(4,4,6,.28) 26%, rgba(4,4,6,0) 52%, rgba(4,4,6,.12) 100%),
-    linear-gradient(180deg, rgba(4,4,6,.55) 0%, rgba(4,4,6,0) 16%, rgba(4,4,6,0) 78%, rgba(4,4,6,.5) 100%);
+    radial-gradient(120% 90% at 22% 12%, rgba(70,160,255,.12), transparent 55%),
+    radial-gradient(140% 120% at 82% 100%, rgba(30,110,210,.12), transparent 60%),
+    linear-gradient(90deg, rgba(3,9,16,.78) 0%, rgba(3,9,16,.32) 26%, rgba(3,9,16,0) 52%, rgba(3,9,16,.14) 100%),
+    linear-gradient(180deg, rgba(3,9,16,.6) 0%, rgba(3,9,16,0) 16%, rgba(3,9,16,0) 78%, rgba(3,9,16,.55) 100%);
 }
 .ws-grade::after{content:''; position:absolute; inset:0; opacity:.05; mix-blend-mode:overlay;
   background:repeating-linear-gradient(0deg, rgba(255,255,255,.5) 0 1px, transparent 1px 3px)}
@@ -46,10 +46,10 @@
   background:linear-gradient(180deg, rgba(6,5,4,.86), rgba(6,5,4,0)); pointer-events:none}
 .ws-brand{display:flex; align-items:center; gap:12px; pointer-events:auto}
 .ws-ico{width:42px; height:42px; display:flex; align-items:center; justify-content:center; font-size:22px;
-  border-radius:12px; background:radial-gradient(120% 120% at 50% 20%, rgba(255,150,60,.35), rgba(30,14,6,.9));
-  border:1px solid rgba(255,150,70,.4); box-shadow:0 0 22px rgba(255,120,40,.28)}
+  border-radius:12px; background:radial-gradient(120% 120% at 50% 20%, rgba(90,180,255,.3), rgba(6,20,34,.92));
+  border:1px solid rgba(110,190,255,.42); box-shadow:0 0 22px rgba(60,150,255,.3)}
 .ws-brandtxt .ws-name{font-family:var(--font-display,'Saira Semi Condensed',sans-serif); font-size:20px; font-weight:700; letter-spacing:.04em; line-height:1}
-.ws-brandtxt .ws-sub{font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:#ffb37a; margin-top:3px}
+.ws-brandtxt .ws-sub{font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:#8fd8ff; margin-top:3px}
 .ws-topright{display:flex; align-items:center; gap:12px; pointer-events:auto}
 .ws-money{font-family:var(--font-mono,monospace); font-weight:800; font-size:15px; color:#ffd24a;
   padding:8px 14px; border-radius:11px; background:rgba(6,20,28,.7);
@@ -64,8 +64,8 @@
    ================================================================== */
 .ws-left{position:absolute; left:16px; top:74px; bottom:16px; z-index:7;
   width:clamp(292px, 26vw, 366px); display:flex; flex-direction:column; gap:10px;
-  background:linear-gradient(180deg, rgba(18,26,32,.9), rgba(9,14,18,.94));
-  border:1px solid rgba(255,255,255,.1); border-radius:16px;
+  background:linear-gradient(180deg, rgba(12,28,46,.92), rgba(4,12,22,.95));
+  border:1px solid rgba(120,190,255,.14); border-radius:16px;
   box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
   backdrop-filter:blur(16px) saturate(120%); -webkit-backdrop-filter:blur(16px) saturate(120%);
   padding:12px}
@@ -73,9 +73,9 @@
 .ws-tab{padding:10px 8px; border-radius:11px; cursor:pointer; font-family:inherit; font-size:12.5px; font-weight:800;
   letter-spacing:.02em; color:#cfe0ee; background:rgba(255,255,255,.04);
   border:1px solid rgba(255,255,255,.1); transition:all .15s; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.ws-tab:hover{background:rgba(255,138,63,.14); border-color:rgba(255,138,63,.4)}
-.ws-tab.active{color:#1a0d07; background:linear-gradient(180deg,#ffb066,#ff7a2f); border-color:transparent;
-  box-shadow:0 8px 20px -8px rgba(255,122,47,.9)}
+.ws-tab:hover{background:rgba(70,160,255,.16); border-color:rgba(110,190,255,.45)}
+.ws-tab.active{color:#04121f; background:linear-gradient(180deg,#8fe0ff,#3aa8e8); border-color:transparent;
+  box-shadow:0 8px 20px -8px rgba(60,160,240,.9)}
 .ws-scroll{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding-right:3px;
   display:flex; flex-direction:column; gap:9px; scrollbar-width:thin}
 .ws-scroll::-webkit-scrollbar{width:7px}
@@ -87,16 +87,16 @@
 
 /* ---- Yönetim kartları ---- */
 .wsw-card{display:flex; flex-direction:column; gap:8px; padding:9px; border-radius:12px;
-  background:linear-gradient(160deg, rgba(20,32,42,.85), rgba(9,16,22,.9));
-  border:1px solid rgba(255,255,255,.09); transition:border-color .15s, transform .15s}
-.wsw-card:hover{border-color:rgba(255,138,63,.4)}
+  background:linear-gradient(160deg, rgba(14,34,54,.86), rgba(4,12,22,.92));
+  border:1px solid rgba(120,190,255,.12); transition:border-color .15s, transform .15s}
+.wsw-card:hover{border-color:rgba(110,190,255,.45)}
 .wsw-top{display:flex; gap:10px; align-items:center}
 .wsw-img{width:58px; height:58px; flex-shrink:0; border-radius:10px; object-fit:contain;
-  background:radial-gradient(120% 120% at 50% 15%, rgba(255,150,70,.18), rgba(8,14,20,.85));
-  border:1px solid rgba(255,255,255,.08)}
+  background:radial-gradient(120% 120% at 50% 15%, rgba(80,170,255,.20), rgba(4,12,22,.88));
+  border:1px solid rgba(120,190,255,.12)}
 .wsw-info{flex:1; min-width:0}
 .wsw-name{font-size:13.5px; font-weight:800; color:#f2f7fb; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.wsw-role{font-size:10.5px; font-weight:700; color:#ffb37a; letter-spacing:.02em; margin-top:1px}
+.wsw-role{font-size:10.5px; font-weight:700; color:#8fd8ff; letter-spacing:.02em; margin-top:1px}
 .wsw-st{display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:700; margin-top:4px; color:#a9c6dd}
 .wsw-dot{width:8px; height:8px; border-radius:50%; background:#7f8a94; flex-shrink:0}
 .wsw-dot.sailing{background:#37c98f; box-shadow:0 0 8px rgba(55,201,143,.8); animation:wswPulse 1.2s infinite}
@@ -123,8 +123,8 @@
 /* ---- "Kendin Külçe Yap" büyük buton ---- */
 .ws-make{position:relative; width:100%; padding:14px 16px; border-radius:13px; cursor:pointer; font-family:inherit;
   display:flex; align-items:center; gap:12px; text-align:left; overflow:hidden;
-  color:#2a1206; background:linear-gradient(135deg,#ffd27a,#ff8a2f 55%,#e2560f);
-  border:1px solid rgba(255,210,140,.7); box-shadow:0 14px 30px -12px rgba(255,120,40,.85), inset 0 1px 0 rgba(255,255,255,.5);
+  color:#04121f; background:linear-gradient(135deg,#a9ecff,#54b8f0 55%,#2a7fc4);
+  border:1px solid rgba(170,230,255,.7); box-shadow:0 14px 30px -12px rgba(50,150,230,.85), inset 0 1px 0 rgba(255,255,255,.5);
   transition:transform .15s, filter .15s; flex-shrink:0}
 .ws-make::after{content:''; position:absolute; inset:0; background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.5) 50%,transparent 70%);
   transform:translateX(-120%); animation:wsShine 3.6s ease-in-out infinite}
@@ -157,12 +157,12 @@
   background:rgba(4,5,7,.62); backdrop-filter:blur(6px)}
 #wsPick.open{display:flex; animation:wsIn .2s ease both}
 .wsp-card{width:min(760px,94vw); max-height:86vh; display:flex; flex-direction:column; gap:12px; padding:18px;
-  border-radius:18px; background:linear-gradient(180deg, rgba(22,30,38,.98), rgba(10,15,20,.99));
-  border:1px solid rgba(255,138,63,.3); box-shadow:0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+  border-radius:18px; background:linear-gradient(180deg, rgba(12,28,44,.98), rgba(4,10,18,.99));
+  border:1px solid rgba(110,190,255,.32); box-shadow:0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
   animation:wsPop .26s cubic-bezier(.22,.9,.35,1) both}
 @keyframes wsPop{from{transform:translateY(14px) scale(.97); opacity:0}to{transform:none; opacity:1}}
 .wsp-head{display:flex; align-items:center; justify-content:space-between; gap:10px}
-.wsp-title{font-family:var(--font-display,'Saira Semi Condensed',sans-serif); font-size:20px; font-weight:700; color:#ffd9b0}
+.wsp-title{font-family:var(--font-display,'Saira Semi Condensed',sans-serif); font-size:20px; font-weight:700; color:#cfe9ff}
 .wsp-sub{font-size:12px; line-height:1.5; color:#b9cddc}
 .wsp-sub b{color:#ffb37a}
 .wsp-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(128px,1fr)); gap:10px; overflow-y:auto; padding:2px; scrollbar-width:thin}
@@ -172,7 +172,7 @@
   text-align:left; font-family:inherit; color:#eaf6ff;
   background:linear-gradient(160deg, rgba(30,42,52,.7), rgba(12,20,26,.85));
   border:1px solid rgba(255,255,255,.1); transition:all .15s}
-.wsp-ore:hover{transform:translateY(-2px); border-color:rgba(255,138,63,.6); box-shadow:0 12px 24px rgba(0,0,0,.4)}
+.wsp-ore:hover{transform:translateY(-2px); border-color:rgba(110,190,255,.6); box-shadow:0 12px 24px rgba(0,0,0,.4)}
 .wsp-ore img{width:100%; height:78px; object-fit:contain; border-radius:8px;
   background:radial-gradient(120% 120% at 50% 15%, rgba(255,150,70,.14), rgba(8,14,20,.6))}
 .wsp-ore .o-name{font-size:12px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -202,9 +202,9 @@
   font-family:var(--font-mono,monospace); font-size:10.5px; font-weight:800; background:rgba(255,255,255,.14); color:#eaf6ff}
 .wg-step.done{color:#9ff5cf; border-color:rgba(55,201,143,.5); background:rgba(12,40,30,.72)}
 .wg-step.done .n{background:#22c98a; color:#04261a}
-.wg-step.cur{color:#2a1206; background:linear-gradient(180deg,#ffc07a,#ff8a2f); border-color:transparent;
-  box-shadow:0 8px 20px -8px rgba(255,122,47,.85)}
-.wg-step.cur .n{background:#2a1206; color:#ffcf9a}
+.wg-step.cur{color:#04121f; background:linear-gradient(180deg,#a9ecff,#4aa8e0); border-color:transparent;
+  box-shadow:0 8px 20px -8px rgba(50,150,230,.85)}
+.wg-step.cur .n{background:#04121f; color:#bfeaff}
 
 .wg-center{position:absolute; left:50%; top:66px; transform:translateX(-50%); z-index:2;
   display:flex; flex-direction:column; align-items:center; gap:6px; pointer-events:none; text-align:center; width:min(92vw,720px)}
@@ -258,8 +258,8 @@
 
 /* ---- Butonlar ---- */
 .wg-btn{padding:12px 20px; border-radius:12px; cursor:pointer; font-family:inherit; font-size:14px; font-weight:800;
-  letter-spacing:.02em; color:#1a0d07; background:linear-gradient(180deg,#ffc07a,#ff7a2f); border:1px solid transparent;
-  box-shadow:0 12px 26px -12px rgba(255,122,47,.9); transition:transform .13s, filter .13s}
+  letter-spacing:.02em; color:#04121f; background:linear-gradient(180deg,#a9ecff,#4aa8e0); border:1px solid transparent;
+  box-shadow:0 12px 26px -12px rgba(50,150,230,.9); transition:transform .13s, filter .13s}
 .wg-btn:hover{filter:brightness(1.07); transform:translateY(-1px)}
 .wg-btn:active{transform:translateY(0)}
 .wg-btn:disabled{opacity:.45; cursor:default; filter:grayscale(.4); transform:none; box-shadow:none}

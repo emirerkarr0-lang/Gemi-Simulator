@@ -8,44 +8,42 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Saira+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=39">
-<link rel="stylesheet" href="theme.css?v=1">
-<link rel="stylesheet" href="motion.css?v=11">
+<link rel="stylesheet" href="style.css?v=42">
+<link rel="stylesheet" href="theme.css?v=3">
+<link rel="stylesheet" href="motion.css?v=12">
 <link rel="stylesheet" href="mobile.css?v=9">
-<link rel="stylesheet" href="workshop.css?v=3">
+<link rel="stylesheet" href="workshop.css?v=4">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
 </head>
 <body class="in-menu">
 
-<!-- HUD -->
-<div class="hud fixed top-3 right-3 panel p-3 z-10" style="width:250px">
-  <div class="flex justify-between items-center"><span class="lbl">Kasa</span><span id="moneyHud" class="font-bold" style="color:#ffd24a">500 ₺</span></div>
-  <div class="flex justify-between items-center mt-1"><span class="lbl">Saat</span><span id="todText" class="font-semibold text-sm">10:00</span></div>
-  <div class="flex justify-between items-center mt-1"><span class="lbl">Gün</span><span id="dayTxt" class="font-semibold text-sm">1</span></div>
-  <div class="flex justify-between items-center mt-1"><span class="lbl">Bölge</span><span id="regionTxt" class="text-xs font-semibold" style="color:#8fd8ff">—</span></div>
-  <div class="flex justify-between items-center mt-1" id="levelRow"><span class="lbl">Seviye</span><span id="levelTxt" class="font-semibold text-sm" style="color:#ffd24a">Lv 1</span></div>
-  <div class="thr mt-1"><div id="xpFill" style="width:0%;background:linear-gradient(90deg,#ffd24a,#ff8c1a)"></div></div>
-  <div class="text-xs mt-1 opacity-80">XP <b id="xpTxt">0 / 100</b></div>
-  <div class="flex justify-between items-center mt-1"><span class="lbl">Turnuva</span><span id="tourneyTxt" class="text-xs font-semibold" style="color:#7ef0b0">0 / 5</span></div>
-  <div class="lbl mt-3 mb-1">Kargo</div>
-  <div class="thr"><div id="cargoFill" style="width:0%"></div></div>
-  <div class="text-xs mt-1 opacity-80"><b id="cargoTxt">0 / 0</b></div>
-  <div class="lbl mt-3 mb-1">Gövde</div>
-  <div class="thr"><div id="hullFill" style="width:100%"></div></div>
-  <div class="text-xs mt-1 opacity-80"><b id="hullTxt">100 / 100</b></div>
+<!-- ================= OYUN İÇİ HUD (SADE) ================= -->
+<!-- ÜST SAĞ: kasa + zaman + ince durum çubukları -->
+<div class="hud hud-panel fixed top-3 right-3 panel z-10">
+  <div class="hp-top">
+    <div class="hp-money"><span>Kasa</span><b id="moneyHud">500 ₺</b></div>
+    <div class="hp-clock"><b id="todText">10:00</b><i>G<span id="dayTxt">1</span></i></div>
+  </div>
+  <div class="hp-chips">
+    <span class="hp-chip" id="regionChip"><span id="regionTxt">—</span></span>
+    <span class="hp-chip hp-lv" id="levelRow"><span id="levelTxt">Lv 1</span></span>
+    <span class="hp-chip hp-tr" id="tourneyChip"><span id="tourneyTxt">—</span></span>
+  </div>
+  <div class="hp-bars">
+    <div class="hp-bar"><span class="hp-k">XP</span><div class="hp-track"><i id="xpFill" style="width:0%"></i></div><b id="xpTxt">0 / 100</b></div>
+    <div class="hp-bar"><span class="hp-k">Kargo</span><div class="hp-track"><i id="cargoFill" style="width:0%"></i></div><b id="cargoTxt">0 / 0</b></div>
+    <div class="hp-bar"><span class="hp-k">Gövde</span><div class="hp-track"><i id="hullFill" style="width:100%"></i></div><b id="hullTxt">100 / 100</b></div>
+  </div>
 </div>
 
-<div class="hud panel z-10" id="fishPanel"><span id="fishTxt">[F] Olta at</span></div>
-<!-- FIRTINA UYARISI — balık panelinin üstünde, toast değil kalıcı uyarı -->
-<div class="hud panel z-10" id="stormWarn"><span id="stormTxt">⛈️ Fırtına</span></div>
+<!-- SOL ÜST: olta / etkileşim ipucu -->
+<div class="hud hud-fish panel z-10" id="fishPanel"><span id="fishTxt">[F] Olta at</span></div>
+<!-- FIRTINA UYARISI — kalıcı, sade uyarı -->
+<div class="hud hud-storm panel z-10" id="stormWarn"><span id="stormTxt">⛈️ Fırtına</span></div>
 
-<div class="hud panel z-10" id="radioPanel">
-  <div class="radio-head"><span class="radio-title"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="2.2"/><path d="M14 12h4M14 16h4"/><path d="M6 8l12-4"/></svg> Borsa Radyosu</span><span class="radio-live">● YAYIN</span></div>
-  <div id="radioList"></div>
-</div>
-
+<!-- ALT SOL: hız + gaz (eski panel) -->
 <div class="hud fixed bottom-3 left-3 panel p-3 z-10">
   <div style="width:150px">
     <div class="lbl">Hız</div>
@@ -241,8 +239,12 @@
         <button id="mpJoin" class="wc-create" type="button" disabled>🎮 Dünyaya Bağlan</button>
         <button id="mpShare" class="menu-btn mp-share" type="button" disabled>📤 Bu Dünyayı Paylaş ve Bekle</button>
         <button id="mpLeave" class="menu-btn mp-leave" type="button" style="display:none">⛔ Dünyadan Ayrıl</button>
-        <div class="wc-lbl" style="margin-top:8px">Kaptanlar <span id="mpCount" class="mp-badge">0</span></div>
+        <div class="mp-tabs" id="mpTabs">
+          <button class="mp-tab active" data-mptab="players" type="button">👥 Kaptanlar <span id="mpCount" class="mp-badge">0</span></button>
+          <button class="mp-tab" data-mptab="board" type="button">🏆 Liderlik</button>
+        </div>
         <div id="mpPlayers" class="mp-players"></div>
+        <div id="mpBoard" class="mp-board" hidden></div>
         <div class="wc-lbl">Sohbet</div>
         <div id="mpChat" class="mp-chat"></div>
         <div class="mp-chatrow">
@@ -521,6 +523,6 @@
 
 <script src="motion.js?v=4"></script>
 <script src="mobile.js?v=10"></script>
-<script type="module" src="script.js?v=77"></script>
+<script type="module" src="script.js?v=80"></script>
 </body>
 </html>

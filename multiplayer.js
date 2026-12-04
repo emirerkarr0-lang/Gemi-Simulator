@@ -71,6 +71,7 @@ function openPanel() {
   renderWorlds();
   renderPlayers();
   renderChat();
+  setMpTab(_mpTab);
   refreshUI();
   S.ui.panel.classList.add('open');
   if (S.socketReady) requestList();
@@ -310,8 +311,12 @@ function handleMessage(m) {
       if (typeof m.name === 'string' && m.name) p.name = m.name;
       if (typeof m.hull === 'number') p.hull = m.hull;
       if (typeof m.ship === 'number' && m.ship !== p.ship) setPeerShip(p, m.ship);
+      if (typeof m.money === 'number') p.money = Math.max(0, m.money | 0);
+      if (typeof m.tr === 'number') p.tr = Math.max(0, m.tr | 0);
+      if (typeof m.ft === 'number') p.ft = Math.max(0, m.ft | 0);
       p.group.visible = true; p.tag.visible = true;
       p.lastT = nowSec();
+      if (nowSec() - _boardT > 1) { _boardT = nowSec(); renderBoard(); }
       break;
     }
     case 'ship': { const p = S.peers.get(m.id); if (p) setPeerShip(p, m.ship); break; }
@@ -425,7 +430,8 @@ function update(dt) {
     if (S.sendAcc >= SEND_DT) {
       S.sendAcc = 0;
       const l = S.deps.getLocal();
-      send({ t: 'state', x: l.x, z: l.z, th: l.th, v: l.v, hull: l.hull, ship: l.idx });
+      send({ t: 'state', x: l.x, z: l.z, th: l.th, v: l.v, hull: l.hull, ship: l.idx,
+        money: l.money | 0, tr: l.tr | 0, ft: l.ft | 0 });
       if (l.idx !== S.lastShip) { S.lastShip = l.idx; send({ t: 'ship', ship: l.idx }); }
     }
   }
@@ -521,6 +527,50 @@ function renderPlayers() {
   }
   box.innerHTML = rows.join('');
   if (S.ui.count) S.ui.count.textContent = String(1 + S.peers.size);
+  renderBoard();
+}
+
+/* ============================================================
+   LİDERLİK TABLOSU — tüm kaptanlar: para / hazine / balık
+   ============================================================ */
+let _boardT = 0;
+let _mpTab = 'players';
+function numShort(n) {
+  n = Math.max(0, Math.round(+n || 0));
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.0', '') + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1).replace('.0', '') + 'k';
+  return String(n);
+}
+function setMpTab(tab) {
+  _mpTab = tab === 'board' ? 'board' : 'players';
+  if (S.ui.players) S.ui.players.style.display = (_mpTab === 'players') ? '' : 'none';
+  if (S.ui.board) S.ui.board.hidden = (_mpTab !== 'board');
+  if (S.ui.tabs) {
+    const tabs = S.ui.tabs.querySelectorAll('.mp-tab');
+    for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].dataset.mptab === _mpTab);
+  }
+  if (_mpTab === 'board') renderBoard();
+}
+function renderBoard() {
+  const box = S.ui.board; if (!box) return;
+  if (!S.joined) { box.innerHTML = '<div class="mp-empty">Bir dünyaya bağlı değilsin</div>'; return; }
+  const l = (S.deps && S.deps.getLocal) ? (S.deps.getLocal() || {}) : {};
+  const rows = [{ name: displayName(), money: +l.money || 0, tr: +l.tr || 0, ft: +l.ft || 0, me: true }];
+  for (const p of S.peers.values()) {
+    rows.push({ name: p.name || 'Kaptan', money: p.money | 0, tr: p.tr | 0, ft: p.ft | 0 });
+  }
+  const byMoney = rows.slice().sort((a, b) => (b.money | 0) - (a.money | 0));
+  const ftTop = rows.slice().sort((a, b) => (b.ft | 0) - (a.ft | 0))[0];
+  const head = '<div class="mp-boardhead">🏆 Ödül alacak kaptan: <b>'
+    + esc(ftTop && (ftTop.ft | 0) > 0 ? ftTop.name : '—') + '</b> · '
+    + (ftTop ? (ftTop.ft | 0) : 0) + ' balık</div>';
+  box.innerHTML = head + byMoney.map((r, i) =>
+    '<div class="mp-brow' + (r.me ? ' me' : '') + '">'
+      + '<span class="mp-brank">' + (i + 1) + '</span>'
+      + '<span class="mp-bname">' + esc(r.name) + '</span>'
+      + '<span class="mp-bmoney">💰 ' + numShort(r.money) + '</span>'
+      + '<span class="mp-btr">💎 ' + (r.tr | 0) + '</span>'
+      + '<span class="mp-bft">🐟 ' + (r.ft | 0) + '</span></div>').join('');
 }
 
 /* ============================================================
@@ -611,6 +661,8 @@ export function init(deps) {
   ui.hostName = $id('mpHostName');
   ui.players = $id('mpPlayers');
   ui.count = $id('mpCount');
+  ui.board = $id('mpBoard');
+  ui.tabs = $id('mpTabs');
   ui.chat = $id('mpChat');
   ui.chatInput = $id('mpChatInput');
   ui.chatSend = $id('mpChatSend');
@@ -655,6 +707,11 @@ export function init(deps) {
   if (ui.players) ui.players.addEventListener('click', e => {
     const k = e.target.closest('.mp-kick'); if (k && k.dataset.id) send({ t: 'kick', to: k.dataset.id });
     const b = e.target.closest('.mp-ban'); if (b && b.dataset.id) send({ t: 'ban', to: b.dataset.id });
+  });
+  /* Liderlik / Kaptanlar sekmeleri */
+  if (ui.tabs) ui.tabs.addEventListener('click', e => {
+    const b = e.target.closest('.mp-tab');
+    if (b && b.dataset.mptab) setMpTab(b.dataset.mptab);
   });
   if (ui.worlds) ui.worlds.addEventListener('click', e => {
     const b = e.target.closest('.mp-world');

@@ -650,17 +650,6 @@ button:disabled{cursor:default}
 /* Klavye odağı */
 :focus-visible{outline:2px solid rgba(255,107,61,.7);outline-offset:2px}
 
-/* ==================================================================
-   13) HAREKETİ AZALT — yalnız SÜREKLİ dekoratif döngüleri durdur
-   Giriş / etkileşim animasyonları korunur: arayüz animasyon dili
-   bozulmaz (menüler, paneller, kartlar çalışmaya devam eder).
-   ================================================================== */
-@media (prefers-reduced-motion: reduce){
-  #fgFishBadge,#dgBadge,.sk-badge,#stormWarn,.hb-nav-badge,
-  .wsw-dot.sailing,.wsw-dot.working,.ws-make::after,#csCard::after,
-  #rescueOverlay .rs-bar::after,#repairOverlay .ro-anim::after,
-  #repairOverlay .ro-hammer,#repairOverlay .ro-ship,
-  body.low-hull::after,body.boost-on #boostLines,#rainLens,
-  .sk-key.next,#csReel.spinning,#digGame.warn #dgWarn,
-  .mp-connectbtn:disabled,#rotateHint .phone{animation:none!important}
-}
+/* Not: `prefers-reduced-motion` bloğu KALDIRILDI.
+   Oyunun tüm arayüz animasyonları her sistemde aynı görünür
+   (Pardus/Linux tarafında animasyonların kapanmasını engeller). */

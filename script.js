@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=24';
-import { MP } from './multiplayer.js?v=6';
+import { MP } from './multiplayer.js?v=7';
 
 /* ============================================================
    YARDIMCILAR
@@ -1609,7 +1609,7 @@ function buildIslandFx(I, G) {
   return fx;
 }
 const lampMat = new THREE.MeshStandardMaterial({ color:0x332200, emissive:0xffdd88, emissiveIntensity:0.5 });
-let lighthouseBeam = null, lighthouseLight = null, beamMat = null;
+let lighthouseBeam = null, lighthouseLight = null, beamMat = null, lighthouseAtmo = null, atmoMat = null;
 function buildLighthouse(I, parent) {
   let best = null;
   for (let a = 0; a < 6.28; a += 0.3) { const lx = Math.cos(a)*I.R*0.3, lz = Math.sin(a)*I.R*0.3, h = islandH(I,lx,lz); if (!best || h > best[2]) best = [lx,lz,h]; }
@@ -1619,11 +1619,18 @@ function buildLighthouse(I, parent) {
   g.add(mcyl(2.8,2.8,0.4,M(0x222222,0.6),0,y+0.2,0,20), mcyl(1.5,1.5,2.4,lampMat,0,y+1.6,0,16));
   g.add(new THREE.Mesh(new THREE.ConeGeometry(2.0,1.8,16),M(0xc62828,0.5)));
   g.children[g.children.length-1].position.y = y+3.7;
-  lighthouseLight = new THREE.PointLight(0xffdd99,0,90,2); lighthouseLight.position.set(0,y+1.6,0); g.add(lighthouseLight);
+  lighthouseLight = new THREE.PointLight(0xffdd99,0,150,2); lighthouseLight.position.set(0,y+1.6,0); g.add(lighthouseLight);
   beamMat = new THREE.MeshBasicMaterial({ color:0xfff0b0, transparent:true, opacity:0.1, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false });
   lighthouseBeam = new THREE.Group(); lighthouseBeam.position.y = y+1.6;
   [1,-1].forEach(sd => { const bg = new THREE.CylinderGeometry(0.6,12,200,14,1,true); bg.rotateZ(-Math.PI/2*sd); bg.translate(100*sd,0,0); lighthouseBeam.add(new THREE.Mesh(bg,beamMat)); });
   g.add(lighthouseBeam);
+  /* Atmosfer parıltısı: ışın yalnız modelleri değil, çevresindeki HAVAYI/SİSİ de aydınlatır.
+     (Additive + fog:false → gece/sisli havada fenerin etrafı gerçekten parlar.) */
+  atmoMat = new THREE.MeshBasicMaterial({ color:0xfff2c8, transparent:true, opacity:0,
+    blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.BackSide, fog:false });
+  lighthouseAtmo = new THREE.Mesh(new THREE.SphereGeometry(26, 18, 12), atmoMat);
+  lighthouseAtmo.position.y = y + 1.6;
+  g.add(lighthouseAtmo);
   g.traverse(o => { if (o.isMesh) o.castShadow = false; });
   if (parent) parent.add(g); else scene.add(g);
 }
@@ -2472,8 +2479,10 @@ function updateEnvironment(dt) {
   // gece lambaları
   glowMat.emissiveIntensity = 0.25 + nightF*2.2;
   lampMat.emissiveIntensity = 0.4 + nightF*3;
-  if (beamMat) beamMat.opacity = 0.03 + nightF*0.18;
-  if (lighthouseLight) lighthouseLight.intensity = nightF*80;
+  if (beamMat) beamMat.opacity = 0.035 + nightF*0.2 + clamp((cur.fogD || 0) * 34, 0, 1) * 0.07;
+  if (atmoMat) atmoMat.opacity = nightF * (0.05 + clamp((cur.fogD || 0) * 34, 0, 1) * 0.12)
+    + clamp(cur.storm || 0, 0, 1) * 0.015;
+  if (lighthouseLight) lighthouseLight.intensity = nightF*110;
   if (lighthouseBeam) { lighthouseBeam.rotation.y = T*0.8; lighthouseBeam.visible = true; }
   for (const pl of harborLamps) pl.intensity = nightF*26;
   const mdl = models[ship.idx]; if (mdl) mdl.lights.forEach(l => l.intensity = nightF*mdl.lampI);
@@ -3184,6 +3193,16 @@ function collectTreasure(tr, h) {
   for (let i = 0; i < 40; i++) { const a = rnd(0,6.28), sp = rnd(2,7); goldPS.spawn(tr.x,h+1,tr.z,Math.cos(a)*sp,rnd(3,9),Math.sin(a)*sp,rnd(0.8,1.6),0.5,1.4,1); }
   inv.push({ t:'treasure', name:'Hazine Sandığı', value: 0, q: tr.q || 0 });
   stats.treasure = (stats.treasure || 0) + 1;
+  if (stats.treasure % 3 === 0) noteMapPiece();           // B2: harita parçası zinciri
+  if (tr.lost) {
+    lostShipPos = null;
+    // Kayıp gemi alındı → haritadaki X işareti de kalksın
+    for (let mi = mapMarks.length - 1; mi >= 0; mi--) {
+      if (Math.hypot(mapMarks[mi].x - tr.x, mapMarks[mi].z - tr.z) < 12) mapMarks.splice(mi, 1);
+    }
+    const rel = addRelic();
+    if (rel) toast('🏺 Müze eseri bulundu: ' + rel.name + ' — limanda sergilenecek', 'success', 'sistem');
+  }
   addXp(8 + (tr.q || 0) * 7);                                 // XP kazandır
   if (hunt.on) hunt.got++;
   if (tr.map) {
@@ -3428,7 +3447,7 @@ function updateMenuCamera(dt) {
       const dd = previewFit.d;
       previewCam.position.set(dd*0.5, dd*0.3, dd*0.8);
       _tgt.set(0, 0, 0);
-      if (menuOpen) {   // menüde: sol paneli kapatmamak için modeli sağa kaydır
+      if (menuOpen && !cutscene) {   // menüde: sol paneli kapatmamak için modeli sağa kaydır (sandık cutscene'i ORTADA kalsın)
         _fwd.copy(_tgt).sub(previewCam.position).normalize();
         _rgt.crossVectors(_fwd, previewCam.up).normalize();
         _tgt.addScaledVector(_rgt, -dd*0.3);
@@ -3578,6 +3597,7 @@ function updateStormWarn() {
   }
 }
 function updateHUD(dt) {
+  updateTourneyBots(dt);            // turnuva bot kaptanları ilerler (kare hızından bağımsız)
   // HUD SIKLIĞI: 20 Hz (düşükte 10 Hz). Önceden her karede (60 Hz) iki canvas yeniden
   // çiziliyor ve ~12 DOM yazımı yapılıyordu → CPU'nun en büyük kalemiydi.
   const hz = GFX.low ? 10 : 20;
@@ -3640,7 +3660,11 @@ function updateHUD(dt) {
       + (rem == null ? '' : ' · ⏱' + (rem > 0 ? rem.toFixed(1) + 's' : 'geç')));
   } else hudText('cargoTxt', '0/' + ccap);
   hudCss('cargoFill', 'width', (cargo.length / Math.max(1, ccap) * 100).toFixed(0) + '%');
-  hudText('tourneyTxt', tourney.done ? '✔ ' + fmt(tourney.prize) + ' ₺' : (tourney.got + ' / ' + tourney.need));
+  {                                                   // turnuva: kaçıncı sıradasın + kaç balık
+    let ahead = 0;
+    for (const b of tourneyBots) if ((b.count | 0) > (tourney.my | 0)) ahead++;
+    hudText('tourneyTxt', '🏆 ' + (ahead + 1) + '. · ' + (tourney.my | 0));
+  }
   // Seviye + XP çubuğu
   const _need = xpNeeded(level);
   hudText('levelTxt', 'Lv ' + level);
@@ -3975,30 +3999,349 @@ const caught = {};
 const oreSeen = {};
 // Liman itibarı: limana teslim edilen paket sayısı → daha iyi işler/VIP şansı
 const harborRep = {};
-/* ---- GÜNLÜK BALIK TURNUVASI (fikir #5) ----
-   Her gün hedef balık sayısı ve ödül değişir; hedefe ulaşınca ödül kasaya eklenir. */
-let tourney = { day: 0, need: 5, got: 0, prize: 2000, done: false };
-function resetTourney() {
-  const need = 4 + (day % 3);
-  tourney = { day, need, got: 0, prize: 1500 + day * 120, done: false };
+/* ---- GÜNLÜK BALIK TURNUVASI (v2) ----
+   Artık "6 balık tut → bitti" YOK. Turnuva gün boyu sürer; bot kaptanlar
+   (tek oyunculu) veya gerçek kaptanlar (çok oyunculu) ile yarışılır.
+   Gün bitince en çok balık tutan ödülü alır ve kimin alacağı yazılır. */
+let tourney = { day: 0, my: 0, prize: 2000, done: false };
+let tourneyBots = [];
+let tourneyTickT = 0;
+let tourneyFinal = null;          // { day, name, count, me, prize }
+
+/* ---- EKONOMİ v5 DURUMU ---- */
+let contracts = null;             // aktif günlük sözleşme
+let contractDone = {};            // key -> gün (aynı gün tekrar alınmasın)
+let harborEvent = null;           // limandaki acil iş
+let museum = [];                  // sergilenen define parçaları
+let mapPieces = 0;                // define haritası parçaları (3 → kayıp gemi)
+let lostShipPos = null;           // kayıp gemi işareti (kayıtta saklanır)
+let career = { stage: 0 };        // kariyer aşaması
+let collSets = {};                // tamamlanan koleksiyon setleri
+
+/* ---------- A2) BALIK TAZELİĞİ ----------
+   Balıklar düzeltilmiş zamanla değer kaybeder: taze → iyi → solgun → bayat.
+   Böylece "hemen mi satayım, iyi limanı mı bekleyeyim?" kararı doğar. */
+const FRESH_H = 14;
+function freshMul(it) {
+  if (!it || it.t !== 'fish') return 1;
+  const born = isFinite(it.fresh) ? +it.fresh : gameHours();
+  const age = gameHours() - born;
+  if (age <= FRESH_H) return 1;
+  if (age <= 24) return 0.9;
+  if (age <= 48) return 0.75;
+  return 0.55;
 }
-function tourneyCatch() {
-  if (tourney.done) return;
-  if (tourney.day !== day) resetTourney();
-  tourney.got++;
-  if (tourney.got >= tourney.need) {
-    tourney.done = true;
-    money += tourney.prize;
-    stats.tourneyWins = (stats.tourneyWins || 0) + 1;
-    updateMoney(); saveGame();
-    toast('🏆 Günün balık turnuvası kazanıldı: +' + fmt(tourney.prize) + ' ₺');
-    addXp(60); checkAchievements();
+function freshLabel(it) {
+  const m = freshMul(it);
+  return m >= 1 ? 'taze' : m >= 0.9 ? 'iyi' : m >= 0.75 ? 'solgun' : 'bayat';
+}
+
+/* ---------- B3) KOLEKSİYON SETLERİ ----------
+   Bir nadirlik kademesindeki tüm balıklar/madenler toplanınca kalıcı
+   satış bonusu (+%3 / set) verilir. */
+function collectionGroups() {
+  const g = {};
+  for (const f of FISH) { if (f.special) continue; const k = 'fish' + f.r; (g[k] = g[k] || []).push(f.name); }
+  for (const o of ORES) { const k = 'ore' + o.r; (g[k] = g[k] || []).push(o.name); }
+  return g;
+}
+function checkCollections() {
+  if (sandbox) return;
+  const groups = collectionGroups();
+  const NAMES = ['Sıradan', 'Nadir', 'Efsanevi', 'Mitik'];
+  for (const k in groups) {
+    if (collSets[k]) continue;
+    const isFish = k.charAt(0) === 'f';
+    const r = clamp(+k.replace(/^\D+/, '') | 0, 0, 3);
+    const ok = groups[k].every(n => isFish ? (caught[n] | 0) > 0 : (oreSeen[n] | 0) > 0);
+    if (ok) {
+      collSets[k] = true;
+      toast('🏅 Koleksiyon tamamlandı: ' + (isFish ? 'Balık' : 'Maden') + ' · ' + NAMES[r] + ' seti (+%3 satış)', 'success', 'sistem');
+      addXp(120);
+    }
   }
 }
-/* Gün değişimi: turnuva yenilenir, işçi maaşları ödenir */
+function collBonus(kind) {
+  let n = 0;
+  for (const k in collSets) {
+    if (!collSets[k]) continue;
+    if (kind === 'fish' ? k.charAt(0) === 'f' : k.charAt(0) === 'o') n++;
+  }
+  return 1 + n * 0.03;
+}
+/* ---------- A3) GÜNLÜK SÖZLEŞMELER ----------
+   Her limanda her gün 3 sözleşme olur; biri kabul edilir. Süre ve ceza var:
+   süre dolarsa itibar kaybı. Böylece "bugün ne yapayım?" sorusu doğar. */
+const CONTRACT_KINDS = [
+  { kind: 'fish', label: 'Balık Tedariki', unit: 'balık' },
+  { kind: 'ore', label: 'Cevher Talebi', unit: 'maden' },
+  { kind: 'deliver', label: 'Kargo Sevkiyatı', unit: 'paket' },
+  { kind: 'sell', label: 'Pazar Talebi', unit: 'eşya' },
+  { kind: 'treasure', label: 'Define İhalesi', unit: 'hazine' },
+  { kind: 'chest', label: 'Sandık Talebi', unit: 'sandık' }
+];
+function contractValue(kind) {
+  if (kind === 'fish') return stats.fish | 0;
+  if (kind === 'ore') return stats.ore | 0;
+  if (kind === 'deliver') return cargoDelivered | 0;
+  if (kind === 'sell') return stats.sold | 0;
+  if (kind === 'treasure') return stats.treasure | 0;
+  return stats.chest | 0;
+}
+function contractOffers(I) {
+  if (!I || !I.harborId) return [];
+  const R = mulberry32((((I.seed | 0) * 2246822519) ^ (day * 2654435761)) >>> 0);
+  const pool = CONTRACT_KINDS.slice(), out = [];
+  for (let i = 0; i < 3 && pool.length; i++) {
+    const def = pool.splice(Math.floor(R() * pool.length), 1)[0];
+    const need = def.kind === 'deliver' ? 2 + Math.floor(R() * 3)
+      : def.kind === 'treasure' ? 2 + Math.floor(R() * 3)
+      : def.kind === 'chest' ? 2 + Math.floor(R() * 4)
+      : 6 + Math.floor(R() * 10);
+    const rep = harborRepLevel(I.harborId);
+    const reward = Math.round((420 + need * 95) * (1 + 0.08 * rep) * (1 + day * 0.01));
+    const hours = 14 + Math.floor(R() * 8);
+    out.push({
+      key: I.harborId + '|' + day + '|' + def.kind,
+      harborId: I.harborId, harborName: I.harborName || I.name || 'Liman',
+      kind: def.kind, title: def.label,
+      desc: hours + ' saat içinde ' + need + ' ' + def.unit + ' tamamla',
+      need, reward, xp: Math.round(40 + need * 6), rep: 1 + (need >= 10 ? 1 : 0), hours
+    });
+  }
+  return out;
+}
+function contractProg() {
+  if (!contracts) return 0;
+  return Math.max(0, contractValue(contracts.kind) - (contracts.base | 0));
+}
+function acceptContract(offer) {
+  if (!offer) return;
+  if (contracts) { toast('📜 Önce aktif sözleşmeyi bitir (Kaptanlık → bırak)', 'warn', 'sistem'); return; }
+  if (contractDone[offer.key] === day) return;
+  contractDone[offer.key] = day;
+  contracts = { ...offer, base: contractValue(offer.kind), deadline: gameHours() + offer.hours };
+  saveGame();
+  toast('📜 Sözleşme alındı: ' + offer.title + ' · ' + offer.need + ' adet · ' + fmt(offer.reward) + ' ₺');
+  if (harborOpen) renderHarbor();
+}
+function abandonContract() {
+  if (!contracts) return;
+  contracts = null; saveGame();
+  toast('📜 Sözleşme bırakıldı');
+  if (harborOpen) renderHarbor();
+}
+function updateContract() {
+  const c = contracts; if (!c) return;
+  if (contractProg() >= c.need) {
+    contracts = null;
+    money += c.reward; addHarborRep(c.harborId, c.rep);
+    addXp(c.xp); updateMoney(); saveGame();
+    toast('📜 Sözleşme tamamlandı: +' + fmt(c.reward) + ' ₺ · +' + c.rep + ' itibar', 'success', 'para');
+    return;
+  }
+  if (gameHours() > c.deadline) {
+    contracts = null;
+    if (c.harborId) addHarborRep(c.harborId, -1);
+    saveGame();
+    toast('📜 Sözleşme süresi doldu — itibar kaybı', 'warn', 'sistem');
+  }
+}
+
+/* ---------- B6) LİMAN ACİL İŞLERİ ----------
+   Limana girişte ara sıra kısa süreli iş çıkar: erzak / sevkiyat / define. */
+function maybeHarborEvent(I) {
+  if (sandbox || !I) return;
+  if (harborEvent && gameHours() > harborEvent.deadline) harborEvent = null;
+  if (harborEvent) return;
+  if (Math.random() > 0.38) return;
+  const roll = Math.random();
+  const kind = roll < 0.45 ? 'supply' : roll < 0.8 ? 'deliver' : 'hunt';
+  const need = kind === 'supply' ? 5 + Math.floor(Math.random() * 6)
+    : kind === 'deliver' ? 2 + Math.floor(Math.random() * 3)
+    : 3 + Math.floor(Math.random() * 3);
+  harborEvent = {
+    harborId: I.harborId, kind, need, got: 0,
+    base: kind === 'deliver' ? (cargoDelivered | 0) : kind === 'hunt' ? (stats.treasure | 0) : 0,
+    title: kind === 'supply' ? 'Acil Erzak' : kind === 'deliver' ? 'Hızlı Sevkiyat' : 'Define İhalesi',
+    desc: kind === 'supply' ? need + ' balık teslim et' : kind === 'deliver' ? need + ' kargo paketi teslim et' : need + ' hazine topla',
+    reward: Math.round(1200 + need * 260), xp: 80 + need * 12,
+    deadline: gameHours() + 14
+  };
+  toast('⚡ ' + (I.harborName || 'Liman') + ' · acil iş: ' + harborEvent.title + ' — ' + harborEvent.desc, 'info', 'sistem');
+  saveGame();
+}
+function updateHarborEvent() {
+  const e = harborEvent; if (!e) return;
+  if (gameHours() > e.deadline) {
+    harborEvent = null;
+    toast('⚡ Acil iş kaçırıldı', 'warn', 'sistem');
+    saveGame();
+    return;
+  }
+  if (e.kind === 'supply') return;                  // elle teslim
+  const cur = e.kind === 'deliver' ? (cargoDelivered | 0) : (stats.treasure | 0);
+  if (cur - e.base >= e.need) {
+    harborEvent = null;
+    money += e.reward; addXp(e.xp); updateMoney(); saveGame();
+    toast('⚡ Acil iş tamamlandı: +' + fmt(e.reward) + ' ₺', 'success', 'para');
+  }
+}
+function claimHarborEvent(I) {
+  const e = harborEvent;
+  if (!e || !I || e.harborId !== I.harborId) return;
+  if (e.kind !== 'supply') { toast('Bu iş kendiliğinden tamamlanır', 'info', 'sistem'); return; }
+  const have = inv.filter(x => x.t === 'fish').length;
+  if (have < e.need) { toast('⚡ Yeterli balık yok (' + have + '/' + e.need + ')', 'warn', 'sistem'); return; }
+  for (let i = 0; i < e.need; i++) {
+    const k = inv.findIndex(x => x.t === 'fish');
+    if (k >= 0) inv.splice(k, 1);
+  }
+  harborEvent = null;
+  money += e.reward; addXp(e.xp); updateMoney(); saveGame();
+  toast('⚡ Acil erzak teslim edildi: +' + fmt(e.reward) + ' ₺', 'success', 'para');
+  renderHarbor();
+}
+
+/* ---------- B2) DEFINE HARİTASI ZİNCİRİ + MÜZE ----------
+   Her 3 hazinede bir harita parçası düşer. 3 parça birleşince "Kayıp Gemi"
+   haritada işaretlenir; oradan çıkan eser limanda MÜZEDE sergilenir ve
+   her gün pasif gelir getirir. */
+const RELICS = [
+  { id: 'r1', name: 'Kayıp Pusula', value: 5000 },
+  { id: 'r2', name: 'Kaptanın Mührü', value: 7000 },
+  { id: 'r3', name: 'Altın Çapa', value: 9000 },
+  { id: 'r4', name: 'Fener Camı', value: 6500 },
+  { id: 'r5', name: 'Tuzlu Harita', value: 5500 },
+  { id: 'r6', name: 'Gümüş Dümen', value: 8000 }
+];
+function museumIncome() {
+  let s = 0;
+  for (const r of museum) s += (r.value | 0) * 0.012;
+  return Math.round(museum.length * 180 + s);
+}
+function addRelic() {
+  const owned = new Set(museum.map(r => r.id));
+  const pool = RELICS.filter(r => !owned.has(r.id));
+  if (!pool.length) return null;
+  const r = pool[(Math.random() * pool.length) | 0];
+  museum.push({ id: r.id, name: r.name, value: r.value });
+  return r;
+}
+function noteMapPiece() {
+  mapPieces++;
+  if (mapPieces >= 3) {
+    mapPieces = 0;
+    spawnLostShip();
+  } else {
+    toast('🧩 Define haritası parçası (' + mapPieces + '/3) — 3 parça birleşince kayıp gemi işaretlenir', 'info', 'sistem');
+  }
+}
+function spawnLostShip() {
+  const a = rnd(0, 6.283), r = rnd(150, 330);
+  const x = ship.x + Math.cos(a) * r, z = ship.z + Math.sin(a) * r;
+  const tr = makeTreasure(x, z, 3, false);
+  tr.lost = true;
+  treasures.push(tr);
+  lostShipPos = { x, z };
+  mapMarks.push({ x, z });
+  toast('🗺️ Harita birleşti! Kayıp gemi işaretlendi — X işaretine git, kaz ve müzeye eser kazandır', 'success', 'sistem');
+  saveGame();
+}
+
+/* ---------- C1) KARİYER AŞAMALARI ----------
+   Para kasmak bir amaç değil, araç: her aşama yeni bir hedef verir. */
+const CAREER = [
+  { id: 'c1', name: 'Çırak Balıkçı', desc: '25 balık yakala', money: 2000, xp: 150,
+    ok: () => (stats.fish | 0) >= 25 },
+  { id: 'c2', name: 'Tüccar', desc: '10 kargo teslimatı + 25.000 ₺ kasa', money: 8000, xp: 400,
+    ok: () => (cargoDelivered | 0) >= 10 && money >= 25000 },
+  { id: 'c3', name: 'Kaptan', desc: '3 gemi + bir limanda İtibar Lv2', money: 25000, xp: 800,
+    ok: () => owned.size >= 3 && Object.keys(harborRep).some(k => (harborRep[k] | 0) >= 25) },
+  { id: 'c4', name: 'Filo Sahibi', desc: '3 işçi kaptan + müzede 1 eser', money: 60000, xp: 1200,
+    ok: () => workers.length >= 3 && museum.length >= 1 },
+  { id: 'c5', name: 'Amiral', desc: '1.000.000 ₺ + 15 farklı balık türü', money: 200000, xp: 2000,
+    ok: () => money >= 1000000 && Object.keys(caught).length >= 15 }
+];
+function updateCareer() {
+  if (sandbox) return;
+  const st = CAREER[career.stage];
+  if (!st) return;
+  let ok = false;
+  try { ok = !!st.ok(); } catch (_) {}
+  if (!ok) return;
+  career.stage++;
+  money += st.money;
+  addXp(st.xp);
+  updateMoney(); saveGame();
+  toast('🎖️ Kariyer: ' + st.name + '! +' + fmt(st.money) + ' ₺', 'success', 'sistem');
+}
+
+/* ---------- TURNUVA v2: BOT KAPTANLAR / LİDERLİK ---------- */
+const TOURNEY_BOT_NAMES = ['Barbaros', 'Piri Reis', 'Seydi Ali', 'Kılıç Ali', 'Turgut Reis',
+  'Seyfullah', 'Hızır', 'Uluç', 'Mevlüt', 'Kadir', 'Dursun', 'Cengiz'];
+function resetTourney() {
+  const R = mulberry32(((day * 2654435761) ^ 0x9e3779b9) >>> 0);
+  const names = TOURNEY_BOT_NAMES.slice();
+  const n = 4 + (day % 3);
+  tourneyBots = [];
+  for (let i = 0; i < n && names.length; i++) {
+    const name = names.splice(Math.floor(R() * names.length), 1)[0];
+    tourneyBots.push({ name, count: 0, skill: 0.45 + R() * 0.35 });
+  }
+  tourney = { day, my: 0, prize: 2000 + day * 150, done: false };
+  tourneyTickT = 0;
+}
+function tourneyCatch() {
+  if (sandbox) return;
+  if (tourney.day !== day) resetTourney();
+  tourney.my++;
+}
+function tourneyBoard() {
+  if (!tourneyBots.length || tourney.day !== day) resetTourney();
+  const rows = [{ name: 'Sen', count: tourney.my | 0, me: true }].concat(tourneyBots);
+  rows.sort((a, b) => b.count - a.count);
+  return rows;
+}
+function updateTourneyBots(dt) {
+  if (sandbox) return;
+  if (!tourneyBots.length || tourney.day !== day) resetTourney();
+  if (!started || menuOpen) return;
+  tourneyTickT += dt;
+  if (tourneyTickT < 1.1) return;
+  tourneyTickT = 0;
+  for (const b of tourneyBots) if (Math.random() < 0.06 * b.skill) b.count++;
+}
+function finalizeTourney() {
+  if (sandbox) return;
+  const rows = tourneyBoard();
+  const win = rows[0];
+  tourneyFinal = { day: tourney.day, name: win.name, count: win.count, me: !!win.me, prize: tourney.prize };
+  if (!tourney.my && !tourneyBots.some(b => b.count)) return;      // kimse tutmadıysa sessiz
+  if (win.me && tourney.my > 0) {
+    money += tourney.prize;
+    stats.tourneyWins = (stats.tourneyWins || 0) + 1;
+    updateMoney();
+    toast('🏆 Balık turnuvasını kazandın! +' + fmt(tourney.prize) + ' ₺', 'success', 'para');
+    addXp(120);
+  } else {
+    toast('🏆 Turnuvayı ' + win.name + ' kazandı (' + win.count + ' balık) · ödül alacak kaptan: ' + win.name, 'info', 'sistem');
+  }
+  saveGame();
+}
+
+/* Gün değişimi: turnuva sonuçlanır, müze geliri + maaşlar ödenir */
 function onNewDay() {
-  resetTourney();
+  finalizeTourney();
+  if (museum.length) {
+    const inc = museumIncome();
+    money += inc;
+    updateMoney();
+    toast('🏛️ Müze ziyaretçi geliri: +' + fmt(inc) + ' ₺', 'info', 'para');
+  }
+  if (harborEvent && gameHours() > harborEvent.deadline) harborEvent = null;
   payWorkerSalaries();
+  resetTourney();
   saveGame();
 }
 let cargoDelivered = 0;
@@ -4091,7 +4434,17 @@ function collectSave() {
     cargo: cargo.map(c => ({ toId:c.toId, toName:c.toName, tons:c.tons, reward:c.reward, fromName:c.fromName,
       vip:!!c.vip, expires:c.expires ?? null, bonus:c.bonus || 0 })),
     harborRep: { ...harborRep },
-    tourney: { ...tourney },
+    tourney: { day: tourney.day, my: tourney.my | 0, prize: tourney.prize | 0 },
+    tourneyBots: tourneyBots.map(b => ({ name: b.name, count: b.count | 0, skill: +b.skill || 0.5 })),
+    // --- v5 ekonomi durumu ---
+    contracts: contracts ? { ...contracts } : null,
+    contractDone: { ...contractDone },
+    harborEvent: harborEvent ? { ...harborEvent } : null,
+    museum: museum.map(r => ({ id: r.id, name: r.name, value: r.value | 0 })),
+    mapPieces: mapPieces | 0,
+    lostShipPos: lostShipPos ? { x: +lostShipPos.x.toFixed(1), z: +lostShipPos.z.toFixed(1) } : null,
+    career: { stage: career.stage | 0 },
+    collSets: { ...collSets },
     level, xp, ach: { ...ach },
     workers: workers.map(w => ({
       id:w.id, tier:w.tier, name:w.name, shipIdx:w.shipIdx, x:w.x, z:w.z, th:w.th, state:w.state, t:w.t,
@@ -4154,6 +4507,8 @@ function loadFrom(d) {
   score = d.score ?? 0;
   if (typeof d.tod === 'number') tod = d.tod;
   if (typeof d.day === 'number') day = Math.max(1, d.day | 0);
+  /* Tazelik: eski kayıtlarda `fresh` yok → şimdiki zamanı al (bayatlamış görünmesin) */
+  for (const it of inv) if (it && it.t === 'fish' && !isFinite(it.fresh)) it.fresh = gameHours();
   if (typeof d.hullMax === 'number') ship.hullMax = clamp(d.hullMax, 30, 1000);
   if (typeof d.hull === 'number') ship.hull = clamp(d.hull, 0, ship.hullMax);
   Object.keys(shipHull).forEach(k => delete shipHull[k]);
@@ -4182,10 +4537,35 @@ function loadFrom(d) {
   if (d.harborRep && typeof d.harborRep === 'object')
     for (const k in d.harborRep) { const v = d.harborRep[k] | 0; if (v > 0) harborRep[k] = v; }
   if (d.tourney && typeof d.tourney === 'object') {
-    tourney = { day: d.tourney.day | 0, need: clamp(d.tourney.need | 0, 1, 20), got: Math.max(0, d.tourney.got | 0),
-      prize: Math.max(0, d.tourney.prize | 0), done: !!d.tourney.done };
-    if (tourney.day !== day) resetTourney();
+    tourney = { day: d.tourney.day | 0, my: Math.max(0, d.tourney.my | 0), prize: Math.max(0, d.tourney.prize | 0), done: false };
+    tourneyBots = Array.isArray(d.tourneyBots)
+      ? d.tourneyBots.filter(b => b && b.name).map(b => ({
+          name: String(b.name), count: Math.max(0, b.count | 0), skill: clamp(+b.skill || 0.5, 0.2, 1)
+        }))
+      : [];
+    if (tourney.day !== day || !tourneyBots.length) resetTourney();
   } else resetTourney();
+  /* v5 ekonomi durumu (eski kayıtlarda alan yok → güvenli varsayılan) */
+  contracts = (d.contracts && typeof d.contracts === 'object') ? { ...d.contracts } : null;
+  contractDone = {};
+  if (d.contractDone && typeof d.contractDone === 'object') for (const k in d.contractDone) contractDone[k] = d.contractDone[k] | 0;
+  harborEvent = (d.harborEvent && typeof d.harborEvent === 'object') ? { ...d.harborEvent } : null;
+  museum = Array.isArray(d.museum)
+    ? d.museum.filter(r => r && r.id).map(r => ({ id: String(r.id), name: String(r.name || ''), value: Math.max(0, r.value | 0) }))
+    : [];
+  mapPieces = clamp(d.mapPieces | 0, 0, 2);
+  lostShipPos = (d.lostShipPos && isFinite(d.lostShipPos.x) && isFinite(d.lostShipPos.z))
+    ? { x: +d.lostShipPos.x, z: +d.lostShipPos.z } : null;
+  if (lostShipPos && !treasures.some(t => t.lost && !t.got)) {
+    try {
+      const tr = makeTreasure(lostShipPos.x, lostShipPos.z, 3, false);
+      tr.lost = true;
+      treasures.push(tr);
+    } catch (_) {}
+  }
+  career = { stage: clamp((d.career && d.career.stage) | 0, 0, CAREER.length) };
+  collSets = {};
+  if (d.collSets && typeof d.collSets === 'object') for (const k in d.collSets) if (d.collSets[k]) collSets[k] = true;
   Object.keys(caught).forEach(k => delete caught[k]);
   if (d.caught && typeof d.caught === 'object') for (const k in d.caught) { const v = d.caught[k] | 0; if (v > 0) caught[k] = v; }
   // Maden defteri: eski kayıtlarda alan yok → envanterdeki madenlerden türetilir
@@ -4388,7 +4768,7 @@ function generateWorld(seed) {
   islandObjs.length = 0;
   harborIslands.length = 0;
   harborLamps.length = 0;
-  lighthouseBeam = null; lighthouseLight = null;
+  lighthouseBeam = null; lighthouseLight = null; lighthouseAtmo = null; atmoMat = null; beamMat = null;
   ISLANDS = genIslands(seed);
   updateIslandUniform();
   ISLANDS.forEach(buildIsland);
@@ -4716,7 +5096,7 @@ function endMini(win) {
     const mul = (miniG.type === 1 ? 1.2 : miniG.type === 2 ? 1.35 : 1.1) * (0.9 + 0.35*(miniG.q || 0)) * FISH_VALUE_MUL * (items.goldhook ? 1.25 : 1);
     fishCombo++;
     const comboMul = 1 + Math.min(0.6, (fishCombo - 1) * 0.06);   // seri bonusu (en fazla +%60)
-    inv.push({ t:'fish', name:miniG.f.name, value: Math.round(miniG.f.value * mul * comboMul) });
+    inv.push({ t:'fish', name:miniG.f.name, value: Math.round(miniG.f.value * mul * comboMul), fresh: gameHours() });
     stats.fish = (stats.fish || 0) + 1;
     addXp(6 + (miniG.f.r || 0) * 5);                          // balık XP
     caught[miniG.f.name] = (caught[miniG.f.name] || 0) + 1;   // balık defteri
@@ -5000,7 +5380,7 @@ function startSharkGame(rod, quality) {
     try { ov.remove(); } catch (_) {}
     if (sharkG === st) sharkG = null;
     if (win) {
-      inv.push({ t:'fish', name:'Köpek Balığı', value: 2600 + (quality || 0) * 700 });
+      inv.push({ t:'fish', name:'Köpek Balığı', value: 2600 + (quality || 0) * 700, fresh: gameHours() });
       caught['Köpek Balığı'] = (caught['Köpek Balığı'] | 0) + 1;
       stats.fish = (stats.fish || 0) + 1;
       if (rod >= 0 && rodDur[rod] > 0) rodDur[rod] = Math.max(1, rodDur[rod] - 1);
@@ -6019,7 +6399,7 @@ function updateFanus(dt) {
   for (let i = 0; i < n; i++) {
     const nm = names[(Math.random() * names.length) | 0];
     const base = FISH.find(f => f.name === nm) || FISH[0];
-    fanus.fish.push({ t:'fish', name: base.name, value: base.value });
+    fanus.fish.push({ t:'fish', name: base.name, value: base.value, fresh: gameHours() });
   }
   logNote('🐠 Fanus üretimi: +' + n + ' balık');
   if (curSub === 'Fanus') openSub('Fanus', true);
@@ -6218,7 +6598,7 @@ function sbGiveGear(what) {
 function sbAllShips() { builders.forEach((_, i) => owned.add(i)); saveGame(); updateActionBar(); toast('🧪 Tüm gemiler alındı'); }
 function sbInvAdd() {
   for (let i = 0; i < 3; i++) {
-    if (Math.random() < 0.6) { const pool = FISH.filter(f => !f.special); const f = pool[(Math.random() * pool.length) | 0]; inv.push({ t:'fish', name:f.name, value: Math.round(f.value * FISH_VALUE_MUL) }); }
+    if (Math.random() < 0.6) { const pool = FISH.filter(f => !f.special); const f = pool[(Math.random() * pool.length) | 0]; inv.push({ t:'fish', name:f.name, value: Math.round(f.value * FISH_VALUE_MUL), fresh: gameHours() }); }
     else { const o = ORES[(Math.random() * ORES.length) | 0]; inv.push({ t:'ore', name:o.name, value:o.value }); }
   }
   saveGame(); toast('🧪 Envantere 3 eşya eklendi');
@@ -6357,6 +6737,8 @@ function checkAchievements() {
       let ok = false; try { ok = !!a.test(); } catch (_) {}
       if (ok) { ach[a.id] = true; toast('🏅 Başarım: ' + a.name + ' — ' + a.desc, 'success', 'sistem'); addXp(a.xp || 25); }
     }
+    // v5: sözleşme / acil iş / kariyer / koleksiyon ilerlemesi
+    updateContract(); updateHarborEvent(); updateCareer(); checkCollections();
   } finally { _achBusy = false; }
 }
 /* ============================================================
@@ -6620,10 +7002,83 @@ function renderSettingsRescue(body) {
 
 /* ---- KAPTANLIK: SEKMELER (Seviye / Başarımlar / Görevler) ---- */
 let captainTab = 'level';
+function renderCareerTab(host) {
+  const head = document.createElement('div'); head.className = 'shop-head';
+  head.innerHTML = '<span>🎖️ Kariyer</span><span>' + career.stage + ' / ' + CAREER.length + ' aşama</span>';
+  host.appendChild(head);
+  const rows = document.createElement('div'); rows.className = 'cap-rows';
+  CAREER.forEach((st, i) => {
+    const done = i < career.stage, cur = i === career.stage;
+    let ok = false; try { ok = !!st.ok(); } catch (_) {}
+    const r = document.createElement('div');
+    r.className = 'cap-row ' + (done ? 'ok' : cur ? (ok ? 'ok' : 'active') : 'locked');
+    r.innerHTML = `<span class="cr-lv">${done ? '✔' : cur ? (ok ? '✔ hazır' : '⏳') : '🔒'}</span>`
+      + `<span class="cr-n">${esc(st.name)}<div class="cr-d">${esc(st.desc)} · +${fmt(st.money)} ₺ · +${st.xp} XP</div></span>`;
+    rows.appendChild(r);
+  });
+  host.appendChild(rows);
+  const note = document.createElement('div'); note.className = 'q-hint';
+  note.textContent = 'Aşamalar otomatik tamamlanır: koşul sağlandığında ödül kasaya eklenir.';
+  host.appendChild(note);
+}
+
+function renderBoardTab(host) {
+  const head = document.createElement('div'); head.className = 'shop-head';
+  head.innerHTML = '<span>🏆 Balık Turnuvası</span><span>' + fmt(tourney.prize) + ' ₺</span>';
+  host.appendChild(head);
+  const hint = document.createElement('div'); hint.className = 'q-hint';
+  hint.textContent = 'Gün boyunca en çok balık tutan kaptan ödülü alır. Gün bitince sonuç açıklanır — bot kaptanlar da yarışır.';
+  host.appendChild(hint);
+  const rows = document.createElement('div'); rows.className = 'cap-rows';
+  tourneyBoard().forEach((r, i) => {
+    const el = document.createElement('div');
+    el.className = 'cap-row' + (r.me ? ' ok' : '');
+    el.innerHTML = `<span class="cr-lv">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '#' + (i + 1)}</span>`
+      + `<span class="cr-n">${esc(r.name)}${r.me ? ' <span class="invx-secn">(sen)</span>' : ''}`
+      + `<div class="cr-d">${r.count | 0} balık</div></span>`;
+    rows.appendChild(el);
+  });
+  host.appendChild(rows);
+  const last = document.createElement('div'); last.className = 'q-hint';
+  last.textContent = tourneyFinal
+    ? ('Son sonuç (G' + tourneyFinal.day + '): ödül alacak kaptan: ' + tourneyFinal.name + ' · ' + tourneyFinal.count + ' balık')
+    : 'Henüz sonuçlanan bir gün yok.';
+  host.appendChild(last);
+}
+
+function renderMuseumTab(host) {
+  const head = document.createElement('div'); head.className = 'shop-head';
+  head.innerHTML = '<span>🏛️ Define Müzesi</span><span>+ ' + fmt(museumIncome()) + ' ₺ / gün</span>';
+  host.appendChild(head);
+  const hint = document.createElement('div'); hint.className = 'q-hint';
+  hint.textContent = 'Her 3 hazinede bir harita parçası düşer. 3 parça birleşince kayıp gemi haritada işaretlenir; '
+    + 'oradan çıkan eser burada sergilenir ve her gün ziyaretçi geliri getirir.';
+  host.appendChild(hint);
+  const rows = document.createElement('div'); rows.className = 'cap-rows';
+  if (!museum.length) {
+    const e = document.createElement('div'); e.className = 'invx-empty';
+    e.textContent = 'Müze henüz boş — hazine topla, harita parçalarını birleştir.';
+    rows.appendChild(e);
+  } else {
+    museum.forEach(r => {
+      const el = document.createElement('div'); el.className = 'cap-row ok';
+      el.innerHTML = `<span class="cr-lv">🏺</span><span class="cr-n">${esc(r.name)}`
+        + `<div class="cr-d">Günlük katkı ~${fmt(Math.round(r.value * 0.012 + 180))} ₺</div></span>`
+        + `<span class="cr-lv">${fmt(r.value)} ₺</span>`;
+      rows.appendChild(el);
+    });
+  }
+  host.appendChild(rows);
+  const p = document.createElement('div'); p.className = 'q-hint';
+  p.textContent = 'Harita parçaları: ' + mapPieces + ' / 3';
+  host.appendChild(p);
+}
+
 function renderCaptain(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const tabs = document.createElement('div'); tabs.className = 'cap-tabs';
-  [['level','⭐ Seviye'], ['ach','🏅 Başarımlar'], ['quests','📋 Görevler']].forEach(([id, label]) => {
+  [['level','⭐ Seviye'], ['ach','🏅 Başarımlar'], ['quests','📋 Görevler'],
+   ['career','🎖️ Kariyer'], ['board','🏆 Liderlik'], ['museum','🏛️ Müze']].forEach(([id, label]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'cap-tab' + (captainTab === id ? ' sel' : '');
     b.textContent = label;
@@ -6636,6 +7091,9 @@ function renderCaptain(body) {
   body.appendChild(host);
 
   if (captainTab === 'quests') { renderQuests(host); return; }   // görevler artık bu sekmelerin içinde
+  if (captainTab === 'career') { renderCareerTab(host); return; }
+  if (captainTab === 'board') { renderBoardTab(host); return; }
+  if (captainTab === 'museum') { renderMuseumTab(host); return; }
 
   const need = xpNeeded(level);
   const hero = document.createElement('div'); hero.className = 'cap-hero';
@@ -7044,7 +7502,8 @@ function renderInventory(board) {
       const groups = new Map();
       list.forEach(o => {
         const k = o.name + '|' + (o.q || 0);
-        const g = groups.get(k) || { name:o.name, q:o.q || 0, n:0, v:0 };
+        const g = groups.get(k) || { name:o.name, q:o.q || 0, n:0, v:0, fresh:(o.t === 'fish' ? o.fresh : undefined) };
+        if (o.t === 'fish' && isFinite(o.fresh) && (!isFinite(g.fresh) || +o.fresh < +g.fresh)) g.fresh = o.fresh;
         g.n++; g.v += o.value || 0; groups.set(k, g);
       });
       groups.forEach(g => {
@@ -7055,9 +7514,16 @@ function renderInventory(board) {
         const price = (kind === 'treasure' || kind === 'barrel')
           ? (g.v ? '<div class="ic-val">' + fmt(g.v) + ' ₺</div>' : '<div class="ic-val muted">açılmamış</div>')
           : '<div class="ic-val">' + fmt(g.v) + ' ₺</div>';
+        // v5: balık tazeliği (taze → iyi → solgun → bayat) kartta görünür
+        let frHtml = '';
+        if (kind === 'fish') {
+          const fm = freshMul({ t: 'fish', fresh: g.fresh });
+          const fcls = fm >= 1 ? 'ok' : fm >= 0.9 ? 'mid' : 'bad';
+          frHtml = '<div class="ic-fr ' + fcls + '">' + freshLabel({ t: 'fish', fresh: g.fresh }) + '</div>';
+        }
         card.innerHTML = '<div class="ic-img"><img src="' + invPhoto(kind, g.name, g.q) + '" alt=""></div>'
           + '<div class="ic-name">' + esc(g.name) + '</div>'
-          + '<div class="ic-sub">' + sub + ' · ×' + g.n + '</div>' + price;
+          + '<div class="ic-sub">' + sub + ' · ×' + g.n + '</div>' + frHtml + price;
         card.addEventListener('click', () => {
           if (kind === 'fish') { const f = FISH.find(x => x.name === g.name); if (f) showPreview(buildFishModel(f)); }
           else if (kind === 'ore') { const o = ORES.find(x => x.name === g.name); if (o) showPreview(buildOreModel(o)); }
@@ -7929,7 +8395,11 @@ function harborItemPrice(I, it) {
   const base = it.value || (g ? g.base : 10);
   const ratio = st ? st.ratio : 0.95;
   const bias = 0.9 + hashStr((I.harborId || 'h') + '|sell|' + it.name) * 0.24;
-  return Math.max(1, Math.round(base * ratio * bias * (items.merchantseal ? 1.15 : 1)));
+  // v5: tazelik (balık) + koleksiyon seti bonusu + liman itibarı satışı etkiler
+  const fresh = (it && it.t === 'fish') ? freshMul(it) : 1;
+  const coll = (it && it.t === 'fish') ? collBonus('fish') : (it && it.t === 'ore') ? collBonus('ore') : 1;
+  const rep = 1 + (I && I.harborId ? harborRepLevel(I.harborId) : 0) * 0.04;
+  return Math.max(1, Math.round(base * ratio * bias * (items.merchantseal ? 1.15 : 1) * fresh * coll * rep));
 }
 function marketTrend(st) {
   if ((st.delta || 0) > 0) return { cls:'up', txt:'▲ yükseliyor' };
@@ -8095,7 +8565,7 @@ let workers = [], workerSeq = 1, workerSelTier = 0, workerHudT = 0;
    böylece kayıt yükleme sırasında TDZ hatası oluşmaz.
    ============================================================ */
 const INGOT_MUL = 6;
-const WORKSHOP_PRICE = 85000;
+const WORKSHOP_PRICE = 40000;
 function baseOreName(name) {
   return String(name).replace(/\s*Külçesi$/i, '').replace(/\s*Külçe$/i, '')
     .replace(/\s*Cevheri$/i, '').trim();
@@ -8718,6 +9188,7 @@ function openHarbor(I) {
   harborSel = null; harborSelGood = null; stageModelKey = null;
   harborSellQty = 1; borsaQty = 1;
   previewIn = 0; previewDragReset();
+  maybeHarborEvent(I);                                    // B6: acil iş kontrolü
   setHarborScreen('home');
   saveGame();
 }
@@ -9384,7 +9855,62 @@ function renderHarborHome(body, I) {
         <div class="s-d">${harborRepCount(I.harborId)} teslimat</div></div>
     </div>
     <div class="hb-hintrow">💡 <span>Yukarıdaki model <b>kendi ekseninde otomatik döner</b>. Aşağıdaki menüden satış, kargo, borsa ve onarım ekranlarına geç.</span></div>`;
+  wrap.appendChild(buildContractsBlock(I));
+  if (harborEvent && harborEvent.harborId === I.harborId) wrap.appendChild(buildEventBlock(I));
   body.appendChild(wrap);
+}
+/* ---- v5: limanda günlük sözleşmeler + acil iş kartları ---- */
+function buildContractsBlock(I) {
+  const box = document.createElement('div'); box.className = 'hb-contracts';
+  const head = document.createElement('div'); head.className = 'hb-sec';
+  head.textContent = '📜 Günlük Sözleşmeler';
+  box.appendChild(head);
+  if (contracts) {
+    const p = contractProg();
+    const rem = Math.max(0, Math.ceil(contracts.deadline - gameHours()));
+    const card = document.createElement('div'); card.className = 'hb-contract active';
+    card.innerHTML = '<div class="hc-top"><b>' + esc(contracts.title) + '</b>'
+      + '<span class="hc-re">' + fmt(contracts.reward) + ' ₺</span></div>'
+      + '<div class="hc-desc">' + esc(contracts.desc) + ' · kalan ' + rem + ' sa</div>'
+      + '<div class="hc-bar"><i style="width:' + Math.min(100, p / contracts.need * 100).toFixed(0) + '%"></i></div>'
+      + '<div class="hc-foot"><span>' + p + ' / ' + contracts.need + '</span>'
+      + '<button type="button" class="qa-drop">Bırak</button></div>';
+    const drop = card.querySelector('.qa-drop');
+    if (drop) drop.addEventListener('click', abandonContract);
+    box.appendChild(card);
+  } else {
+    const list = document.createElement('div'); list.className = 'hb-contract-list';
+    contractOffers(I).forEach(o => {
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hb-contract';
+      btn.innerHTML = '<div class="hc-top"><b>' + esc(o.title) + '</b>'
+        + '<span class="hc-re">' + fmt(o.reward) + ' ₺</span></div>'
+        + '<div class="hc-desc">' + esc(o.desc) + '</div>'
+        + '<div class="hc-foot"><span>+' + o.rep + ' itibar · +' + o.xp + ' XP</span><span class="hc-take">Al ▸</span></div>';
+      btn.addEventListener('click', () => acceptContract(o));
+      list.appendChild(btn);
+    });
+    box.appendChild(list);
+  }
+  return box;
+}
+function buildEventBlock(I) {
+  const e = harborEvent;
+  const box = document.createElement('div'); box.className = 'hb-event';
+  const rem = Math.max(0, Math.ceil(e.deadline - gameHours()));
+  box.innerHTML = '<div class="he-top"><span>⚡ ' + esc(e.title) + '</span><span class="he-t">' + rem + ' sa</span></div>'
+    + '<div class="he-desc">' + esc(e.desc) + ' · ödül ' + fmt(e.reward) + ' ₺</div>';
+  if (e.kind === 'supply') {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mini-btn';
+    b.textContent = '🐟 Balıkları Teslim Et';
+    b.addEventListener('click', () => claimHarborEvent(I));
+    box.appendChild(b);
+  } else {
+    const cur = e.kind === 'deliver' ? (cargoDelivered | 0) - (e.base | 0) : (stats.treasure | 0) - (e.base | 0);
+    const n = document.createElement('div'); n.className = 'he-note';
+    n.textContent = Math.min(e.need, Math.max(0, cur)) + ' / ' + e.need + ' tamamlandı';
+    box.appendChild(n);
+  }
+  return box;
 }
 function syncHarborHomeStage(I) {
   const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), rail = $('harborStageSell');
@@ -10990,7 +11516,8 @@ MP.init({
   toast,
   waveH,
   getTime: () => T,
-  getLocal: () => ({ x: ship.x, z: ship.z, th: ship.th, v: ship.v, idx: ship.idx, hull: ship.hull, hullMax: ship.hullMax }),
+  getLocal: () => ({ x: ship.x, z: ship.z, th: ship.th, v: ship.v, idx: ship.idx, hull: ship.hull, hullMax: ship.hullMax,
+    money: sandbox ? 0 : (money | 0), tr: stats.treasure | 0, ft: tourney.my | 0 }),
   cloneShip: (i) => cloneNoLights(getModel(i).group),
   shipName: (i) => { try { const m = getModel(i); return m ? m.name : ''; } catch (e) { return ''; } },
   shipCount: () => builders.length,
@@ -11864,21 +12391,21 @@ function wsDisposeScene(name) {
 /* ---------- 3D: ATÖLYE ODASI ---------- */
 function wsBuildRoom() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b0908);
-  scene.fog = new THREE.FogExp2(0x0b0908, 0.026);
+  scene.background = new THREE.Color(0x06111c);
+  scene.fog = new THREE.FogExp2(0x06111c, 0.021);
   const cam = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 240);
   cam.position.set(8.5, 5.6, 15.5); cam.lookAt(0, 2.4, -2);
 
-  scene.add(new THREE.HemisphereLight(0x54606e, 0x120d09, 0.5));
+  scene.add(new THREE.HemisphereLight(0x6fa8d8, 0x08131f, 0.55));
   scene.add(new THREE.AmbientLight(0xffffff, 0.10));
   const key = new THREE.DirectionalLight(0xbfd4ff, 0.35); key.position.set(-9, 13, 7); scene.add(key);
 
   // ZEMİN (metal plakalar) + DUVARLAR
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(50, 36), withTexture(M(0x24272c, 0.82, 0.62), 'metal', 7, 5));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(50, 36), withTexture(M(0x1b2634, 0.82, 0.62), 'metal', 7, 5));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-  const grid = new THREE.GridHelper(50, 25, 0x3a4046, 0x2a2e33);
+  const grid = new THREE.GridHelper(50, 25, 0x3a6a8a, 0x22415a);
   grid.position.y = 0.01; grid.material.opacity = 0.35; grid.material.transparent = true; scene.add(grid);
-  const wallMat = withTexture(M(0x39332c, 0.96, 0.05), 'plaster', 9, 5);
+  const wallMat = withTexture(M(0x1b2c3e, 0.96, 0.05), 'plaster', 9, 5);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(50, 18), wallMat); back.position.set(0, 9, -18); back.receiveShadow = true; scene.add(back);
   const left = new THREE.Mesh(new THREE.PlaneGeometry(36, 18), wallMat); left.rotation.y = Math.PI / 2; left.position.set(-25, 9, 0); left.receiveShadow = true; scene.add(left);
   const right = left.clone(); right.rotation.y = -Math.PI / 2; right.position.set(25, 9, 0); right.receiveShadow = true; scene.add(right);
@@ -11893,7 +12420,7 @@ function wsBuildRoom() {
   const dg = new THREE.BufferGeometry(); const dp = [];
   for (let i = 0; i < 220; i++) dp.push(rnd(-20, 20), rnd(0.5, 12), rnd(-16, 12));
   dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3));
-  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffd9a8, size: 0.05, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xbfe4ff, size: 0.05, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
   scene.add(dust);
 
   const tick = (dt) => {
