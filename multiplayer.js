@@ -618,6 +618,18 @@ function mapPeers() {
   return out;
 }
 
+/* Kaptanlık → Liderlik sekmesi için: o an BAĞLI gerçek kaptanlar (sen + eşler).
+   Bot kaptanların yerine çok oyunculuda bu liste gösterilir. */
+function boardPlayers() {
+  if (!S.joined) return [];
+  const l = (S.deps && S.deps.getLocal) ? (S.deps.getLocal() || {}) : {};
+  const rows = [{ name: displayName(), money: +l.money || 0, tr: +l.tr || 0, ft: +l.ft || 0, me: true }];
+  for (const p of S.peers.values()) {
+    rows.push({ name: p.name || 'Kaptan', money: p.money | 0, tr: p.tr | 0, ft: p.ft | 0, me: false });
+  }
+  return rows;
+}
+
 /* ---- Para transferi ---- */
 function updatePayList() {
   const sel = S.ui.payTo; if (!sel) return;
@@ -757,7 +769,7 @@ export const MP = {
   init, update, hornRelay,
   openPanel, closePanel,
   connect, requestList, shareWorld,
-  treasureTaken, barrelTaken, mapPeers, sendMoney,
+  treasureTaken, barrelTaken, mapPeers, boardPlayers, sendMoney,
   currentWorldId, stopMP,
   isJoined: () => S.joined,
   peerCount: () => S.peers.size,

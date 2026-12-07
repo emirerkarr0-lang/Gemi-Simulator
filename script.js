@@ -2404,6 +2404,14 @@ function setWeather(n) {
   document.querySelectorAll('#wxBtns .btn').forEach(b => b.classList.toggle('active', b.dataset.w === n));
   logNote(({clear:'☀️ Hava açıldı',cloudy:'⛅ Gökyüzü kapanıyor',rain:'🌧️ Yağmur başladı',storm:'⛈️ Fırtına yaklaşıyor!',fog:'🌫️ Sis çöküyor'})[n]);
 }
+/* Yeni dünya / dünyaya giriş: hava GÜNEŞLİ başlar ve ilk 10 dk (600 sn) değişmez. */
+const SUNNY_GRACE = 600;
+function startSunnyGrace() {
+  wxName = 'clear'; tgt = { ...WEATHER.clear }; cur = { ...WEATHER.clear };   // anında güneşli (yumuşak geçiş beklemeden)
+  wxTimer = SUNNY_GRACE;                                                     // ilk 10 dk hava değişmez
+  document.querySelectorAll('#wxBtns .btn').forEach(b => b.classList.toggle('active', b.dataset.w === 'clear'));
+  if (typeof sbRefreshWeatherBtns === 'function') { try { sbRefreshWeatherBtns(); } catch (_) {} }
+}
 const C = (r,g,b) => new THREE.Color(r,g,b);
 const dayZ = C(0.12,0.32,0.8), dayH = C(0.55,0.72,0.9), sunsetH = C(1.0,0.42,0.18), sunsetZ = C(0.2,0.24,0.5),
   nightZ = C(0.002,0.004,0.016), nightH = C(0.012,0.022,0.055), fogGray = C(0.55,0.58,0.6), tmpC = new THREE.Color(), gz = new THREE.Color(), gh = new THREE.Color(),
@@ -3201,7 +3209,7 @@ function collectTreasure(tr, h) {
       if (Math.hypot(mapMarks[mi].x - tr.x, mapMarks[mi].z - tr.z) < 12) mapMarks.splice(mi, 1);
     }
     const rel = addRelic();
-    if (rel) toast('🏺 Müze eseri bulundu: ' + rel.name + ' — limanda sergilenecek', 'success', 'sistem');
+    if (rel) toast('🏺 Galeri eseri bulundu: ' + rel.name + ' — limanda sergilenecek', 'success', 'sistem');
   }
   addXp(8 + (tr.q || 0) * 7);                                 // XP kazandır
   if (hunt.on) hunt.got++;
@@ -3597,7 +3605,8 @@ function updateStormWarn() {
   }
 }
 function updateHUD(dt) {
-  updateTourneyBots(dt);            // turnuva bot kaptanları ilerler (kare hızından bağımsız)
+  // NOT: turnuva bot kaptanları artık ana döngüde (updateTourneyBots) ilerler —
+  // böylece Liderlik sekmesi açıkken (menüde) de balık tutmaya devam ederler.
   // HUD SIKLIĞI: 20 Hz (düşükte 10 Hz). Önceden her karede (60 Hz) iki canvas yeniden
   // çiziliyor ve ~12 DOM yazımı yapılıyordu → CPU'nun en büyük kalemiydi.
   const hz = GFX.low ? 10 : 20;
@@ -3661,8 +3670,13 @@ function updateHUD(dt) {
   } else hudText('cargoTxt', '0/' + ccap);
   hudCss('cargoFill', 'width', (cargo.length / Math.max(1, ccap) * 100).toFixed(0) + '%');
   {                                                   // turnuva: kaçıncı sıradasın + kaç balık
-    let ahead = 0;
-    for (const b of tourneyBots) if ((b.count | 0) > (tourney.my | 0)) ahead++;
+    let ahead = 0, mpOn = false;
+    try { mpOn = !!(MP.isJoined && MP.isJoined()); } catch (_) {}
+    if (mpOn) {                                       // çok oyunculuda gerçek kaptanlara göre sırala
+      try { for (const r of (MP.boardPlayers ? MP.boardPlayers() : [])) if (!r.me && (r.ft | 0) > (tourney.my | 0)) ahead++; } catch (_) {}
+    } else {
+      for (const b of tourneyBots) if ((b.count | 0) > (tourney.my | 0)) ahead++;
+    }
     hudText('tourneyTxt', '🏆 ' + (ahead + 1) + '. · ' + (tourney.my | 0));
   }
   // Seviye + XP çubuğu
@@ -4003,7 +4017,7 @@ const harborRep = {};
    Artık "6 balık tut → bitti" YOK. Turnuva gün boyu sürer; bot kaptanlar
    (tek oyunculu) veya gerçek kaptanlar (çok oyunculu) ile yarışılır.
    Gün bitince en çok balık tutan ödülü alır ve kimin alacağı yazılır. */
-let tourney = { day: 0, my: 0, prize: 2000, done: false };
+let tourney = { day: 0, my: 0, startH: 0, done: false };
 let tourneyBots = [];
 let tourneyTickT = 0;
 let tourneyFinal = null;          // { day, name, count, me, prize }
@@ -4203,9 +4217,9 @@ function claimHarborEvent(I) {
   renderHarbor();
 }
 
-/* ---------- B2) DEFINE HARİTASI ZİNCİRİ + MÜZE ----------
+/* ---------- B2) DEFINE HARİTASI ZİNCİRİ + GALERİ ----------
    Her 3 hazinede bir harita parçası düşer. 3 parça birleşince "Kayıp Gemi"
-   haritada işaretlenir; oradan çıkan eser limanda MÜZEDE sergilenir ve
+   haritada işaretlenir; oradan çıkan eser limanda GALERİDE sergilenir ve
    her gün pasif gelir getirir. */
 const RELICS = [
   { id: 'r1', name: 'Kayıp Pusula', value: 5000 },
@@ -4245,7 +4259,7 @@ function spawnLostShip() {
   treasures.push(tr);
   lostShipPos = { x, z };
   mapMarks.push({ x, z });
-  toast('🗺️ Harita birleşti! Kayıp gemi işaretlendi — X işaretine git, kaz ve müzeye eser kazandır', 'success', 'sistem');
+  toast('🗺️ Harita birleşti! Kayıp gemi işaretlendi — X işaretine git, kaz ve galeriye eser kazandır', 'success', 'sistem');
   saveGame();
 }
 
@@ -4258,7 +4272,7 @@ const CAREER = [
     ok: () => (cargoDelivered | 0) >= 10 && money >= 25000 },
   { id: 'c3', name: 'Kaptan', desc: '3 gemi + bir limanda İtibar Lv2', money: 25000, xp: 800,
     ok: () => owned.size >= 3 && Object.keys(harborRep).some(k => (harborRep[k] | 0) >= 25) },
-  { id: 'c4', name: 'Filo Sahibi', desc: '3 işçi kaptan + müzede 1 eser', money: 60000, xp: 1200,
+  { id: 'c4', name: 'Filo Sahibi', desc: '3 işçi kaptan + galeride 1 eser', money: 60000, xp: 1200,
     ok: () => workers.length >= 3 && museum.length >= 1 },
   { id: 'c5', name: 'Amiral', desc: '1.000.000 ₺ + 15 farklı balık türü', money: 200000, xp: 2000,
     ok: () => money >= 1000000 && Object.keys(caught).length >= 15 }
@@ -4280,6 +4294,8 @@ function updateCareer() {
 /* ---------- TURNUVA v2: BOT KAPTANLAR / LİDERLİK ---------- */
 const TOURNEY_BOT_NAMES = ['Barbaros', 'Piri Reis', 'Seydi Ali', 'Kılıç Ali', 'Turgut Reis',
   'Seyfullah', 'Hızır', 'Uluç', 'Mevlüt', 'Kadir', 'Dursun', 'Cengiz'];
+const TOURNEY_HOURS = 3;                          // her turnuva 3 OYUN SAATİ sürer
+const TOURNEY_PRIZES = [7000, 5000, 3000];        // 1. / 2. / 3. sıra ödülleri (₺)
 function resetTourney() {
   const R = mulberry32(((day * 2654435761) ^ 0x9e3779b9) >>> 0);
   const names = TOURNEY_BOT_NAMES.slice();
@@ -4289,7 +4305,7 @@ function resetTourney() {
     const name = names.splice(Math.floor(R() * names.length), 1)[0];
     tourneyBots.push({ name, count: 0, skill: 0.45 + R() * 0.35 });
   }
-  tourney = { day, my: 0, prize: 2000 + day * 150, done: false };
+  tourney = { day, my: 0, startH: gameHours(), done: false };   // 3 saatlik tur sayacı buradan başlar
   tourneyTickT = 0;
 }
 function tourneyCatch() {
@@ -4305,39 +4321,49 @@ function tourneyBoard() {
 }
 function updateTourneyBots(dt) {
   if (sandbox) return;
+  if (mpWorldLocked()) return;                             // Çok oyunculuda bot yok — gerçek bağlı oyuncular yarışır
   if (!tourneyBots.length || tourney.day !== day) resetTourney();
-  if (!started || menuOpen) return;
+  // OYUN OYNARKEN de, Liderlik sekmesi açıkken de ilerler.
+  const boardOpen = (curSub === 'Kaptanlık' && captainTab === 'board');
+  if (!started && !boardOpen) return;
+  // 3 OYUN SAATİ doldu → turu bitir (ilk 3'e ödül), yeni tur aç.
+  if (gameHours() - (tourney.startH || 0) >= TOURNEY_HOURS) { finalizeTourney(); return; }
   tourneyTickT += dt;
-  if (tourneyTickT < 1.1) return;
+  if (tourneyTickT < 1.0) return;
   tourneyTickT = 0;
-  for (const b of tourneyBots) if (Math.random() < 0.06 * b.skill) b.count++;
+  // Her bot yeteneğine göre balık tutar (sayılar canlı ilerler).
+  for (const b of tourneyBots) if (Math.random() < 0.05 + 0.07 * b.skill) b.count++;
 }
 function finalizeTourney() {
   if (sandbox) return;
-  const rows = tourneyBoard();
-  const win = rows[0];
-  tourneyFinal = { day: tourney.day, name: win.name, count: win.count, me: !!win.me, prize: tourney.prize };
-  if (!tourney.my && !tourneyBots.some(b => b.count)) return;      // kimse tutmadıysa sessiz
-  if (win.me && tourney.my > 0) {
-    money += tourney.prize;
-    stats.tourneyWins = (stats.tourneyWins || 0) + 1;
-    updateMoney();
-    toast('🏆 Balık turnuvasını kazandın! +' + fmt(tourney.prize) + ' ₺', 'success', 'para');
-    addXp(120);
-  } else {
-    toast('🏆 Turnuvayı ' + win.name + ' kazandı (' + win.count + ' balık) · ödül alacak kaptan: ' + win.name, 'info', 'sistem');
+  const rows = tourneyBoard();                       // botlar + sen, balığa göre sıralı (azalan)
+  const rank = rows.findIndex(r => r.me) + 1;        // oyuncunun sırası (1 tabanlı)
+  const top = rows[0] || { name: '—', count: 0, me: false };
+  tourneyFinal = { day: tourney.day, name: top.name, count: top.count | 0, me: !!top.me, prize: TOURNEY_PRIZES[0] };
+  if ((tourney.my | 0) > 0) {                        // oyuncu bu turda balık tuttuysa sonuç/ödül bildir
+    if (rank >= 1 && rank <= 3) {
+      const prize = TOURNEY_PRIZES[rank - 1];
+      money += prize;
+      if (rank === 1) stats.tourneyWins = (stats.tourneyWins || 0) + 1;
+      updateMoney();
+      addXp(rank === 1 ? 120 : rank === 2 ? 80 : 50);
+      toast('🏆 Balık turnuvası bitti — ' + rank + '. oldun! Ödül: +' + fmt(prize) + ' ₺', 'success', 'para');
+    } else {
+      toast('🏆 Balık turnuvasını ' + top.name + ' kazandı (' + (top.count | 0) + ' balık)', 'info', 'sistem');
+    }
   }
+  resetTourney();                                    // yeni tur: sayılar sıfırlanır, 3 saatlik sayaç yenilenir
   saveGame();
 }
 
-/* Gün değişimi: turnuva sonuçlanır, müze geliri + maaşlar ödenir */
+/* Gün değişimi: turnuva sonuçlanır, galeri geliri + maaşlar ödenir */
 function onNewDay() {
   finalizeTourney();
   if (museum.length) {
     const inc = museumIncome();
     money += inc;
     updateMoney();
-    toast('🏛️ Müze ziyaretçi geliri: +' + fmt(inc) + ' ₺', 'info', 'para');
+    toast('🏛️ Galeri ziyaretçi geliri: +' + fmt(inc) + ' ₺', 'info', 'para');
   }
   if (harborEvent && gameHours() > harborEvent.deadline) harborEvent = null;
   payWorkerSalaries();
@@ -4434,7 +4460,7 @@ function collectSave() {
     cargo: cargo.map(c => ({ toId:c.toId, toName:c.toName, tons:c.tons, reward:c.reward, fromName:c.fromName,
       vip:!!c.vip, expires:c.expires ?? null, bonus:c.bonus || 0 })),
     harborRep: { ...harborRep },
-    tourney: { day: tourney.day, my: tourney.my | 0, prize: tourney.prize | 0 },
+    tourney: { day: tourney.day, my: tourney.my | 0, startH: +(tourney.startH || 0) },
     tourneyBots: tourneyBots.map(b => ({ name: b.name, count: b.count | 0, skill: +b.skill || 0.5 })),
     // --- v5 ekonomi durumu ---
     contracts: contracts ? { ...contracts } : null,
@@ -4537,7 +4563,7 @@ function loadFrom(d) {
   if (d.harborRep && typeof d.harborRep === 'object')
     for (const k in d.harborRep) { const v = d.harborRep[k] | 0; if (v > 0) harborRep[k] = v; }
   if (d.tourney && typeof d.tourney === 'object') {
-    tourney = { day: d.tourney.day | 0, my: Math.max(0, d.tourney.my | 0), prize: Math.max(0, d.tourney.prize | 0), done: false };
+    tourney = { day: d.tourney.day | 0, my: Math.max(0, d.tourney.my | 0), startH: isFinite(d.tourney.startH) ? +d.tourney.startH : gameHours(), done: false };
     tourneyBots = Array.isArray(d.tourneyBots)
       ? d.tourneyBots.filter(b => b && b.name).map(b => ({
           name: String(b.name), count: Math.max(0, b.count | 0), skill: clamp(+b.skill || 0.5, 0.2, 1)
@@ -4693,7 +4719,7 @@ function resetRun() {
   if (fishing) { fishing.bobber.visible = fishing.line.visible = false; fishing = null; }
   clearReelTicks();
   cutscene = null; cutsceneLid = null;
-  $('cutscene').classList.remove('open'); $('csReelPanel').classList.remove('open');
+  $('cutscene').classList.remove('open'); $('csReelPanel').classList.remove('open'); document.body.classList.remove('in-cutscene');
   ship.idx = 0; ship.thr = 0; ship.v = 0; ship.rud = 0;
   ship.x = 0; ship.z = 0; ship.th = 0.2;             // yeni dünyada başlangıç noktası
   ship.hull = 100; ship.hullMax = 100; ship.collT = 0; ship.stormAcc = 0;
@@ -4803,7 +4829,9 @@ function applyWorld(w) {
   // (limana yanaşmış gemi korunur).
   const sp = findSeaSpawn(ship.x, ship.z, w.save ? SPAWN_KEEP : SPAWN_CLEAR);
   ship.x = sp.x; ship.z = sp.z;
-  if (!w.save) { tod = rnd(7, 19); setWeather(WX_ORDER[(Math.random() * WX_ORDER.length) | 0]); }
+  // Dünya oluşturma VE dünyaya giriş: ilk 10 dk GÜNEŞLİ başlar, sonra hava değişebilir.
+  if (!w.save) tod = rnd(8, 11);
+  startSunnyGrace();
   applyWorldMode(w.mode);
   selectShip(owned.has(shipIdx | 0) ? (shipIdx | 0) : 0);
   applyItems();
@@ -4981,6 +5009,9 @@ function startGame() {
   // NOT: Görev HUD'u yalnız oyuncu "Görevi Al" dediğinde görünür (otomatik gösterme yok).
   if (mapOpen) toggleMap();
   document.body.classList.remove('in-menu');
+  // GUI geçişi: menüden oyuna dönerken HUD yumuşakça belirsin (display değişiminden bağımsız)
+  document.body.classList.add('hud-enter');
+  setTimeout(() => document.body.classList.remove('hud-enter'), 620);
   $('menu').classList.add('hide');
   // Ses geri gelsin — aniden değil, yumuşakça aç
   initAudio();
@@ -7022,33 +7053,66 @@ function renderCareerTab(host) {
   host.appendChild(note);
 }
 
+/* ---- LİDERLİK TABLOSU: canlı yenileme desteği ----
+   Bot kaptanlar balık tuttukça sayılar artsın diye tablo açıkken saniyede 1 kez
+   yalnızca satırlar yeniden çizilir (tüm ekran değil). */
+let boardRowsEl = null, boardMpOn = false, boardLiveT = 0;
+function boardRowsData() {
+  if (boardMpOn) { try { return (MP.boardPlayers ? MP.boardPlayers() : []); } catch (_) { return []; } }
+  return tourneyBoard();
+}
+function paintBoardRows() {
+  const el = boardRowsEl;
+  if (!el || !el.isConnected) { boardRowsEl = null; return; }
+  const rows = boardRowsData();
+  if (boardMpOn) rows.sort((a, b) => (b.ft | 0) - (a.ft | 0));
+  if (!rows.length) { el.innerHTML = '<div class="invx-empty">Bağlı kaptan yok.</div>'; return; }
+  el.innerHTML = rows.map((r, i) => {
+    const rank = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '#' + (i + 1);
+    const me = r.me ? ' <span class="invx-secn">(sen)</span>' : '';
+    const sub = boardMpOn
+      ? ((r.ft | 0) + ' balık · 💰 ' + fmt(r.money | 0) + ' ₺ · 💎 ' + (r.tr | 0))
+      : ((r.count | 0) + ' balık');
+    return '<div class="cap-row' + (r.me ? ' ok' : '') + '"><span class="cr-lv">' + rank + '</span>'
+      + '<span class="cr-n">' + esc(r.name) + me + '<div class="cr-d">' + sub + '</div></span></div>';
+  }).join('');
+}
 function renderBoardTab(host) {
+  // Çok oyunculuda yapay "bot" kaptanlar gizlenir → yerine o an BAĞLI gerçek kaptanlar gösterilir.
+  let mpOn = false, mpCount = 0;
+  try { mpOn = !!(MP.isJoined && MP.isJoined()); } catch (_) {}
+  if (mpOn) { try { mpCount = (MP.boardPlayers ? MP.boardPlayers() : []).length; } catch (_) { mpCount = 0; } }
+  boardMpOn = mpOn;
+
+  const remH = Math.max(0, TOURNEY_HOURS - (gameHours() - (tourney.startH || gameHours())));
   const head = document.createElement('div'); head.className = 'shop-head';
-  head.innerHTML = '<span>🏆 Balık Turnuvası</span><span>' + fmt(tourney.prize) + ' ₺</span>';
+  head.innerHTML = mpOn
+    ? '<span>🏆 Liderlik · Canlı</span><span>' + mpCount + ' kaptan</span>'
+    : '<span>🏆 Balık Turnuvası</span><span>⏱ ' + remH.toFixed(1) + ' sa</span>';
   host.appendChild(head);
   const hint = document.createElement('div'); hint.className = 'q-hint';
-  hint.textContent = 'Gün boyunca en çok balık tutan kaptan ödülü alır. Gün bitince sonuç açıklanır — bot kaptanlar da yarışır.';
+  hint.textContent = mpOn
+    ? 'Bu tablo o an bağlı GERÇEK kaptanları gösterir — balık sayısına göre sıralanır. Burada bot rakip yoktur.'
+    : 'Her tur 3 oyun saati sürer ve her gün sıfırlanır. Ödüller: 🥇 ' + fmt(TOURNEY_PRIZES[0]) + ' ₺ · 🥈 ' + fmt(TOURNEY_PRIZES[1]) + ' ₺ · 🥉 ' + fmt(TOURNEY_PRIZES[2]) + ' ₺. Bot kaptanlar oyun oynarken de balık tutar.';
   host.appendChild(hint);
   const rows = document.createElement('div'); rows.className = 'cap-rows';
-  tourneyBoard().forEach((r, i) => {
-    const el = document.createElement('div');
-    el.className = 'cap-row' + (r.me ? ' ok' : '');
-    el.innerHTML = `<span class="cr-lv">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '#' + (i + 1)}</span>`
-      + `<span class="cr-n">${esc(r.name)}${r.me ? ' <span class="invx-secn">(sen)</span>' : ''}`
-      + `<div class="cr-d">${r.count | 0} balık</div></span>`;
-    rows.appendChild(el);
-  });
   host.appendChild(rows);
+  boardRowsEl = rows; boardLiveT = 0;
+  paintBoardRows();
   const last = document.createElement('div'); last.className = 'q-hint';
-  last.textContent = tourneyFinal
-    ? ('Son sonuç (G' + tourneyFinal.day + '): ödül alacak kaptan: ' + tourneyFinal.name + ' · ' + tourneyFinal.count + ' balık')
-    : 'Henüz sonuçlanan bir gün yok.';
+  if (mpOn) {
+    last.textContent = 'Balık ödülü için bağlı kaptanlarla yarışıyorsun. Odadan ayrılınca bot turnuvası geri gelir.';
+  } else {
+    last.textContent = tourneyFinal
+      ? ('Son sonuç (G' + tourneyFinal.day + '): ödül alacak kaptan: ' + tourneyFinal.name + ' · ' + tourneyFinal.count + ' balık')
+      : 'Henüz sonuçlanan bir gün yok.';
+  }
   host.appendChild(last);
 }
 
 function renderMuseumTab(host) {
   const head = document.createElement('div'); head.className = 'shop-head';
-  head.innerHTML = '<span>🏛️ Define Müzesi</span><span>+ ' + fmt(museumIncome()) + ' ₺ / gün</span>';
+  head.innerHTML = '<span>🏛️ Define Galerisi</span><span>+ ' + fmt(museumIncome()) + ' ₺ / gün</span>';
   host.appendChild(head);
   const hint = document.createElement('div'); hint.className = 'q-hint';
   hint.textContent = 'Her 3 hazinede bir harita parçası düşer. 3 parça birleşince kayıp gemi haritada işaretlenir; '
@@ -7057,7 +7121,7 @@ function renderMuseumTab(host) {
   const rows = document.createElement('div'); rows.className = 'cap-rows';
   if (!museum.length) {
     const e = document.createElement('div'); e.className = 'invx-empty';
-    e.textContent = 'Müze henüz boş — hazine topla, harita parçalarını birleştir.';
+    e.textContent = 'Galeri henüz boş — hazine topla, harita parçalarını birleştir.';
     rows.appendChild(e);
   } else {
     museum.forEach(r => {
@@ -7078,7 +7142,7 @@ function renderCaptain(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const tabs = document.createElement('div'); tabs.className = 'cap-tabs';
   [['level','⭐ Seviye'], ['ach','🏅 Başarımlar'], ['quests','📋 Görevler'],
-   ['career','🎖️ Kariyer'], ['board','🏆 Liderlik'], ['museum','🏛️ Müze']].forEach(([id, label]) => {
+   ['career','🎖️ Kariyer'], ['board','🏆 Liderlik'], ['museum','🏛️ Galeri']].forEach(([id, label]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'cap-tab' + (captainTab === id ? ' sel' : '');
     b.textContent = label;
@@ -10209,6 +10273,7 @@ function startChestCutscene(chestObj) {
   $('csReelPanel').classList.remove('open');
   $('cutscene').classList.add('open');
   setFastBtn(n > 3);                                  // 3'ten fazla çevirme → ⚡ Hızlandır
+  document.body.classList.add('in-cutscene');         // sandık/fıçı açılışı: diğer tüm GUI'ler gizlenir
   const rh0 = $('csReelHead'); if (rh0) rh0.textContent = '🎰 Ödül Kaydırma Bandı · Kalan çevirme: ' + n;
   beep();
 }
@@ -10239,6 +10304,7 @@ function startChestCutsceneAll() {
   $('cutscene').classList.add('open');
   const rh = $('csReelHead'); if (rh) rh.textContent = '🎰 Ödül Kaydırma Bandı · Kalan çevirme: ' + total;
   setFastBtn(total > 3);
+  document.body.classList.add('in-cutscene');         // sandık/fıçı açılışı: diğer tüm GUI'ler gizlenir
   beep();
 }
 function finishChestCutscene() {
@@ -10286,6 +10352,7 @@ function closeChestCutscene() {
   $('csReel').classList.remove('spinning');
   $('csReelStrip').innerHTML = '';
   setFastBtn(false);
+  document.body.classList.remove('in-cutscene');
   const rh1 = $('csReelHead'); if (rh1) rh1.textContent = '🎰 Ödül Kaydırma Bandı';
   clearPreview();
   if (curSub === 'Envanter') openSub('Envanter', true);
@@ -11564,6 +11631,8 @@ function animate() {
   MP.update(dt);                                     // çok oyunculu: kendi durumunu gönder + eş gemileri çiz
   updateWorkers(dt);
   updateIngotWorkers(dt);                             // atölye: külçe işçileri üretimi
+  updateTourneyBots(dt);                              // turnuva bot kaptanları balık tutar (menü/Liderlik açıkken de sürer)
+  if (boardRowsEl) { boardLiveT += dt; if (boardLiveT >= 1) { boardLiveT = 0; paintBoardRows(); } }   // Liderlik tablosu canlı yenilenir
   const paused = menuOpen && !autopilot;              // oto seyirde menüdeyken de simülasyon sürer
   // Menü / liman / mini oyun / harita açılınca imleç kilidi bırakılır (tıklanabilir arayüz)
   if (document.pointerLockElement && (menuOpen || harborOpen || miniG || digG || mapOpen || cutscene || castG.active || sharkG)) {

@@ -614,6 +614,9 @@ body.auto-on #autoHud{display:flex;animation:fxHudIn .34s var(--fx-e2) backwards
   background-size:220% 100%;animation:fxShine 1.5s linear infinite}
 
 /* Büyük harita */
+/* Yumuşak AÇ + KAPAT: display yerine opacity/visibility geçişi (kapanınca soldurmadan gitmez) */
+#bigMap{display:flex!important;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .26s ease,visibility .26s}
+#bigMap.open{opacity:1;visibility:visible;pointer-events:auto}
 #bigMap.open{animation:fxFade .24s ease both}
 #bigMap.open #bigMapCv{animation:fxPanelIn .38s var(--fx-e2) backwards}
 #bigMap.open #mapTools{animation:fxDrop .4s var(--fx-e2) .08s backwards}

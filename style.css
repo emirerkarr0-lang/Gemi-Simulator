@@ -128,6 +128,27 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 .menu-ship-name .lbl{margin-bottom:2px}
 .menu-ship-name span{font-size:18px;font-weight:700;color:#eaf6ff}
 body.in-menu .hud{display:none!important}
+/* ---- GUI GEÇİŞLERİ (menü ↔ oyun) ---- */
+/* Oyuna dönerken HUD yumuşakça belirir (startGame() "hud-enter" sınıfını ~0.6 sn tutar). */
+@keyframes hudIn{from{opacity:0}to{opacity:1}}
+body.hud-enter .hud{animation:hudIn .5s ease both}
+
+/* ---- SANDIK / FIÇI AÇILIŞ KUTSÜNÜ: yalnız sandık + ödül bandı + çıkan eşyalar kalsın ----
+   startChestCutscene / startChestCutsceneAll "in-cutscene" sınıfını ekler; kapanınca kaldırılır. */
+body.in-cutscene #menu,
+body.in-cutscene .hud,
+body.in-cutscene #touchUI,
+body.in-cutscene #dockPrompt,
+body.in-cutscene #modeHud,
+body.in-cutscene #autoHud,
+body.in-cutscene #mpHud,
+body.in-cutscene #stormWarn,
+body.in-cutscene #questTrack,
+body.in-cutscene #sandboxPanel,
+body.in-cutscene #mpChatHud,
+body.in-cutscene #workerPop,
+body.in-cutscene #bigMap,
+body.in-cutscene #harbor{display:none!important}
 .thr{height:8px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden;position:relative}
 .thr>div{height:100%;background:linear-gradient(90deg,#14e0a0,#18c6f5);transition:width .1s}
 
