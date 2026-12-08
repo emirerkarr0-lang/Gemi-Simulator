@@ -77,11 +77,12 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 - Görevler **oyuncu seçtikten sonra** sayılır: `pickQuest` seçim anındaki istatistiği taban alır (`activeQuestBase`); seçilmeden önce yapılanlar ilerlemeyi artırmaz ve görev kartları seçilmeden **"0 / hedef"** gösterir (`questProg`). Görev yalnızca aktifken tamamlanır (`checkActiveQuest`) → ödül ekranı açılır.
 - Kart butonu yalnızca «🎯 Görevi Seç» / «✔ Aktif Görev» durumlarını gösterir.
 
-## Ayarlar (Grafikler / Kontroller / Ses)
+## Ayarlar (Grafikler / Atmosfer / Kontroller / Ses)
 
-Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kategoriye** ayrılmıştır (`renderSettingsMenu`); alt ekranların «Geri» düğmesi ana menüye değil Ayarlar kategorilerine döner.
+Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **dört kategoriye** ayrılmıştır (`renderSettingsMenu`); alt ekranların «Geri» düğmesi ana menüye değil Ayarlar kategorilerine döner.
 
 - **Grafikler** (`renderSettingsGfx`): grafik kalitesi, çözünürlük ölçeği, AA, deniz detayı, görüş mesafesi, FPS sayacı.
+- **Atmosferik Işıklandırma** (`renderSettingsAtmo`): güneş/ay ışıklandırması, lens flare, god rays, bloom, göz adaptasyonu, deniz yansımaları ve ışık kalitesi (aşağıya bakın).
 - **Kontroller** (`renderSettingsCtrl`): fare hassasiyeti (0.3–2.5×), ters Y ekseni, kamerayı otomatik ortalama, kamera mesafesi (14–110 m) + tuş listesi.
 - **Ses Ayarları** (`renderSettingsAudio`): dört bağımsız kanal —
   - **Ana Ses** (`volMaster`) tüm sesleri ölçekler,
@@ -89,6 +90,22 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
   - **Buton Sesleri** (`volUi`) tüm menü/HUD tıkları (`uiClick`, global tıklama delegasyonu),
   - **Uyarı Sesleri** (`volAlert`) korna, gök gürültüsü, çarpışma ve düşük gövde uyarıları (`warnSfx`).
   - Kaydırıcı oynatılırken ses motoru kurulur/açılır ve ayar anında duyulur; «Sessize Al» düğmesi M tuşuyla aynı işi yapar.
+
+## Atmosferik Işıklandırma & Post-Processing (Güneş / Ay)
+
+Eski **DOM/CSS lens flare tamamen kaldırıldı** (ekranı kaplayan devasa halkalar, yatay beyaz şerit, aşırı parlamalar ve geometrik hayaletler yok). Yerine `three/addons` üzerinden gerçek bir **HDR EffectComposer** zinciri kuruldu:
+
+`RenderPass → UnrealBloom → God Rays (özel) → Lens Flare (özel) → OutputPass (ACES + sRGB)`
+
+- Sahne artık **doğrusal (linear HDR)** bir hedefe çizilir; renk tonlaması yalnız `OutputPass`'te bir kez uygulanır → temel görüntü bozulmaz, parlama/ışın/flare hesapları HDR'de yapılır. (Three.js render-target çizerken `NoToneMapping` kullandığı için bu otomatiktir.)
+- **God Rays** (`GodRaysShader`): sahne rengi ışık kaynağına doğru radyal örneklenir → bulut aralarından süzülen yumuşak ışık huzmeleri ve güneş/ay çevresinde doğal saçılım (yapay düz çizgi yok).
+- **Lens Flare** (`LensFlareShader`): ölçülü çevresel glow + ince **anamorphic** yatay hüzme + merkeze simetrik dairesel hayaletler + hafif **kromatik aberasyon** (radyal RGB ayrışması). Işık görüş alanından çıkınca flare kaybolur.
+- **Bloom & Parlama** (`UnrealBloomPass`): yalnız en parlak alanlar (HDR eşik 0.85) kontrollü taşar; tüm görüntü beyaza dönüşmez.
+- **Göz Adaptasyonu**: kamera pozlaması (`renderer.toneMappingExposure`) ortam parlaklığına ve ışığa bakış yönüne göre yumuşakça uyarlanır (karanlıktan parlağa geçişte doğal).
+- **Deniz Işık Yansımaları** (su shader'ı `uOceanRefl`): güneş için parlak ışık yolu + gece ay için gümüş-mavi yol; kapatılınca yansıma tümüyle susar. Dalga animasyonu/fizik değişmez.
+- **Güneş/Ay Işıklandırması** (gökyüzü shader'ı `uAtmo`): atmosferik saçılım/hale gücü; kapatılınca yalnız dekoratif parlaklık azalır, **temel aydınlatma ve gökyüzü asla kaybolmaz**.
+
+Kurulum `script.js` sonundadır (`buildAtmosphere` / `applyAtmosphereSettings` / `updateAtmosphere` / `renderAtmosphere`). Kapatılan efektin pass'i `enabled=false` yapılır → render EDİLMEZ (GPU tasarrufu). Pencere/pixel-ratio değişiminde `resizeAtmosphere`, AA nedeniyle renderer yeniden kurulduğunda `rebuildAtmosphere` çağrılır; zincir kurulamazsa güvenli biçimde doğrudan render'a düşülür.
 
 ## Deniz, hava ve canlı efektleri
 
@@ -189,6 +206,8 @@ Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **üç kat
 ## Kontrol
 
 Node.js kuruluysa proje kökünde `node --check script.js` ve `node --check model-details.js` komutları sözdizimini kontrol eder. Görsel kontrol için oyunu HTTP üzerinden açıp gemi/ekipman mağazasındaki önizlemeleri, boya değişimini ve sandık açılmasını inceleyin.
+
+> ⛔ **FOTOĞRAFLI / EKRAN GÖRÜNTÜLÜ TEST YAPMA.** Bu projede otomatik screenshot veya Playwright tabanlı foto testi üretilmez; repo kökünde `_shot_*.png`, geçici `_t*.mjs` / test HTML dosyaları bırakılmaz ve README'ye fotoğraflı test sonucu eklenmez. Doğrulama yalnızca `node --check` (sözdizimi) ve tarayıcıda manuel/görsel inceleme ile yapılır. Kod bittiğinde ek doğrulama için fotoğraf testi çalıştırma.
 
 ## Grafik ayarları & performans
 

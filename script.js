@@ -3,6 +3,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=24';
 import { MP } from './multiplayer.js?v=7';
+// ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* ============================================================
    YARDIMCILAR
@@ -49,6 +55,9 @@ let renderer = makeRenderer(false);
 // Kalite ön ayarlarının türettiği çalışma zamanı limitleri (döngüde sıkça okunur).
 const GFX = { low: false, rain: 1200, wakeRate: 1, seaDet: 1,
   waterGeo: '110x160' };
+// Atmosferik ışıklandırma / post-processing zinciri (aşağıda kurulur; grafik ayarlarından denetlenir).
+let atmo = null;
+let atmoGodSamples = 36;   // god rays örnek sayısı (kalite ayarından; applyAtmosphereSettings günceller)
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xaaccee, 0.0012);
@@ -61,7 +70,8 @@ const U = {
   uTime:{value:0}, uAmp:{value:0.6}, uLight:{value:1}, uCloud:{value:0}, uStorm:{value:0},
   uZenith:{value:new THREE.Color(0.12,0.32,0.8)}, uHorizon:{value:new THREE.Color(0.55,0.72,0.9)},
   uSunDir:{value:new THREE.Vector3(0,1,0)}, uSunColor:{value:new THREE.Color(1,0.92,0.78)},
-  uFogColor:{value:new THREE.Color(0.55,0.72,0.9)}, uFogDensity:{value:0.0012}
+  uFogColor:{value:new THREE.Color(0.55,0.72,0.9)}, uFogDensity:{value:0.0012},
+  uAtmo:{value:1}, uOceanRefl:{value:1}   // atmosferik saçılım / deniz yansıması anahtarları
 };
 const ptScale = { value: 1 };
 
@@ -174,32 +184,40 @@ float noise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);
 float fbm(vec2 p){float a=0.5,s=0.0;for(int i=0;i<4;i++){s+=a*noise(p);p=p*2.03+vec2(1.7,9.2);a*=0.5;}return s;}
 `;
 const GL_SKY = `
-uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uCloud;
+uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uCloud; uniform float uAtmo;
 vec3 skyBase(vec3 d){
   float y=max(d.y,0.0);
   vec3 c=mix(uHorizon,uZenith,pow(y,0.5));
   float sd=max(dot(d,uSunDir),0.0);
-  c+=uSunColor*(pow(sd,6.0)*0.18+pow(sd,48.0)*0.3)*(1.0-uCloud*0.8)*smoothstep(-0.2,0.1,uSunDir.y);
+  // GÜNEŞ / AY ışıması — yıldız biçimi YOK: yuvarlağımsı, yumuşak ve güçlü dairesel hale
+  float halo=pow(sd,4.0)*0.12+pow(sd,40.0)*0.34+pow(sd,180.0)*0.62;
+  c+=uSunColor*halo*(1.0-uCloud*0.8)*smoothstep(-0.22,0.1,uSunDir.y)*(0.22+0.78*uAtmo);
+  // iç saçılma: güneşe bakan geniş yarım kürede yumuşak (yuvarlak) ışık yayılımı
+  c+=uSunColor*pow(sd,2.2)*0.05*(1.0-uCloud*0.7)*smoothstep(-0.18,0.2,uSunDir.y)*(0.22+0.78*uAtmo);
   return c;
 }
 `;
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
   uniforms: { ...U, uMoonDir:{value:new THREE.Vector3(0,-1,0)}, uStars:{value:0}, uFlash:{value:0},
-    uCloudLight:{value:new THREE.Color(1,1,1)}, uCloudDark:{value:new THREE.Color(.5,.5,.55)}, uCloudOff:{value:new THREE.Vector2()} },
+    uCloudLight:{value:new THREE.Color(1,1,1)}, uCloudDark:{value:new THREE.Color(.5,.5,.55)}, uCloudOff:{value:new THREE.Vector2()}, uMoonPhase:{value:1} },
   vertexShader: `varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
   varying vec3 vDir;
-  uniform vec3 uMoonDir; uniform float uStars; uniform float uFlash; uniform vec3 uCloudLight; uniform vec3 uCloudDark; uniform vec2 uCloudOff;
+  uniform vec3 uMoonDir; uniform float uStars; uniform float uFlash; uniform vec3 uCloudLight; uniform vec3 uCloudDark; uniform vec2 uCloudOff; uniform float uMoonPhase;
   ${GL_NOISE}${GL_SKY}
   void main(){
     vec3 d=normalize(vDir);
     vec3 col=skyBase(d);
     float sd=dot(d,uSunDir);
-    col+=uSunColor*smoothstep(0.99935,0.99985,sd)*5.0*(1.0-uCloud*0.9)*smoothstep(-0.05,0.05,uSunDir.y);
+    // güneş çekirdeği (yumuşak disk) + yuvarlağımsı hale (yıldız biçimi YOK)
+    col+=uSunColor*smoothstep(0.9986,0.9999,sd)*5.0*(1.0-uCloud*0.9)*smoothstep(-0.05,0.06,uSunDir.y)*(0.55+0.45*uAtmo);
+    col+=uSunColor*pow(max(sd,0.0),700.0)*2.2*(1.0-uCloud*0.9)*smoothstep(-0.05,0.06,uSunDir.y)*(0.25+0.75*uAtmo);
     float md=dot(d,uMoonDir);
-    col+=vec3(0.85,0.9,1.0)*smoothstep(0.9993,0.9997,md)*uStars*1.6;
-    col+=vec3(0.5,0.6,0.9)*pow(max(md,0.0),30.0)*uStars*0.12;
+    // AY: temiz disk, geniş "ışıma" (glow) YOK — yalnız çok ince kenar parlaklığı
+    float mp = 0.20 + 0.80*uMoonPhase;               // dolunay: tam, yeni ay: sönük disk
+    col+=vec3(1.0,1.0,1.0)*smoothstep(0.9989,0.99995,md)*uStars*0.82*mp;
+    col+=vec3(0.97,0.985,1.0)*pow(max(md,0.0),520.0)*0.30*uStars*(1.0-uCloud*0.6)*(0.3+0.7*uAtmo)*(0.15+0.85*uMoonPhase);
     if(d.y>0.0 && uStars>0.01){
       vec2 sp=d.xz/(d.y+0.35)*70.0; vec2 id=floor(sp); float h=hash(id);
       if(h>0.982){ vec2 f=fract(sp)-0.5-(vec2(hash(id+1.3),hash(id+7.9))-0.5)*0.6;
@@ -424,7 +442,7 @@ const waterMat = new THREE.ShaderMaterial({
   fragmentShader: `
   uniform float uTime; uniform float uAmp; uniform float uFogDensity; uniform float uLight; uniform float uStorm;
   uniform vec3 uSunDir2; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFogColor;
-  uniform vec4 uIsl[16]; uniform int uIslN; uniform float uDetail;
+  uniform vec4 uIsl[16]; uniform int uIslN; uniform float uDetail; uniform float uOceanRefl;
   varying vec3 vWorld; varying float vH; varying vec2 vSlope;
   ${GL_NOISE}${GL_SKY}
   float ripple(vec2 p,float t){
@@ -461,14 +479,14 @@ const waterMat = new THREE.ShaderMaterial({
     body=mix(body,vec3(0.06,0.55,0.5),shore*0.75);
     body*=(0.12+0.88*uLight);
     vec3 col=mix(body,refl,fr);
-    float sp=pow(max(dot(R,uSunDir),0.0),450.0)*3.5+pow(max(dot(R,uSunDir),0.0),35.0)*0.18;
-    col+=uSunColor*sp*(1.0-uCloud*0.85)*smoothstep(-0.02,0.1,uSunDir.y);
+    float sp=pow(max(dot(R,uSunDir),0.0),450.0)*4.4+pow(max(dot(R,uSunDir),0.0),35.0)*0.24;
+    col+=uSunColor*sp*(1.0-uCloud*0.85)*smoothstep(-0.02,0.1,uSunDir.y)*uOceanRefl;
     // AY YOLU: gece su yüzeyinde ince, mavi-beyaz parıltı (güneş specular'ının ay karşılığı)
     vec3 moonD=-uSunDir;
     float nightW=clamp(1.0-uLight*1.45,0.0,1.0);
     float mdp=max(dot(R,moonD),0.0);
-    float msp=pow(mdp,420.0)*2.4+pow(mdp,28.0)*0.09;
-    col+=vec3(0.70,0.80,1.0)*msp*nightW*smoothstep(0.0,0.14,moonD.y)*(1.0-uCloud*0.75);
+    float msp=pow(mdp,420.0)*3.0+pow(mdp,28.0)*0.12;
+    col+=vec3(0.96,0.98,1.0)*msp*nightW*smoothstep(0.0,0.14,moonD.y)*(1.0-uCloud*0.75)*uOceanRefl;
     float fo=noise(p*1.5+t*0.3)*0.6+noise(p*4.0-t*0.2)*0.4;
     float crest=smoothstep(0.36-0.1*uStorm,0.7,hn)*smoothstep(0.25,0.7,fo)*clamp(uAmp,0.0,1.6)*0.9;
     float foam=clamp(crest+foamL*smoothstep(0.2,0.6,fo+0.2*sin(t*1.4+p.x*0.1)),0.0,1.0);
@@ -487,33 +505,7 @@ const waterMat = new THREE.ShaderMaterial({
 const water = new THREE.Mesh(polarGeo(110, 160, 2, 5500), waterMat);
 water.frustumCulled = false; water.renderOrder = 1;
 scene.add(water);
-/* ============================================================
-   SABAH PUSU — su üstü yatay sis katmanı
-   Kamera ile birlikte gezen tek düzlem (1 draw call). Yoğunluk
-   updateEnvironment içinde tod değerine göre hesaplanır; gündüz ve
-   gece tamamen gizlenir → görünmezken maliyeti yoktur.
-============================================================ */
-const mistMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-  uniforms: { uTime:{value:0}, uAmt:{value:0}, uColor:{value:new THREE.Color(0.72,0.78,0.84)} },
-  vertexShader: `varying vec2 vP; void main(){ vP=(modelMatrix*vec4(position,1.0)).xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-  fragmentShader: `
-    uniform float uTime; uniform float uAmt; uniform vec3 uColor; varying vec2 vP;
-    ${GL_NOISE}
-    void main(){
-      vec2 p=vP*0.018;
-      float n=fbm(p+vec2(uTime*0.010,-uTime*0.007))*0.7+fbm(p*2.4-vec2(uTime*0.018,0.0))*0.3;
-      float a=uAmt*smoothstep(0.30,0.74,n);
-      if(a<0.004) discard;
-      gl_FragColor=vec4(uColor,a*0.5);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`
-});
-const mist = new THREE.Mesh(new THREE.PlaneGeometry(2600,2600,1,1), mistMat);
-mist.rotation.x = -Math.PI/2; mist.position.y = 2.2;
-mist.frustumCulled = false; mist.renderOrder = 2; mist.visible = false;
-scene.add(mist);
+/* (SABAH PUSU — su üstü sis katmanı KALDIRILDI: denizin üzerinde beliren sis istenmiyordu.) */
 /* Deniz örgüsü yoğunluğu kalite ayarına göre değiştirilebilir. Tepe noktası (vertex)
    shader'ı her kare 6 dalga döngüsü çalıştırdığı için düşük kalitede daha az
    vertex = doğrudan GPU kazancı (görsel fark denizde neredeyse yok). */
@@ -537,7 +529,7 @@ sunLight.shadow.mapSize.set(1024, 1024);
 Object.assign(sunLight.shadow.camera, { left:-34, right:34, top:34, bottom:-34, near:1, far:220 });
 sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = 0.05;
 scene.add(sunLight, sunLight.target);
-const moonLight = new THREE.DirectionalLight(0x8fa8ff, 0.3);
+const moonLight = new THREE.DirectionalLight(0xffffff, 1.6);   // ay ışığı: BEYAZ, güneşin ~%50'si
 scene.add(moonLight, moonLight.target);
 
 /* ============================================================
@@ -2217,27 +2209,26 @@ const rainMat = new THREE.LineBasicMaterial({ color:0xb8c8dc, transparent:true, 
 const rain = new THREE.LineSegments(rainGeo, rainMat); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
 let rainT = 0, rainSplashAcc = 0;
 function updateRain(dt) {
-  // Kalite ayarına göre parçacık üst sınırı (düşük 400 / orta 800 / yüksek 1200)
-  const n = Math.min(GFX.rain, Math.floor(cur.rain*RAIN_N)); rain.visible = n > 0; if (!n) { rainT = 0; return; }
-  // Yağmur çizgileri → güncelleme 30 Hz'de bir (yağmur hızlı, görsel fark yok)
+  // 3D YAĞMUR (hafif): az sayıda çizgi + düşük opaklık; düşme HIZI 60.
+  const n = Math.min(GFX.rain, Math.floor(cur.rain * RAIN_N * 0.4));
+  rain.visible = n > 0; if (!n) { rainT = 0; return; }
   rainT += dt; if (rainT < 1/30) return;
   dt = rainT; rainT = 0;
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
   const wx = Math.cos(windAng)*cur.wind*0.06, wz = Math.sin(windAng)*cur.wind*0.06;
   for (let i = 0; i < n; i++) {
     const k = i*3;
-    rainBase[k+1] -= 38*dt; rainBase[k] += wx*dt*20; rainBase[k+2] += wz*dt*20;
-    let x = rainBase[k], y = rainBase[k+1], z = rainBase[k+2];
-    if (y < -25) { rainBase[k+1] += 60; y = rainBase[k+1]; }
-    if (x < -60) rainBase[k] += 120; else if (x > 60) rainBase[k] -= 120;
-    if (z < -60) rainBase[k+2] += 120; else if (z > 60) rainBase[k+2] -= 120;
+    rainBase[k+1] -= 60*dt; rainBase[k] += wx*dt*20; rainBase[k+2] += wz*dt*20;
+    if (rainBase[k+1] < -25) rainBase[k+1] += 60;
+    if (rainBase[k] < -60) rainBase[k] += 120; else if (rainBase[k] > 60) rainBase[k] -= 120;
+    if (rainBase[k+2] < -60) rainBase[k+2] += 120; else if (rainBase[k+2] > 60) rainBase[k+2] -= 120;
     const j = i*6;
     rainPos[j] = cx+rainBase[k]; rainPos[j+1] = cy+rainBase[k+1]; rainPos[j+2] = cz+rainBase[k+2];
-    rainPos[j+3] = rainPos[j]-wx*0.8; rainPos[j+4] = rainPos[j+1]+1.5; rainPos[j+5] = rainPos[j+2]-wz*0.8;
+    rainPos[j+3] = rainPos[j]-wx*0.8; rainPos[j+4] = rainPos[j+1]+1.4; rainPos[j+5] = rainPos[j+2]-wz*0.8;
   }
-  rainGeo.setDrawRange(0,n*2); rainGeo.attributes.position.needsUpdate = true;
-  rainMat.opacity = 0.18 + cur.rain*0.25;
-  // Su sıçramaları: gemi çevresinde sekme damlaları (mevcut sprey havuzu, 30 Hz)
+  rainGeo.setDrawRange(0, n*2); rainGeo.attributes.position.needsUpdate = true;
+  rainMat.opacity = 0.10 + cur.rain*0.18;            // hafif görünüm
+  // Su sıçramaları (30 Hz): gemi çevresinde yağmur tekmeleri
   if (cur.rain > 0.22) {
     rainSplashAcc += dt * cur.rain * 26 * GFX.wakeRate;
     while (rainSplashAcc >= 1) {
@@ -2419,6 +2410,7 @@ const dayZ = C(0.12,0.32,0.8), dayH = C(0.55,0.72,0.9), sunsetH = C(1.0,0.42,0.1
   cSunset = C(1.0,0.4,0.12), cDeepStorm = C(0.02,0.045,0.055), cShallowStorm = C(0.04,0.12,0.13), cWhite = C(1,1,1);
 const sunDir = new THREE.Vector3();
 let nightF = 0, dayF = 1;
+let moonIllum = 1;   // ay evresi aydınlanması (0=yeni ay, 1=dolunay) — 29.53 günlük döngü
 let lastTodH = -1, lastTodM = -1, lastDayHud = -1;   // HUD saat/gün yazımı yalnız değişince yapılır
 
 let envT = 0;
@@ -2451,6 +2443,9 @@ function updateEnvironment(dt) {
   sunDir.set(Math.cos(a)*0.9, Math.sin(a), 0.35).normalize();
   const elev = sunDir.y;
   dayF = smooth(-0.08,0.3,elev); nightF = 1 - smooth(-0.15,0.1,elev);
+  // AY EVRELERİ — 29.53 günlük döngü; dolunayda tam, yeni ayda sönük (mevcut zaman sistemiyle uyumlu)
+  moonIllum = 0.5 - 0.5*Math.cos(((day % 29.53) / 29.53) * Math.PI * 2);
+  skyMat.uniforms.uMoonPhase.value = moonIllum;
   const sunsetF = Math.exp(-Math.pow(elev*4.5,2))*(1-cur.cloud*0.5);
   const zen = U.uZenith.value, hor = U.uHorizon.value;
   zen.copy(nightZ).lerp(dayZ,dayF); hor.copy(nightH).lerp(dayH,dayF);
@@ -2479,11 +2474,11 @@ function updateEnvironment(dt) {
   // ışıklar
   sunLight.color.copy(U.uSunColor.value);
   sunLight.intensity = smooth(0.0,0.2,elev)*3.2*(1-cur.cloud*0.7);
-  moonLight.intensity = (1-smooth(-0.1,0.1,elev))*0.5*(1-cur.cloud*0.5)*(1-fogMix*0.5);
+  moonLight.intensity = (1-smooth(-0.1,0.1,elev))*1.6*(1-cur.cloud*0.5)*(1-fogMix*0.5)*(0.4 + 0.6*moonIllum);   // güneşin ~%50'si (güneş tepe ≈3.2)
   hemi.color.copy(hor).lerp(zen,0.4).lerp(cWhite,0.15);
   hemi.groundColor.setRGB(0.08,0.14,0.16).multiplyScalar(0.3+0.7*dayF);
-  hemi.intensity = (0.3 + 1.0*dayF)*(1-cur.cloud*0.25) + flash*2.5 + 0.12;
-  renderer.toneMappingExposure = 1.05;
+  hemi.intensity = (0.12 + 1.24*dayF)*(1-cur.cloud*0.25) + flash*2.5 + 0.06;   // gece belirgin karanlık (sabah gibi değil)
+  // (tonlama pozlaması → updateAtmosphere: göz adaptasyonu tarafından her karede yönetilir)
   // gece lambaları
   glowMat.emissiveIntensity = 0.25 + nightF*2.2;
   lampMat.emissiveIntensity = 0.4 + nightF*3;
@@ -2518,14 +2513,7 @@ function updateEnvironment(dt) {
       if (prox > 0.25 && Math.random() < dt * 0.10) gullSfx();
     }
   }
-  /* ---- SABAH/AKŞAM PUSU + YAĞMUR LENSI + SU ALTI (30 Hz) ---- */
-  const dawnM = smooth(4.2,6.2,tod) * (1 - smooth(7.6,10.0,tod));
-  const duskM = smooth(18.2,20.0,tod) * (1 - smooth(21.4,23.5,tod)) * 0.7;
-  const mistAmt = Math.max(dawnM, duskM) * (1 - cur.storm*0.65) * (1 - smooth(0.004,0.02,cur.fogD)*0.6);
-  mistMat.uniforms.uAmt.value = mistAmt;
-  mistMat.uniforms.uTime.value = T;
-  mistMat.uniforms.uColor.value.setRGB(0.72,0.78,0.84).multiplyScalar(0.16 + 0.84*dayF);
-  mist.visible = mistAmt > 0.01;
+  /* ---- YAĞMUR LENSI (30 Hz) — su üstü sis katmanı kaldırıldı ---- */
   if (rainLensEl) { const ro = (cur.rain*0.5).toFixed(2); if (ro !== rainLensOp) { rainLensOp = ro; rainLensEl.style.opacity = ro; } }
   // HUD
   const hh = Math.floor(tod), mm = Math.floor((tod-hh)*60);
@@ -3112,11 +3100,15 @@ function updateWake(dt) {
     }
   }
   const slam = clamp((ship.hb - ship.y - 1.0),0,3);
-  sprayAcc += dt*(Math.max(0,v-4)*(0.8+waveAmp) + slam*30*Math.min(v,10)/10)*GFX.wakeRate;
+  // DENİZDEN FIŞKIRMA: geminin baş tarafından yükselen beyaz su fışkırması (spray fanı)
+  sprayAcc += dt*(Math.max(0,v-2.5)*(1.15+waveAmp*1.35) + slam*34*Math.min(v,10)/10)*GFX.wakeRate;
   while (sprayAcc > 1) {
     sprayAcc--;
-    const sd = Math.random()<0.5?-1:1, [x,z] = loc(sd*B*0.15, L*0.38);
-    sprayPS.spawn(x,ship.y+0.6,z, vx*0.6 + c*sd*rnd(1,3), rnd(2.5,5.5), vz*0.6 - s*sd*rnd(1,3), rnd(0.7,1.2), 0.35, 0.8, 0.8);
+    const sd = Math.random()<0.5?-1:1, [x,z] = loc(sd*B*0.40, L*0.42);
+    const up = rnd(3.2, 6.8) * (0.75 + 0.35*Math.min(v,14)/14);
+    sprayPS.spawn(x, ship.y+0.55, z,
+      vx*0.7 + c*sd*rnd(1.6,3.8), up, vz*0.7 - s*sd*rnd(1.6,3.8),
+      rnd(0.9,1.7), 0.4, 1.05, 0.85);
   }
   if (m.smoke) {
     smokeAcc += dt*(10 + v*0.8)*GFX.wakeRate;
@@ -4719,10 +4711,11 @@ function resetRun() {
   if (fishing) { fishing.bobber.visible = fishing.line.visible = false; fishing = null; }
   clearReelTicks();
   cutscene = null; cutsceneLid = null;
-  $('cutscene').classList.remove('open'); $('csReelPanel').classList.remove('open'); document.body.classList.remove('in-cutscene');
+  $('cutscene').classList.remove('open'); $('csReelPanel').classList.remove('open'); document.body.classList.remove('in-cutscene', 'in-minigame');
   ship.idx = 0; ship.thr = 0; ship.v = 0; ship.rud = 0;
   ship.x = 0; ship.z = 0; ship.th = 0.2;             // yeni dünyada başlangıç noktası
-  ship.hull = 100; ship.hullMax = 100; ship.collT = 0; ship.stormAcc = 0;
+  ship.hullMax = hullMaxOf(getModel(0)); ship.hull = ship.hullMax;   // Kalyon: 120 (100 ile gelme hatası düzeltildi)
+  ship.collT = 0; ship.stormAcc = 0;
   Object.keys(shipHull).forEach(k => delete shipHull[k]);
   cancelRepair();                                    // bekleyen tamir işi varsa iptal
   mapMarks = []; pendingMapMarks = [];
@@ -5118,6 +5111,7 @@ function startMini(f, q) {
   const fgEl = $('fishGame'); if (fgEl) fgEl.style.setProperty('--rar', RARITY_COL[f.r]);
   showPreview(buildFishModel(f));
   mgHold = false;
+  document.body.classList.add('in-minigame');   // tüm oyun içi GUI'ler gizlenir (hazine ekranı gibi)
   $('fishGame').classList.add('open');
 }
 function endMini(win) {
@@ -5145,6 +5139,7 @@ function endMini(win) {
   saveGame();
   miniG = null;
   $('fishGame').classList.remove('open');
+  document.body.classList.remove('in-minigame');
   clearPreview();
 }
 function updateMini(dt) {
@@ -5310,7 +5305,6 @@ function startSharkGame(rod, quality) {
   // Görünüm, balık tutma mini oyunu (#fishGame) ile AYNI yapıda: üstte rozet + isim + nadirlik,
   // altta aynı genişlikte çubuklar paneli (kombinasyon · tuş takımı · geri sayım · ipucu).
   ov.innerHTML = '<div class="sk-head">'
-    + '<div class="sk-3d" id="sk3d"></div>'
     + '<div class="sk-name">KÖPEK BALIĞI</div>'
     + '<div class="sk-rar">Efsanevi Av</div>'
     + '</div>'
@@ -5331,12 +5325,12 @@ function startSharkGame(rod, quality) {
   // Görünüm/tema style.css'te (#sharkGameOverlay + .sk-*) — balık tutma ekranıyla aynı kurallar.
   document.body.appendChild(ov);
   ov.classList.add('open');
-  // Köpek balığı 3D modeli (üstte) — diğer balık mini oyunlarıyla aynı his
+  // Köpek balığı modeli — diğer mini oyunlarla aynı: paylaşılan önizleme, EKRANIN ORTASINDA
   try {
     const _skFish = (typeof FISH !== 'undefined' && FISH.find(f => /Köpek Balığı/i.test(f.name))) || { len: 3.0, col: 0x54636e };
-    const _sk3dHost = ov.querySelector('#sk3d');
-    if (_sk3dHost) mountMiniViewer(_sk3dHost, makeSharkModel(_skFish), { speed: 0.5 });
+    showPreview(makeSharkModel(_skFish));
   } catch (_) {}
+  document.body.classList.add('in-minigame');   // tüm oyun içi GUI'ler gizlenir (hazine ekranı gibi)
   const padEl = ov.querySelector('#skPad'), comboEl = ov.querySelector('#skCombo');
   const msgEl = ov.querySelector('#skMsg'), roundEl = ov.querySelector('#skRound'), pipsEl = ov.querySelector('#skPips');
   const durEl = ov.querySelector('#skDur'), durBarEl = ov.querySelector('#skDurBar');
@@ -5407,8 +5401,9 @@ function startSharkGame(rod, quality) {
   const endShark = (win) => {
     if (!st.alive) return; st.alive = false; cancelAnimationFrame(st.raf);
     removeEventListener('keydown', keyDown, true);
-    try { unmountMiniViewer(ov.querySelector('#sk3d')); } catch (_) {}
     try { ov.remove(); } catch (_) {}
+    document.body.classList.remove('in-minigame');
+    try { clearPreview(); } catch (_) {}
     if (sharkG === st) sharkG = null;
     if (win) {
       inv.push({ t:'fish', name:'Köpek Balığı', value: 2600 + (quality || 0) * 700, fresh: gameHours() });
@@ -6026,6 +6021,7 @@ function startDig(tr) {
     $('dgPct').textContent = '12%';
     $('dgHint').innerHTML = '🖱️ <b>Hızlıca tıkla</b>: bar dolar · ' + esc(p.name) + ' gücü %' + Math.round(p.fill*100) + ' · ESC: vazgeç';
     showPreview(buildTreasureModel(q));
+    document.body.classList.add('in-minigame');   // tüm oyun içi GUI'ler gizlenir (hazine ekranı gibi)
     $('digGame').classList.remove('warn');
     $('digGame').classList.add('open');
     // Gemiyi sabitle: kazma sırasında sürüklenip hazineden uzaklaşmasın (tekrar denenebilsin)
@@ -6081,6 +6077,7 @@ function endDig(win) {
   const tr = digG.tr, h = waveH(tr.x, tr.z, T);
   digG = null;
   $('digGame').classList.remove('open', 'warn');
+  document.body.classList.remove('in-minigame');
   clearPreview();
   if (win) collectTreasure(tr, h);
   else { tr.cool = 3; toast('💨 Sandık kaçtı! Tekrar yaklaşıp dene (daha iyi kürek işini kolaylaştırır)'); }
@@ -6783,7 +6780,10 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   volUi: 0.7,          // buton / arayüz tıkları
   volAlert: 0.9,       // uyarı sesleri (korna, gök gürültüsü, tehlike)
   // ---- Kontroller (Ayarlar > Kontroller) ----
-  sens: 1, invY: false, autoCam: true, camDist: 36 };
+  sens: 1, invY: false, autoCam: true, camDist: 36,
+  // ---- Atmosferik Işıklandırma (Ayarlar > Atmosfer) — hepsi varsayılan AÇIK ----
+  atmoSunMoon: true, atmoLensFlare: true, atmoGodRays: true, atmoBloom: true,
+  atmoEye: true, atmoOcean: true, atmoQuality: 'high' };
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
 const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
 let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
@@ -6798,6 +6798,7 @@ function rebuildRenderer(aa) {
   renderer = makeRenderer(aa);
   _aaApplied = aa;
   bindCanvas(renderer.domElement);            // yeni tuval (eski tuval DOM'dan çıktı → eski dinleyiciler gitti)
+  rebuildAtmosphere();                        // post-processing zinciri yeni renderer'a bağlanır
   applySettings();
 }
 function applySettings() {
@@ -6850,6 +6851,8 @@ function applySettings() {
   const fr = $('fpsRow'); if (fr) fr.style.display = SETTINGS.fps ? '' : 'none';
   // 7) Kontroller: kayıtlı kamera mesafesi yalnızca açılışta uygulanır (kullanıcı zoom'unu ezmesin)
   if (!_camApplied) { _camApplied = true; camDist = clamp(SETTINGS.camDist || 36, 14, 110); }
+  applyAtmosphereSettings();     // atmosferik post-processing ayarları (anında etki)
+  resizeAtmosphere();            // pixel ratio / çözünürlük değişince zinciri yeniden boyutla
   onFov();
 }
 // Mobil: mobil için güvenli grafik profili (düşük pixel ratio + AA kapalı + orta kalite)
@@ -6918,6 +6921,7 @@ function renderSettingsMenu(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const cats = [
     ['Ayarlar: Grafikler',  '🎛️', 'Grafikler'],
+    ['Ayarlar: Atmosfer',   '🌅', 'Atmosferik Işıklandırma'],
     ['Ayarlar: Kontroller', '🕹️', 'Kontroller'],
     ['Ayarlar: Ses',        '🔊', 'Ses Ayarları'],
     ['Ayarlar: Kurtarma',   '🆘', 'Kurtarma']
@@ -6966,6 +6970,29 @@ function renderSettingsGfx(body) {
     + 'Grafik Kalitesi; gölge, yağmur, balık/martı/yunus sayısı, iz parçacıkları, gemi süs detayları ve deniz örgüsünü birlikte ayarlar. '
     + 'FPS Sınırı «60» (veya «30») işlemci yükünü belirgin biçimde düşürür; menüde ve sekme arkadayken simülasyon kendiliğinden durur. '
     + 'FPS Sayacı’nı «Göster» yaparsan ayarın etkisini anında görürsün (sayaç menü açıkken de görünür).';
+  body.appendChild(hint);
+}
+/* ---- AYARLAR: ATMOSFERİK IŞIKLANDIRMA ----
+   Güneş/ay ışıklandırması, god rays, lens flare, bloom, göz adaptasyonu ve
+   deniz yansımalarını bağımsız açıp kapatır. Değişiklik anında uygulanır
+   (applySettings → applyAtmosphereSettings) ve localStorage'a kaydedilir. */
+function renderSettingsAtmo(body) {
+  menuSel = null; clearPreview(); body.innerHTML = '';
+  const redraw = () => renderSettingsAtmo(body);
+  setBackBtn(body, 'Ayarlar');
+  setHead(body, '🌅 Atmosferik Işıklandırma');
+  setOptRow(body, 'Güneş ve Ay Işıklandırması', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoSunMoon, v => { SETTINGS.atmoSunMoon = v; }, redraw);
+  setOptRow(body, 'Lens Flare', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoLensFlare, v => { SETTINGS.atmoLensFlare = v; }, redraw);
+  setOptRow(body, 'God Rays (Işın Huzmeleri)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoGodRays, v => { SETTINGS.atmoGodRays = v; }, redraw);
+  setOptRow(body, 'Bloom ve Parlama', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoBloom, v => { SETTINGS.atmoBloom = v; }, redraw);
+  setOptRow(body, 'Göz Adaptasyonu', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoEye, v => { SETTINGS.atmoEye = v; }, redraw);
+  setOptRow(body, 'Deniz Işık Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoOcean, v => { SETTINGS.atmoOcean = v; }, redraw);
+  setOptRow(body, 'Işık Kalitesi', [['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.atmoQuality, v => { SETTINGS.atmoQuality = v; }, redraw);
+  const hint = document.createElement('div'); hint.className = 'shop-coming';
+  hint.textContent = 'Bu seçenekler gerçek zamanlı HDR post-processing zincirini denetler. '
+    + 'Bir efekt «Kapalı» yapıldığında ilgili render işlemi tamamen durur (GPU tasarrufu); '
+    + 'güneş, ay ve normal ortam aydınlatması bundan etkilenmez. Işık Kalitesi; god rays örnek '
+    + 'sayısını ve bloom ağırlığını birlikte ayarlar.';
   body.appendChild(hint);
 }
 /* ---- AYARLAR: KONTROLLER ---- */
@@ -10914,7 +10941,7 @@ function openSub(name, keepSel) {
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
   const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Borsa':'📈',
-    'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçiler':'👷', 'Gemi İşçileri':'🚢', 'Külçe İşçileri':'🔥', 'Fısfıs Mağazası':'🧴', 'Kaptanlık':'⭐' };
+    'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Atmosfer':'🌅', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçiler':'👷', 'Gemi İşçileri':'🚢', 'Külçe İşçileri':'🔥', 'Fısfıs Mağazası':'🧴', 'Kaptanlık':'⭐' };
   const label = name.indexOf('Ayarlar: ') === 0 ? name.slice(9) : name;   // Ayarlar alt ekranları
   $('subTitle').textContent = (icons[name] || '') + ' ' + label;
   // geniş ekranlar (envanter / görev / dünya / borsa) için panel genişletilir
@@ -10937,6 +10964,7 @@ function openSub(name, keepSel) {
   else if (name === 'Kaptanlık') renderCaptain(body);
   else if (name === 'Ayarlar') renderSettingsMenu(body);
   else if (name === 'Ayarlar: Grafikler') renderSettingsGfx(body);
+  else if (name === 'Ayarlar: Atmosfer') renderSettingsAtmo(body);
   else if (name === 'Ayarlar: Kontroller') renderSettingsCtrl(body);
   else if (name === 'Ayarlar: Ses') renderSettingsAudio(body);
   else if (name === 'Ayarlar: Kurtarma') renderSettingsRescue(body);
@@ -10966,6 +10994,8 @@ $('buyBtn').addEventListener('click', () => {
     toast('🛒 ' + models[i].name + ' satın alındı!');
     selectShip(i);
     refreshShipCards(); updateActionBar();
+    updateMoney(); saveGame();
+    startShipCutscene(i);          // sinematik: turuncu zemin + ortada dönen 3D gemi
   } else if (menuSel.kind === 'rod') {
     const i = menuSel.i, r = RODS[i];
     if (!ownedR[i]) {
@@ -11040,12 +11070,46 @@ $('buyBtn').addEventListener('click', () => {
     openSub('Eşyalar', true);
   }
 });
+
+/* ============================================================
+   GEMİ SATIN ALMA CUTSCENE — tüm oyun içi GUI gizli, turuncu
+   zemin, EKRANIN ORTASINDA dönen 3D gemi; bitince sağ altta «İleri».
+============================================================ */
+let shipBuyCS = null, shipBuyTimer = 0;
+function startShipCutscene(i) {
+  if (shipBuyCS) return;
+  const el = $('shipCutscene'); if (!el) return;
+  shipBuyCS = { idx: i, ready: false };
+  clearPreview();                                   // mağaza önizlemesi kapanır
+  document.body.classList.add('in-cutscene');       // tüm oyun içi GUI'ler gizlenir
+  const name = (getModel(i) && getModel(i).name) || (models[i] && models[i].name) || 'Gemi';
+  const ttl = $('scTitle'); if (ttl) ttl.textContent = name + ' Gemisi Satın Alındı!';
+  el.classList.remove('ready');
+  el.classList.add('open');
+  try { mountMiniViewer($('scStage'), cloneNoLights(getModel(i).group), { tour: true }); } catch (_) {}
+  clearTimeout(shipBuyTimer);
+  shipBuyTimer = setTimeout(() => {
+    if (!shipBuyCS) return;
+    shipBuyCS.ready = true; el.classList.add('ready');   // animasyon bitince «İleri» görünür
+  }, 3200);
+}
+function closeShipCutscene() {
+  if (!shipBuyCS) return;
+  clearTimeout(shipBuyTimer);
+  try { unmountMiniViewer($('scStage')); } catch (_) {}
+  const el = $('shipCutscene'); if (el) el.classList.remove('open', 'ready');
+  document.body.classList.remove('in-cutscene');
+  shipBuyCS = null;
+  if (menuOpen && curSub) { try { openSub(curSub, true); } catch (_) {} }   // mağazaya dön
+}
+{ const sn = $('scNext'); if (sn) sn.addEventListener('click', closeShipCutscene); }
+window.__tmShipCS = startShipCutscene; window.__tmCloseCS = closeShipCutscene;   // (geçici test)
 addEventListener('beforeunload', saveGame);
 addEventListener('pagehide', saveGame);       // mobil / sekme kapanırken de kayıt garanti olsun
 addEventListener('resize', () => {
   camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
   previewCam.aspect = innerWidth/innerHeight; previewCam.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); onFov();
+  renderer.setSize(innerWidth, innerHeight); onFov(); resizeAtmosphere();
   fitBigMap();
   if (mapOpen) drawBigMap();
   if (harborOpen && harborIsland) renderBorsaChart(harborIsland);
@@ -11055,6 +11119,13 @@ addEventListener('resize', () => {
    MENÜ 2.0 — GÖREV TAKİBİ / ÖDÜL EKRANI / DÜNYA MODALI
 ============================================================ */
 let activeQuest = null, activeQuestBase = 0, pendingQuestReward = null, qtSig = '';
+
+/* ============================================================
+   (ESKİ GÜNEŞ / AY MERCEK PARLAMASI TAMAMEN KALDIRILDI)
+   Ekranı kaplayan devasa halkalar, yatay beyaz şerit, aşırı parlamalar
+   ve geometrik hayaletler artık YOKTUR. Yerine gerçek HDR post-processing
+   zinciri gelir (bkz. "ATMOSFERİK IŞIKLANDIRMA" bölümü, EffectComposer).
+============================================================ */
 
 /* ---- mini 3D görüntüleyici: modal içinde kendi WebGL tuvali ---- */
 const miniViews = new Map();
@@ -11090,9 +11161,23 @@ function mountMiniViewer(host, obj, opts = {}) {
     const asp = w / h;
     if (Math.abs(cam.aspect - asp) > 0.002) { cam.aspect = asp; cam.updateProjectionMatrix(); }
   };
-  const st = { host, canvas, rt, sc, cam, holder, alive: true, t: 0, spd: opts.speed ?? 0.5 };
+  const st = { host, canvas, rt, sc, cam, holder, alive: true, t: 0, spd: opts.speed ?? 0.5,
+    tour: !!opts.tour, R: m * 2.0, my: m };
   st.fit = fit;
-  st.draw = () => { fit(); holder.rotation.y = st.t * st.spd; rt.render(sc, cam); };
+  st.draw = () => {
+    fit();
+    if (st.tour) {
+      // SİNEMATİK TUR: kamera geminin etrafında döner → arkadan/önden/yanlardan + yükselip alçalarak üstten/alttan görünüm.
+      const yaw = st.t * 0.6;                                  // tüm yanları dolaşır
+      const elev = 0.30 + 0.85 * Math.sin(st.t * 0.42);        // üst ve alt görünüm
+      const ce = Math.cos(elev), se = Math.sin(elev);
+      st.cam.position.set(st.R * ce * Math.sin(yaw), st.R * se + st.my * 0.04, st.R * ce * Math.cos(yaw));
+      st.cam.lookAt(0, 0, 0);
+    } else {
+      holder.rotation.y = st.t * st.spd;
+    }
+    rt.render(sc, cam);
+  };
   miniViews.set(host, st);
   st.draw();                        // yalnız ilk kare hemen çizilir
   return st;
@@ -11112,7 +11197,7 @@ function renderMiniViews(dt) {
     const host = st.host;
     if (!st.alive || !host || host.offsetParent === null) continue;   // gizli → çizme
     st.t += dt;
-    st.fit(); st.holder.rotation.y = st.t * st.spd; st.rt.render(st.sc, st.cam);
+    st.draw();                                  // dönüş / sinematik tur (draw içinde) — gizliyken çizilmez
   }
 }
 /* ---- 3D modeller: dünya küresi / para / başarım kupası ---- */
@@ -11607,6 +11692,265 @@ MP.init({
   playHorn: hornSound,
 });
 
+/* ============================================================
+   ATMOSFERİK IŞIKLANDIRMA & POST-PROCESSING (GÜNEŞ / AY)
+   ------------------------------------------------------------
+   Eski DOM/CSS lens flare TAMAMEN kaldırıldı. Yerine gerçek bir HDR
+   post-processing zinciri kurulur:
+       RenderPass → Bloom → God Rays → Lens Flare → Output(ACES+sRGB)
+   Sahne ARTIK DOĞRUSAL (linear HDR) bir hedefe çizilir; renk tonlaması
+   yalnız OutputPass'te (tek sefer) uygulanır → temel görüntü bozulmaz,
+   parlama/ışın/flare hesapları HDR'de yapılır. Her efekt grafik
+   ayarlarından bağımsız açılıp kapatılabilir; kapalıyken ilgili pass
+   render EDİLMEZ (GPU tasarrufu). Işık kaynakları (sunLight/moonLight/
+   hemi) her durumda açık kalır → aydınlatma kaybolmaz.
+============================================================ */
+const ATMO_MAX_SAMPLES = 48;   // God rays radyal örnek üst sınırı (derleme zamanı)
+const ATMO_GHOSTS = 6;         // Lens flare hayalet sayısı
+
+/* ---- GOD RAYS / ATMOSFERİK SAÇILMA ----
+   Sahne rengini ışık kaynağına doğru radyal örnekleyip parlak
+   bölgeleri toplar → bulut aralarından süzülen yumuşak ışık huzmeleri
+   ve güneş/ay çevresinde doğal saçılım oluşur (yapay düz çizgiler YOK). */
+const GodRaysShader = {
+  uniforms: {
+    tDiffuse:   { value: null },
+    uLight:     { value: new THREE.Vector2(0.5, 0.5) },
+    uColor:     { value: new THREE.Color(1.0, 0.9, 0.75) },
+    uIntensity: { value: 0.0 },
+    uDecay:     { value: 0.94 },
+    uDensity:   { value: 0.85 },
+    uSamples:   { value: 36 },
+    uAspect:    { value: 1.0 }
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    varying vec2 vUv;
+    uniform sampler2D tDiffuse;
+    uniform vec2 uLight;
+    uniform vec3 uColor;
+    uniform float uIntensity, uDecay, uDensity, uAspect;
+    uniform int uSamples;
+    #define MAXS ${ATMO_MAX_SAMPLES}
+    void main(){
+      vec3 base = texture2D(tDiffuse, vUv).rgb;
+      if(uIntensity <= 0.0015){ gl_FragColor = vec4(base,1.0); return; }
+      vec2 delta = (uLight - vUv) * (uDensity / float(uSamples));
+      vec2 cur = vUv; float illum = 0.0, w = 1.0, wsum = 0.0;
+      for(int i=0;i<MAXS;i++){
+        if(i >= uSamples) break;
+        cur += delta;
+        vec3 s = texture2D(tDiffuse, cur).rgb;
+        float lum = max(dot(s, vec3(0.2126,0.7152,0.0722)) - 0.62, 0.0);
+        illum += lum * w; wsum += w; w *= uDecay;
+      }
+      illum = illum / max(wsum, 1.0e-4);
+      float base2 = dot(base, vec3(0.2126,0.7152,0.0722));
+      float skyMask = smoothstep(0.05, 0.42, base2);
+      vec3 shafts = uColor * illum * uIntensity * (0.28 + 0.72*skyMask);
+      gl_FragColor = vec4(base + shafts, 1.0);
+    }
+  `
+};
+
+/* ---- LENS FLARE ----
+   Kamera lensinden kaynaklanan ölçülü optik parlamalar: yumuşak çevresel
+   glow + ince ANAMORFİK yatay hüzme + merkeze göre simetrik dairesel
+   hayaletler + hafif KROMATİK ABERRASYON (radyal RGB ayrışması).
+   Devasa halka / ekranı kaplayan şerit / geometrik şekil ÜRETİLMEZ. */
+const LensFlareShader = {
+  uniforms: {
+    tDiffuse:    { value: null },
+    uLight:      { value: new THREE.Vector2(0.5, 0.5) },
+    uColor:      { value: new THREE.Color(1.0, 0.92, 0.8) },
+    uIntensity:  { value: 0.0 },
+    uAspect:     { value: 1.0 },
+    uAberration: { value: 0.0016 },
+    uGhost:      { value: 1.0 },
+    uGlow:       { value: 1.0 }
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    varying vec2 vUv;
+    uniform sampler2D tDiffuse;
+    uniform vec2 uLight;
+    uniform vec3 uColor;
+    uniform float uIntensity, uAspect, uAberration, uGhost, uGlow;
+    #define NG ${ATMO_GHOSTS}
+    void main(){
+      vec2 uv = vUv;
+      // Efekt kapalıyken (ör. gece/ay) TAM geçiş: kromatik aberasyon DA uygulanmaz
+      if(uIntensity <= 0.0015){ gl_FragColor = vec4(texture2D(tDiffuse, uv).rgb, 1.0); return; }
+      vec2 dir = uv - 0.5;
+      float r2 = dot(dir, dir);
+      float ab = uAberration * (0.5 + r2*3.0);
+      vec3 base;
+      base.r = texture2D(tDiffuse, uv + dir*ab).r;
+      base.g = texture2D(tDiffuse, uv).g;
+      base.b = texture2D(tDiffuse, uv - dir*ab).b;
+      vec2 L = uLight;
+      vec2 d = uv - L;
+      // OKLÜZYON: ışık bir nesneyle (gemi/gövde/ada) kapatıldıysa flare söner
+      vec3 LUM = vec3(0.2126,0.7152,0.0722);
+      float occ = dot(texture2D(tDiffuse, L).rgb, LUM);
+      occ = max(occ, dot(texture2D(tDiffuse, L + vec2(0.013,0.0)).rgb, LUM));
+      occ = max(occ, dot(texture2D(tDiffuse, L + vec2(0.0,0.013)).rgb, LUM));
+      float occF = smoothstep(0.004, 0.05, occ);
+      vec3 flare = vec3(0.0);
+      // yumuşak çevresel glow (ışık çevresinde doğal aydınlanma)
+      float glow = exp(-dot(d,d) * 78.0);
+      flare += uColor * glow * uGlow * 0.45;
+      // ince anamorphic yatay hüzme (ölçülü)
+      float dy = d.y * uAspect;
+      float streak = exp(-dy*dy*300.0) * exp(-d.x*d.x*3.0);
+      flare += uColor * streak * 0.20;
+      // merkeze göre simetrik hayaletler (cam dispersiyonu tonu)
+      vec2 g = vec2(1.0) - L;
+      for(int i=0;i<NG;i++){
+        float t = 0.4 + float(i)*0.42;
+        vec2 gp = mix(L, g, t);
+        float gs = 0.010 + float(i)*0.006;
+        float gg = smoothstep(gs, 0.0, distance(uv, gp));
+        vec3 tint = 0.55 + 0.45*cos(vec3(0.0,2.094,4.188) + float(i)*1.35);
+        flare += tint * gg * 0.085 * uGhost;
+      }
+      gl_FragColor = vec4(base + flare * uIntensity * occF, 1.0);
+    }
+  `
+};
+
+/* ---- POST-PROCESSING ZİNCİRİ KURULUMU ----
+   Zinciri (yeniden) kurar. Herhangi bir nedenle başarısız olursa (ör. addon
+   yüklenemedi) sessizce doğrudan render'a düşülür → oyun bozulmaz. */
+function buildAtmosphere() {
+  // Eski zincir varsa bırak (bellek sızıntısını önle; AA/renderer değişiminde çağrılır)
+  if (atmo && atmo.composer) {
+    try { atmo.composer.renderTarget1.dispose(); atmo.composer.renderTarget2.dispose(); } catch (e) {}
+    for (const p of atmo.composer.passes) { if (p && p.dispose) { try { p.dispose(); } catch (e) {} } }
+  }
+  atmo = null;
+  try {
+    const comp = new EffectComposer(renderer);
+    comp.setPixelRatio(renderer.getPixelRatio());
+    comp.setSize(innerWidth, innerHeight);
+    comp.addPass(new RenderPass(scene, camera));
+    // 1) Bloom & Parlama — yalnız en parlak alanlar (HDR eşik) kontrollü taşar
+    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.62, 0.85);
+    comp.addPass(bloom);
+    // 2) God rays (atmosferik ışınlar)
+    const godrays = new ShaderPass(GodRaysShader);
+    comp.addPass(godrays);
+    // 3) Lens flare (anamorphic + hayaletler + kromatik aberasyon)
+    const flare = new ShaderPass(LensFlareShader);
+    comp.addPass(flare);
+    // 4) Çıkış: ACES tone mapping + sRGB (pozlamayı renderer.toneMappingExposure belirler)
+    comp.addPass(new OutputPass());
+    atmo = { composer: comp, bloom, godrays, flare, ready: true };
+  } catch (e) {
+    console.warn('[atmosphere] post-processing devre dışı, doğrudan render kullanılacak:', e);
+    atmo = null;
+  }
+}
+
+/* ---- AYARLARI ZİNCİRE UYGULA ----
+   applySettings() her değişiklikte çağırır. atmo henüz kurulmadıysa (yükleme
+   sırasında) yalnız gökyüzü/su üniformları ayarlanır; zincir sonra kurulur. */
+function applyAtmosphereSettings() {
+  const sunMoon = SETTINGS.atmoSunMoon !== false;
+  const ocean   = SETTINGS.atmoOcean   !== false;
+  const q       = SETTINGS.atmoQuality || 'high';
+  // Gökyüzü/su atmosferik saçılımı ve deniz yansıması (temel aydınlatma KORUNUR)
+  U.uAtmo.value = sunMoon ? 1 : 0;
+  U.uOceanRefl.value = ocean ? 1 : 0;
+  // Kalite → god rays örnek sayısı + bloom ağırlığı
+  atmoGodSamples = q === 'low' ? 14 : q === 'medium' ? 22 : q === 'ultra' ? 48 : 36;
+  if (!atmo) return;
+  atmo.bloom.enabled      = SETTINGS.atmoBloom     !== false;
+  atmo.bloom.strength     = q === 'low' ? 0.22 : q === 'medium' ? 0.28 : q === 'ultra' ? 0.40 : 0.32;
+  atmo.bloom.radius       = q === 'low' ? 0.42 : 0.62;
+  atmo.bloom.threshold    = 0.85;
+  atmo.godrays.enabled    = SETTINGS.atmoGodRays   !== false;
+  atmo.flare.enabled      = SETTINGS.atmoLensFlare !== false;
+  if (atmo.godrays.material.uniforms) atmo.godrays.material.uniforms.uSamples.value = atmoGodSamples;
+}
+
+/* ---- HER KARE GÜNCELLEME ----
+   Işık yönünü (gündüz güneş / gece ay) ekrana yansıtır, görünürlük/görüş
+   faktörlerini hesaplar, pass üniformlarını besler ve göz adaptasyonuyla
+   kamera pozlamasını yumuşakça uyarlar. Kameranın matrisleri animate()
+   içinde zaten güncellenmiştir. */
+const _atmoL = new THREE.Vector3(), _atmoFwd = new THREE.Vector3(), _atmoProj = new THREE.Vector3();
+const _atmoWhite = new THREE.Color(1, 1, 1);   // gece ay ışığı rengi (beyaz)
+let eyeAdapt = 1.0;
+function updateAtmosphere(dt) {
+  const sunUp = sunDir.y > 0.02;                        // gündüz güneş, gece ay (ay = -güneş)
+  if (sunUp) _atmoL.copy(sunDir); else _atmoL.copy(sunDir).negate();
+  const L = _atmoL;
+  const horizonGate = smooth(-0.03, 0.12, L.y);
+  const clearGate = (1 - cur.cloud*0.82) * (1 - cur.storm*0.9) * (1 - clamp((cur.fogD || 0) * 22, 0, 0.85));
+  camera.getWorldDirection(_atmoFwd);
+  const facing = L.x*_atmoFwd.x + L.y*_atmoFwd.y + L.z*_atmoFwd.z;
+  _atmoProj.set(camera.position.x + L.x*2000, camera.position.y + L.y*2000, camera.position.z + L.z*2000).project(camera);
+  const uvx = _atmoProj.x*0.5 + 0.5, uvy = _atmoProj.y*0.5 + 0.5;
+  const onScreen = facing > 0 && _atmoProj.z < 1;
+  const edgeF = clamp(1 - Math.max(Math.abs(uvx-0.5), Math.abs(uvy-0.5)) / 0.95, 0, 1);
+  const aspect = innerWidth / Math.max(1, innerHeight);
+  // God rays & lens flare YALNIZ GÜNEŞ İÇİN — gece/ay tarafında HİÇBİR ışıma/lens efekti yok
+  const raysI = sunUp ? clamp(horizonGate * clearGate * (0.22 + 0.78*clamp(facing,0,1)) * edgeF, 0, 1) : 0;
+  const flareI = (sunUp && onScreen) ? clamp(horizonGate * clearGate * smooth(0.02, 0.9, facing), 0, 1) : 0;
+  if (atmo) {
+    // Işık rengi: gündüz sıcak güneş tonu, gece BEYAZ ay ışığı
+    const _lc = sunUp ? U.uSunColor.value : _atmoWhite;
+    const gr = atmo.godrays.material.uniforms;
+    gr.uLight.value.set(clamp(uvx,-0.15,1.15), clamp(uvy,-0.15,1.15));
+    gr.uIntensity.value = raysI * (sunUp ? 1.0 : 0.55);
+    gr.uSamples.value = atmoGodSamples;
+    gr.uAspect.value = aspect;
+    gr.uColor.value.copy(_lc);
+    const fl = atmo.flare.material.uniforms;
+    fl.uLight.value.set(uvx, uvy);
+    fl.uIntensity.value = flareI;
+    fl.uAspect.value = aspect;
+    fl.uColor.value.copy(_lc);
+    fl.uAberration.value = SETTINGS.atmoQuality === 'low' ? 0.0010 : 0.0016;
+    fl.uGhost.value = SETTINGS.atmoQuality === 'low' ? 0.5 : 1.0;
+  }
+  // GÖZ ADAPTASYONU — kamera pozlaması (karanlık→parlak geçişlerde yumuşak)
+  if (SETTINGS.atmoEye !== false) {
+    const envLum = 0.10 + 0.90*dayF;
+    const sunLum = clamp(facing,0,1) * horizonGate * (sunUp ? (1 - cur.cloud*0.5)*1.25 : nightF*0.5);
+    const lum = envLum + sunLum*1.1;
+    // Referans: tam gündüz + ışığa bakmıyor → 1.0× (temel görüntü korunur).
+    // Işığa bakınca hafif kısılır (kamera/göz), karanlıkta açılır → doğal uyum.
+    const target = clamp(1.27 / (0.42 + lum*0.85), 0.72, 1.10);
+    const rate = target < eyeAdapt ? 2.6 : 1.0;          // parlakta göz kısma, karanlıkta açma daha yavaş
+    eyeAdapt += (target - eyeAdapt) * (1 - Math.exp(-dt*rate));
+    renderer.toneMappingExposure = 1.05 * eyeAdapt;
+  } else {
+    eyeAdapt += (1 - eyeAdapt) * (1 - Math.exp(-dt*3.0));
+    renderer.toneMappingExposure = 1.05;
+  }
+}
+
+/* ---- RENDER / BOYUTLANDIRMA ----
+   renderAtmosphere: HDR zincirini çizer (kurulmadıysa güvenli doğrudan render).
+   resizeAtmosphere: pencere/pixel-ratio değişiminde zinciri yeniden boyutlar.
+   rebuildAtmosphere: renderer yeniden kurulduğunda (AA) zinciri bağlar. */
+function renderAtmosphere() {
+  if (atmo && atmo.composer) atmo.composer.render();
+  else renderer.render(scene, camera);
+}
+function resizeAtmosphere() {
+  if (!atmo || !atmo.composer) return;
+  atmo.composer.setPixelRatio(renderer.getPixelRatio());
+  atmo.composer.setSize(innerWidth, innerHeight);
+}
+function rebuildAtmosphere() { buildAtmosphere(); applyAtmosphereSettings(); }
+
+// İlk kurulum: SETTINGS artık yüklendi (loadSettings), zinciri kur ve ayarları uygula.
+buildAtmosphere();
+applyAtmosphereSettings();
+
 let lastUpd = -1;   // son simüle edilen karenin zaman damgası (performance.now, ms)
 function animate() {
   requestAnimationFrame(animate);
@@ -11638,10 +11982,9 @@ function animate() {
   if (document.pointerLockElement && (menuOpen || harborOpen || miniG || digG || mapOpen || cutscene || castG.active || sharkG)) {
     try { document.exitPointerLock(); } catch (_) {}
   }
-  if (menuOpen || miniG || digG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);
+  if (menuOpen || miniG || digG || sharkG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);
   water.position.set(camera.position.x, 0, camera.position.z);
   sky.position.copy(camera.position);
-  mist.position.set(camera.position.x, 2.2 + waveAmp*0.5, camera.position.z);
   // güneş / ay ışık konumu
   sunLight.position.set(ship.x+sunDir.x*120, sunDir.y*120, ship.z+sunDir.z*120); sunLight.target.position.set(ship.x,0,ship.z);
   moonLight.position.set(ship.x-sunDir.x*120, -sunDir.y*120, ship.z-sunDir.z*120); moonLight.target.position.set(ship.x,0,ship.z);
@@ -11705,11 +12048,12 @@ function animate() {
     updateQuestTrack();
     updateNavLine();
   }
-  renderer.render(scene, camera);
+  updateAtmosphere(dt);       // güneş/ay ışınları + lens flare + göz adaptasyonu (uniformlar)
+  renderAtmosphere();         // HDR post-processing zinciri (yoksa güvenli doğrudan render)
   // 3D önizleme — AYRI sahne, tam ekran çizilir. Arka plan düzleminin sol kenarı
   // şeffaflaşarak menüye yumuşak geçiş yapar (keskin kesişme olmaz) ve model/platform
   // ekran kenarına kadar serbest kalır.
-  if (previewGroup.visible && previewObj && (menuOpen || miniG || digG || cutscene || harborOpen)) {
+  if (previewGroup.visible && previewObj && (menuOpen || miniG || digG || cutscene || sharkG || harborOpen)) {
     const asp = innerWidth / innerHeight;
     if (Math.abs(previewCam.aspect - asp) > 0.001) { previewCam.aspect = asp; previewCam.updateProjectionMatrix(); }
     const bd = 200, bh = 2 * Math.tan(previewCam.fov * Math.PI / 360) * bd;
@@ -11717,6 +12061,8 @@ function animate() {
     previewBg.scale.set(bh * asp, bh, 1);
     // Menü (liman dışı) önizlemesi daima siyah-turuncu stüdyo arka planını kullansın
     if (menuOpen && !harborOpen && previewBg.userData.kind !== 'studio') setPreviewBg('studio');
+    // Mini oyunlarda (balık/köpek balığı/kazma) stüdyo arka planı GİZLENİR → canlı deniz görünür
+    previewBg.visible = !(miniG || digG || sharkG);
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(previewScene, previewCam);

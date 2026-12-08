@@ -502,8 +502,9 @@ input[type=range]{accent-color:var(--accent);width:100%}
 /* ==================================================================
    MİNİ OYUNLAR + HARİTA
    ================================================================== */
-#fishGame{background:radial-gradient(120% 90% at 50% 18%,rgba(12,20,27,.78),rgba(4,7,10,.92))!important}
-#digGame{background:radial-gradient(120% 90% at 50% 18%,rgba(14,20,26,.8),rgba(4,7,10,.93))!important}
+/* Mini oyunlar (balık · köpek balığı · kazma): hazine ekranı gibi ÇOK HAFİF karartma.
+   Merkez neredeyse şeffaf → canlı deniz ve ortadaki model görünür, yalnız kenarlar hafif kararır. */
+#fishGame,#digGame,#sharkGameOverlay{background:radial-gradient(62% 58% at 50% 50%,rgba(2,8,16,.03),rgba(2,8,16,.5))!important}
 #fgName,#dgName{color:var(--text)!important}
 #fgHint,#dgHint{background:rgba(255,255,255,.06)!important;color:var(--muted)!important;border-color:var(--line)!important}
 #fgBar{background:rgba(255,255,255,.06)!important;box-shadow:inset 0 0 20px rgba(0,0,0,.4),0 0 0 1px var(--line)!important}

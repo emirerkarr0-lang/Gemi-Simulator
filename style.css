@@ -87,7 +87,7 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 #actionBar button:active{transform:translateY(0)}
 #actionBar button:disabled{background:rgba(10,30,50,.6);color:rgba(234,246,255,.8);box-shadow:none;border:1px solid rgba(255,255,255,.18);cursor:default;transform:none;text-shadow:none}
 #fishGame{position:fixed;inset:0;z-index:70;display:none;flex-direction:column;align-items:center;justify-content:space-between;
-  padding:56px 0 64px;background:rgba(2,6,12,.74);backdrop-filter:blur(2px)}
+  padding:56px 0 64px}
 #fishGame.open{display:flex}
 #fgHead{text-align:center}
 #fgName{font-size:34px;font-weight:800;color:#eaf6ff;text-shadow:0 2px 14px rgba(0,0,0,.7)}
@@ -135,20 +135,20 @@ body.hud-enter .hud{animation:hudIn .5s ease both}
 
 /* ---- SANDIK / FIÇI AÇILIŞ KUTSÜNÜ: yalnız sandık + ödül bandı + çıkan eşyalar kalsın ----
    startChestCutscene / startChestCutsceneAll "in-cutscene" sınıfını ekler; kapanınca kaldırılır. */
-body.in-cutscene #menu,
-body.in-cutscene .hud,
-body.in-cutscene #touchUI,
-body.in-cutscene #dockPrompt,
-body.in-cutscene #modeHud,
-body.in-cutscene #autoHud,
-body.in-cutscene #mpHud,
-body.in-cutscene #stormWarn,
-body.in-cutscene #questTrack,
-body.in-cutscene #sandboxPanel,
-body.in-cutscene #mpChatHud,
-body.in-cutscene #workerPop,
-body.in-cutscene #bigMap,
-body.in-cutscene #harbor{display:none!important}
+body.in-cutscene #menu, body.in-minigame #menu,
+body.in-cutscene .hud, body.in-minigame .hud,
+body.in-cutscene #touchUI, body.in-minigame #touchUI,
+body.in-cutscene #dockPrompt, body.in-minigame #dockPrompt,
+body.in-cutscene #modeHud, body.in-minigame #modeHud,
+body.in-cutscene #autoHud, body.in-minigame #autoHud,
+body.in-cutscene #mpHud, body.in-minigame #mpHud,
+body.in-cutscene #stormWarn, body.in-minigame #stormWarn,
+body.in-cutscene #questTrack, body.in-minigame #questTrack,
+body.in-cutscene #sandboxPanel, body.in-minigame #sandboxPanel,
+body.in-cutscene #mpChatHud, body.in-minigame #mpChatHud,
+body.in-cutscene #workerPop, body.in-minigame #workerPop,
+body.in-cutscene #bigMap, body.in-minigame #bigMap,
+body.in-cutscene #harbor, body.in-minigame #harbor{display:none!important}
 .thr{height:8px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden;position:relative}
 .thr>div{height:100%;background:linear-gradient(90deg,#14e0a0,#18c6f5);transition:width .1s}
 
@@ -194,6 +194,39 @@ body.in-cutscene #harbor{display:none!important}
 #csDone{margin-top:16px;padding:12px 34px;font-size:16px;font-weight:800;color:#04263a;
   background:linear-gradient(135deg,#1fa2ff,#12d8fa);border:none;border-radius:12px;cursor:pointer;font-family:inherit}
 #csDone:hover{transform:translateY(-2px)}
+
+/* ---- GEMİ SATIN ALMA CUTSCENE — ÇOK HAFİF karartma, deniz arkada; kamera gemi etrafında SİNEMATİK TUR atar ---- */
+#shipCutscene{position:fixed;inset:0;z-index:79;display:none;pointer-events:none;
+  background:radial-gradient(62% 58% at 50% 50%, rgba(2,8,16,.04), rgba(2,8,16,.5))}
+#shipCutscene.open{display:block;animation:scFade .5s ease both}
+#scStage{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);
+  width:min(780px,94vw);height:min(66vh,640px)}
+/* gemi modelinin ARKASINA siyah tonlama (radyal vinyet) → model net ayrışsın */
+#scStage::before{content:'';position:absolute;inset:-3% -2%;z-index:0;pointer-events:none;border-radius:50%;
+  background:radial-gradient(54% 58% at 50% 46%,rgba(0,0,0,.84),rgba(0,0,0,.52) 44%,rgba(2,8,16,.24) 66%,rgba(0,0,0,0) 80%);
+  filter:blur(2px)}
+#scStage canvas{position:relative;z-index:1;width:100%!important;height:100%!important;display:block}
+#shipCutscene.open #scStage{animation:scStageIn .7s var(--fx-e2,cubic-bezier(.2,.8,.3,1)) both}
+#scTitle{position:absolute;left:0;right:0;bottom:34px;text-align:center;
+  font-size:clamp(20px,3.4vw,34px);font-weight:900;letter-spacing:.02em;color:#f4fbff;
+  text-shadow:0 3px 18px rgba(0,0,0,.85),0 1px 0 rgba(143,216,255,.35)}
+#scNext{position:absolute;right:26px;bottom:26px;pointer-events:auto;display:none;cursor:pointer;
+  padding:13px 30px;font-size:15px;font-weight:800;font-family:inherit;
+  color:#04263a;background:linear-gradient(135deg,#8fe0ff,#3aa8e8);border:none;border-radius:12px;
+  box-shadow:0 10px 28px rgba(0,0,0,.5);transition:transform .2s,filter .2s}
+#shipCutscene.ready #scNext{display:block;animation:scNextIn .4s ease both}
+#scNext:hover{transform:translateY(-2px);filter:brightness(1.06)}
+#scNext:active{transform:scale(.96)}
+@keyframes scFade{from{opacity:0}to{opacity:1}}
+@keyframes scStageIn{from{opacity:0;transform:translate(-50%,-50%) scale(.84)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes scNextIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* ---- GÜNEŞ / AY MERCEK PARLAMASI (lens flare) ----
+   ESKİ DOM/CSS LENS FLARE TAMAMEN KALDIRILDI.
+   (Devasa halkalar, ekranı kaplayan yatay şerit, aşırı parlamalar ve
+   geometrik hayaletler yok edildi.) Yeni sistem gerçek bir HDR
+   post-processing zinciridir (script.js → EffectComposer: god rays,
+   lens flare, bloom, göz adaptasyonu). Burada HİÇBİR DOM katmanı yoktur. */
 
 /* ---- OLTA ATMA (güç/yön) MİNİ OYUNU ---- */
 #castGame{position:fixed;inset:0;z-index:74;display:none;align-items:center;justify-content:center;
@@ -341,7 +374,7 @@ body.in-cutscene #harbor{display:none!important}
 
 /* ================= HAZİNE KAZMA MİNİ OYUNU (kürek) ================= */
 #digGame{position:fixed;inset:0;z-index:76;display:none;flex-direction:column;align-items:center;justify-content:space-between;
-  padding:56px 0 64px;background:radial-gradient(120% 90% at 50% 18%, rgba(38,24,6,.74), rgba(8,5,2,.92));backdrop-filter:blur(2px)}
+  padding:56px 0 64px}
 #digGame.open{display:flex}
 #digGame .dg-spacer{flex:1}
 #dgHead{text-align:center;filter:drop-shadow(0 6px 22px rgba(0,0,0,.6))}
@@ -1719,9 +1752,9 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
    üstte yüzen rozet + büyük isim + nadirlik pili, altta aynı genişlikte panel
    (kombinasyon rozetleri · yön tuşları · geri sayım · ipucu). */
 #sharkGameOverlay{position:fixed;inset:0;z-index:70;display:none;flex-direction:column;align-items:center;
-  justify-content:space-between;padding:56px 0 64px;backdrop-filter:blur(2px);touch-action:none;
+  justify-content:space-between;padding:56px 0 64px;touch-action:none;
   -webkit-user-select:none;user-select:none;
-  background:radial-gradient(120% 90% at 50% 18%, rgba(24,14,4,.55), rgba(5,3,1,.86))}
+  background:radial-gradient(62% 58% at 50% 50%, rgba(2,8,16,.03), rgba(2,8,16,.5))}
 #sharkGameOverlay.open{display:flex}
 .sk-head{display:flex;flex-direction:column;align-items:center;gap:6px;filter:drop-shadow(0 6px 22px rgba(0,0,0,.6))}
 .sk-badge{font-size:58px;line-height:1;animation:fgFloat 2.2s ease-in-out infinite;
