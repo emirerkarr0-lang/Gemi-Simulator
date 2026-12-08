@@ -825,6 +825,23 @@ body.in-cutscene #harbor, body.in-minigame #harbor{display:none!important}
 #fpsRow b{color:#7ef0b0}
 #fpsRow span{opacity:.7;font-weight:600;font-size:11px}
 
+/* ---- PERFORMANS PANELİ (Ayarlar → Grafik → Performans Paneli; varsayılan KAPALI) ----
+   Sağ üstte, para panelinin altında; minimap ile çakışmayacak konumda. Yalnız açıkken görünür. */
+#perfPanel{position:fixed;right:12px;top:150px;z-index:54;pointer-events:auto;width:272px;
+  padding:9px 12px;border-radius:12px;font-size:12px;color:#eaf6ff;
+  background:rgba(6,20,36,.82);border:1px solid rgba(143,216,255,.3);
+  box-shadow:0 8px 26px rgba(0,0,0,.42);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+#perfPanel .pp-row{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-bottom:1px solid rgba(143,216,255,.08)}
+#perfPanel .pp-row:last-child{border-bottom:0}
+#perfPanel .pp-k{opacity:.8}
+#perfPanel .pp-v{font-weight:700;text-align:right}
+#perfPanel .pp-v i{font-style:normal;opacity:.6;font-weight:600}
+#perfPanel .pp-h{align-items:center;font-weight:800;letter-spacing:.03em;
+  border-bottom:1px solid rgba(143,216,255,.25);margin-bottom:4px;color:#8fd8ff}
+#perfPanel .pp-x{pointer-events:auto;background:none;border:0;color:#8fd8ff;font-size:14px;cursor:pointer;line-height:1}
+@media (max-width:760px){#perfPanel{display:none!important}}
+
 /* ---- GEMİ İSTATİSTİKLERİ (gemi mağazası → önizlemenin altında) ---- */
 #shipStats{position:absolute;left:50%;bottom:18px;transform:translate(-50%,14px);z-index:52;pointer-events:none;
   width:min(520px,46vw);padding:11px 14px 10px;border-radius:14px;display:flex;flex-direction:column;gap:5px;

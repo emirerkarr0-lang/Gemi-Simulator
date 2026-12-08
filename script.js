@@ -43,6 +43,9 @@ function makeRenderer(aa) {
   const r = new THREE.WebGLRenderer({ antialias: !!aa, powerPreference: 'high-performance' });
   r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   r.setSize(innerWidth, innerHeight);
+  // info.autoReset=false → sayaç kare başına BİR kez sıfırlanır (EffectComposer'ın tüm
+  // pass'leri tek karede toplanır) → performans paneli gerçek draw call sayısını okur.
+  r.info.autoReset = false;
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.05;
   r.shadowMap.enabled = true;
@@ -1801,6 +1804,12 @@ function buildHarbor(I, parent) {
   // iskelenin 12 birim yanında olduğu için çarpışma alanının dışında kalır.
   I.pier = { ax: I.x + ux * r0, az: I.z + uz * r0,
              bx: I.x + ux * (dockR + 9), bz: I.z + uz * (dockR + 9), w: 6.2 };
+  // GENİŞ-FAZ yarıçapı: ada merkezinden EN UZAK iskele ucuna olan mesafe (kıyı payı dahil).
+  // updateShip çarpışma döngüsü, gemi bu yarıçapın tümüyle dışındaysa kıyı+iskele testini
+  // atlar → iskele ucu hiçbir zaman atlanmaz (görünmez duvar/geçiş hatası oluşmaz).
+  I.broadR = Math.max(I.R * 1.22,
+    Math.hypot(I.pier.bx - I.x, I.pier.bz - I.z),
+    Math.hypot(I.pier.ax - I.x, I.pier.az - I.z));
   if (!harborIslands.includes(I)) harborIslands.push(I);
 }
 
@@ -2790,6 +2799,7 @@ function damageHull(amount, reason) {
 }
 let hullWarnT = 0;   // düşük gövde uyarı sesi sayacı (Uyarı Sesleri kanalı)
 let sailT = 0, sailN = 0;   // yelken deformasyon (30 Hz) / normal (~10 Hz) sayaçları
+const SHIP_PROBES = [0.42, 0, -0.42];   // gemi baş/orta/kıç çarpışma probları (paylaşımlı sabit → tahsis yok)
 function updateShip(dt) {
   const m = ship.model, sail = m.kind === 'sail', L = m.L, B = m.B;
   /* ANA MENÜ / LİMAN: fizik TAMAMEN donar. Gemi ne hızlanır ne yer değiştirir;
@@ -2905,8 +2915,14 @@ function updateShip(dt) {
     // ---- ADA ÇARPIŞMASI: gerçek kıyı hattı + baş/orta/kıç probe ----
     const halfBeam = B * 0.5 + 0.6;
     for (const I of ISLANDS) {
+      // GENİŞ FAZ: gemi adanın en geniş çarpışma yarıçapının tümüyle dışındaysa
+      // kıyı hattı (shoreAt ×3) ve iskele testi YAPILMAZ → kare başına CPU tasarrufu.
+      const cdx = ship.x - I.x, cdz = ship.z - I.z;
+      const ibr = I.broadR || (I.R * 1.22);
+      const broadR = ibr + halfBeam + L * 0.55 + 4;
+      if (cdx * cdx + cdz * cdz > broadR * broadR) continue;
       let bestP = 0, bnx = 0, bnz = 0, inward = 0;
-      for (const f of [0.42, 0, -0.42]) {
+      for (const f of SHIP_PROBES) {
         const px = ship.x + Math.sin(ship.th) * L * f;
         const pz = ship.z + Math.cos(ship.th) * L * f;
         const dx = px - I.x, dz = pz - I.z, d = Math.hypot(dx, dz);
@@ -3035,9 +3051,14 @@ function updateShip(dt) {
   }
   const wang = Math.atan2(-wlz, wlx);
   for (const fl of m.flags) {
-    const { base, w } = fl.userData, p = fl.geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = base[i*3]; p.setZ(i, Math.sin(x*4 - T*(7+ws*0.3) + base[i*3+1]*2)*0.14*(x/w)*(0.6+ws*0.04)); }
-    p.needsUpdate = true; fl.rotation.y = wang;
+    // Bayrak vertex deformasyonu yelkenle aynı 30 Hz'de (doSail): görsel fark yok,
+    // ancak her karede tampon (buffer) yüklemesi yapılması önlenir → CPU ↓.
+    if (doSail) {
+      const { base, w } = fl.userData, p = fl.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = base[i*3]; p.setZ(i, Math.sin(x*4 - T*(7+ws*0.3) + base[i*3+1]*2)*0.14*(x/w)*(0.6+ws*0.04)); }
+      p.needsUpdate = true;
+    }
+    fl.rotation.y = wang;
   }
   if (m.radar) m.radar.rotation.y += dt*3;
   if (m.props) for (const p of m.props) {
@@ -3306,6 +3327,10 @@ function endDrag() { dragging = false; }
 function bindCanvas(canvas) {
   cv = canvas;
   cv.style.touchAction = 'none';   // mobilde sürükleme sırasında sayfa kaymasın/zoom olmasın
+  // WebGL bağlam kaybı (GPU sürücü sıfırlaması / uzun sekme arka planı): varsayılan
+  // davranışı engelle; bağlam geri gelince post-processing zincirini yeniden bağla.
+  cv.addEventListener('webglcontextlost', e => { try { e.preventDefault(); } catch (_) {} }, false);
+  cv.addEventListener('webglcontextrestored', () => { try { rebuildAtmosphere(); applySettings(); } catch (_) {} }, false);
   // Tarayıcının sağ tık menüsünü kapat (sağ tık da kamera döndürmek için kullanılıyor)
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
@@ -6774,6 +6799,10 @@ function checkAchievements() {
 ============================================================ */
 const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 'high', fps: false,
   fpsCap: 60,          // kare hızı sınırı (0 = sınırsız) → yüksek Hz ekranlarda CPU tasarrufu
+  // ---- Grafik profili & kendi kendini optimize eden katman ----
+  profile: 'custom',   // 'custom' | 'ultra' | 'performance' | 'integrated' (ilk açılışta donanıma göre atanır)
+  dynRes: true,        // dinamik çözünürlük (yalnız sürdürülen GPU darboğazında küçük adımlarla)
+  perfPanel: false,    // ayrıntılı performans paneli (varsayılan kapalı)
   // ---- Ses Seviyeleri (Ayarlar > Ses Ayarları) ----
   volMaster: 0.8,      // ana ses
   volAmbient: 0.8,     // deniz + hava durumu (rüzgâr/yağmur)
@@ -6787,6 +6816,156 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
 const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
 let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
+
+/* ============================================================
+   DONANIM ALGISI · KALİTE PROFİLLERİ · DİNAMİK ÇÖZÜNÜRLÜK
+   Yalnız EK ölçüm/sevk katmanıdır: mevcut render ve oyun mantığı değişmez.
+   - Donanım yalnız tarayıcıdan gerçekten okunabilen WebGL bilgileriyle sınıflanır.
+   - Profil yalnız gerekli optimizasyon parametrelerini değiştirir; kullanıcı "Özel" ile
+     her ayarı elle kontrol edebilir.
+============================================================ */
+const HW = { ready: false, renderer: '', vendor: '', maxTex: 0, webgl2: false, integrated: false, recommend: 'performance' };
+function detectHardware() {
+  if (HW.ready) return HW;
+  try {
+    const gl = renderer.getContext();
+    HW.webgl2 = !!(window.WebGL2RenderingContext && gl instanceof window.WebGL2RenderingContext);
+    HW.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rs = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    const vs = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) || '') : '';
+    HW.renderer = rs; HW.vendor = vs;
+    const s = (rs + ' ' + vs).toLowerCase();
+    const soft = /swiftshader|llvmpipe|software|basic render/.test(s);
+    const integ = /intel|hd graphics|uhd graphics|iris|mali|adreno|powervr|videocore/.test(s);
+    HW.integrated = soft || integ;
+    HW.recommend = HW.integrated ? 'integrated' : 'performance';
+  } catch (_) {}
+  HW.ready = true;
+  return HW;
+}
+/* Profiller yalnız optimizasyon parametrelerini değiştirir (görsel tasarım/efektler korunur).
+   NOT: Dahili GPU profili düşük görsel kalite DEMEK DEĞİLDİR — mid kalite + tüm atmosfer
+   efektleri açık kalır; yalnız gereksiz GPU/CPU yükü azaltılır. */
+const GFX_PROFILES = {
+  ultra:       { quality:'high', scale:1,    aa:true,  water:'high', dist:'far',
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'ultra', dynRes:false },
+  performance: { quality:'high', scale:1,    aa:false, water:'high', dist:'normal',
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',  dynRes:true },
+  integrated:  { quality:'mid',  scale:0.9,  aa:false, water:'high', dist:'normal',
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'medium', dynRes:true }
+};
+function applyGfxProfile(key) {
+  const real = key === 'auto' ? detectHardware().recommend : key;
+  if (real === 'custom' || !GFX_PROFILES[real]) { SETTINGS.profile = 'custom'; return 'custom'; }
+  Object.assign(SETTINGS, GFX_PROFILES[real]);
+  SETTINGS.profile = real;
+  return real;
+}
+// İlk açılışta (kayıtlı ayar yoksa) donanıma göre profil seç. Kayıtlı ayar varsa DOKUNMA.
+function initAutoProfile() {
+  let has = false; try { has = !!localStorage.getItem(SETTINGS_KEY); } catch (_) {}
+  if (has) return;
+  applyGfxProfile('auto');
+  try { saveSettings(); } catch (_) {}
+}
+
+/* ---- DİNAMİK ÇÖZÜNÜRLÜK ----
+   Başlangıç faktörü 1.0 (tam kalite). Yalnız FPS uzun süre düşük VE darboğaz GPU ise
+   (CPU payı kare süresinin küçük bir kısmı) küçük adımlarla iner; FPS yükselince yavaşça
+   geri çıkar. Salınım önleyici cooldown vardır. Kullanıcı "Dinamik Çözünürlük: Kapalı" diyebilir. */
+const DYN = { factor: 1, win: 0, frames: 0, lowT: 0, highT: 0, cpuMs: 0, cooldown: 0, basePR: 1, applied: 1, pending: 0 };
+/* Çözünürlük değişimini YALNIZ bekleyen hedef olarak işaretler. Gerçek uygulama kare
+   BAŞINDA (_commitPixelRatio) render'dan ÖNCE yapılır. Böylece:
+   - renderer.setPixelRatio (çizim tamponunu temizler) kare ortasında çağrılıp
+     "kısa süreli siyah kare" oluşturmaz;
+   - değer değişmediyse setPixelRatio HİÇ çağrılmaz (gereksiz canvas sıfırlama yok). */
+function _applyPixelRatio() {
+  DYN.pending = Math.max(0.4, DYN.basePR * (SETTINGS.dynRes === false ? 1 : DYN.factor));
+}
+function _commitPixelRatio() {
+  const target = DYN.pending;
+  if (!target) return;
+  DYN.pending = 0;
+  try {
+    if (Math.abs(target - renderer.getPixelRatio()) < 1e-4) { DYN.applied = target; return; }   // değişmedi → dokunma
+    renderer.setPixelRatio(target);
+    resizeAtmosphere();
+    onFov();
+    DYN.applied = target;
+  } catch (_) { DYN.applied = target; }
+}
+function updateDynamicRes(dt) {
+  if (SETTINGS.dynRes === false || SETTINGS.profile === 'ultra') return;
+  // Kullanıcı bilinçli düşük FPS sınırı koyduysa (30/50) "düşük FPS" beklenen durumdur:
+  // çözünürlüğü boşuna kısma.
+  if (SETTINGS.fpsCap && SETTINGS.fpsCap <= 50) return;
+  DYN.win += dt; DYN.frames++;
+  if (DYN.win < 0.5) return;
+  const fps = DYN.frames / DYN.win, frameMs = (DYN.win / DYN.frames) * 1000;
+  DYN.win = 0; DYN.frames = 0; DYN.cooldown = Math.max(0, DYN.cooldown - 0.5);
+  const gpuBound = DYN.cpuMs < frameMs * 0.55;            // CPU payı düşük → GPU darboğazı
+  if (fps < 45 && gpuBound) { DYN.lowT += 0.5; DYN.highT = 0; }
+  else if (fps > 57) { DYN.highT += 0.5; DYN.lowT = 0; }
+  else { DYN.lowT = 0; DYN.highT = 0; }
+  let changed = false;
+  if (DYN.lowT >= 2 && DYN.cooldown <= 0 && DYN.factor > 0.6) { DYN.factor = Math.max(0.6, DYN.factor - 0.05); DYN.cooldown = 1.5; changed = true; }
+  else if (DYN.highT >= 4 && DYN.cooldown <= 0 && DYN.factor < 1) { DYN.factor = Math.min(1, DYN.factor + 0.03); DYN.cooldown = 2.5; changed = true; }
+  if (changed) _applyPixelRatio();
+}
+
+/* ---- PERFORMANS PANELİ (Phase 17) ----
+   Varsayılan KAPALI (Ayarlar → Grafik → Performans Paneli). Yalnız görünürken ve
+   2 Hz'de güncellenir → ölçümün kendisi kare yüküne ek yük bindirmez.
+   Draw call / üçgen / doku / geometri sayıları renderer.info'dan; nesne sayıları CULL'dan;
+   FPS / 1% low / kare süresi kare-zamanı halkasından; CPU süresi animate() içinde ölçülür. */
+const PERF = { frames: [], t: 0, cpuMs: 0 };
+function _p1low(arr) {
+  const n = arr.length; if (!n) return 0;
+  const k = Math.max(1, Math.floor(n * 0.01)); const s = arr.slice().sort((a, b) => b - a);
+  let sum = 0; for (let i = 0; i < k; i++) sum += s[i]; return sum / k;
+}
+function _fmtK(n) { return n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n); }
+function _pp(k, v) { return '<div class="pp-row"><span class="pp-k">' + k + '</span><span class="pp-v">' + v + '</span></div>'; }
+function paintPerfPanel() {
+  const el = $('perfPanel'); if (!el) return;
+  const info = renderer.info, r = info.render || {}, mem = info.memory || {};
+  const fr = PERF.frames, n = fr.length;
+  let sum = 0; for (let i = 0; i < n; i++) sum += fr[i];
+  const avgMs = n ? sum / n : 0, avgFps = avgMs ? 1000 / avgMs : 0;
+  const curFps = n ? 1000 / fr[n - 1] : 0, low1 = _p1low(fr), lowFps = low1 ? 1000 / low1 : 0;
+  const w = renderer.domElement.width, h = renderer.domElement.height, pr = renderer.getPixelRatio();
+  const passes = (atmo && atmo.composer) ? atmo.composer.passes.filter(p => p.enabled !== false).length : 0;
+  const parts = (wakePS.liveN || 0) + (sprayPS.liveN || 0) + (smokePS.liveN || 0) + (goldPS.liveN || 0);
+  let memTxt = 'n/a'; try { if (performance && performance.memory) memTxt = (performance.memory.usedJSHeapSize / 1048576).toFixed(1) + ' MB'; } catch (_) {}
+  el.innerHTML = '<div class="pp-row pp-h"><span>📊 Performans</span><button type="button" class="pp-x" id="ppClose">✕</button></div>'
+    + _pp('FPS (anlık / ort.)', curFps.toFixed(0) + ' / ' + avgFps.toFixed(0))
+    + _pp('1% low', lowFps.toFixed(0) + ' <i>(' + low1.toFixed(1) + ' ms)</i>')
+    + _pp('Kare süresi', avgMs.toFixed(1) + ' ms')
+    + _pp('CPU ana thread', PERF.cpuMs.toFixed(2) + ' ms')
+    + _pp('Draw call', r.calls != null ? r.calls : '—')
+    + _pp('Üçgen', r.triangles != null ? _fmtK(r.triangles) : '—')
+    + _pp('Görünür / kayıtlı', CULL.visibleCount + ' / ' + CULL.count)
+    + _pp('Aktif parçacık', parts)
+    + _pp('Doku / geometri', (mem.textures || 0) + ' / ' + (mem.geometries || 0))
+    + _pp('Render çözünürlük', w + '×' + h + ' <i>PR ' + pr.toFixed(2) + '</i>')
+    + _pp('Dinamik ölçek', SETTINGS.dynRes === false ? 'kapalı' : (DYN.factor * 100).toFixed(0) + '%')
+    + _pp('Aktif post-process', passes)
+    + _pp('Bellek (heap)', memTxt);
+  const x = $('ppClose'); if (x) x.addEventListener('click', () => setPerfPanel(false));
+}
+function perfFrame(dt, cpuMs) {
+  PERF.cpuMs = cpuMs;
+  if (SETTINGS.perfPanel !== true) return;
+  PERF.frames.push(dt * 1000); if (PERF.frames.length > 240) PERF.frames.shift();
+  PERF.t += dt; if (PERF.t < 0.5) return; PERF.t = 0; paintPerfPanel();
+}
+function setPerfPanel(on) {
+  SETTINGS.perfPanel = !!on;
+  const el = $('perfPanel'); if (el) el.style.display = on ? '' : 'none';
+  if (on) { PERF.frames.length = 0; PERF.t = 0.6; }
+  try { saveSettings(); } catch (_) {}
+}
 /* Antialias yalnızca WebGL bağlamı kurulurken verilebildiği için ayar değişince
    renderer yeniden oluşturulur. Maliyet: bir kare (yükleme sırasında olur). */
 function rebuildRenderer(aa) {
@@ -6805,9 +6984,10 @@ function applySettings() {
   // AA yalnızca yeni WebGL bağlamında etkinleşir → ayar farklıysa renderer bir kez yeniden kurulur.
   if (SETTINGS.aa !== _aaApplied) { rebuildRenderer(SETTINGS.aa); return; }
   const q = SETTINGS.quality;
-  // 1) Çözünürlük ölçekleme: kalite tavanı × kullanıcı ölçeği
+  // 1) Çözünürlük ölçekleme: kalite tavanı × kullanıcı ölçeği × dinamik faktör
   const cap = (QUALITY_CAP[q] || 1.5) * (SETTINGS.scale || 1);
-  renderer.setPixelRatio(Math.max(0.4, Math.min(devicePixelRatio, cap)));
+  DYN.basePR = Math.max(0.4, Math.min(devicePixelRatio, cap));
+  _applyPixelRatio();                     // bekleyen hedef; gerçek uygulama kare başında (siyah kırpışma yok)
   // 2) Gölgeler yalnızca yüksek kalitede
   const shadows = q === 'high';
   renderer.shadowMap.enabled = shadows;
@@ -6847,8 +7027,9 @@ function applySettings() {
       if (audio.alertBus) audio.alertBus.gain.value = SETTINGS.volAlert;
     } catch (_) {}
   }
-  // 6) FPS sayacı
+  // 6) FPS sayacı + performans paneli
   const fr = $('fpsRow'); if (fr) fr.style.display = SETTINGS.fps ? '' : 'none';
+  const pp = $('perfPanel'); if (pp) pp.style.display = SETTINGS.perfPanel === true ? '' : 'none';
   // 7) Kontroller: kayıtlı kamera mesafesi yalnızca açılışta uygulanır (kullanıcı zoom'unu ezmesin)
   if (!_camApplied) { _camApplied = true; camDist = clamp(SETTINGS.camDist || 36, 14, 110); }
   applyAtmosphereSettings();     // atmosferik post-processing ayarları (anında etki)
@@ -6920,8 +7101,7 @@ function setSliderRow(body, title, min, max, step, cur, cb, fmtV, onTest) {
 function renderSettingsMenu(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const cats = [
-    ['Ayarlar: Grafikler',  '🎛️', 'Grafikler'],
-    ['Ayarlar: Atmosfer',   '🌅', 'Atmosferik Işıklandırma'],
+    ['Ayarlar: Grafikler',  '🎛️', 'Grafikler & Atmosfer'],
     ['Ayarlar: Kontroller', '🕹️', 'Kontroller'],
     ['Ayarlar: Ses',        '🔊', 'Ses Ayarları'],
     ['Ayarlar: Kurtarma',   '🆘', 'Kurtarma']
@@ -6957,19 +7137,49 @@ function renderSettingsGfx(body) {
   const redraw = () => renderSettingsGfx(body);
   setBackBtn(body, 'Ayarlar');
   setHead(body, '🎛️ Grafik');
-  setOptRow(body, 'Grafik Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.quality, v => { SETTINGS.quality = v; }, redraw);
-  setOptRow(body, 'Çözünürlük Ölçeği', [[0.5,'50%'],[0.75,'75%'],[1,'100%'],[1.25,'125%']], SETTINGS.scale, v => { SETTINGS.scale = v; }, redraw);
-  setOptRow(body, 'Kenar Yumuşatma (AA)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.aa, v => { SETTINGS.aa = v; rebuildRenderer(v); }, redraw);
-  setOptRow(body, 'Deniz Detayı', [['high','Yüksek'],['low','Düşük']], SETTINGS.water, v => { SETTINGS.water = v; }, redraw);
-  setOptRow(body, 'Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; }, redraw);
+  // KALİTE PROFİLİ (Phase 18) — tek tıkla ilgili optimizasyon demetini uygular.
+  setOptRow(body, 'Kalite Profili',
+    [['performance','Yüksek Performans'],['integrated','Dahili GPU'],['ultra','Ultra Görsel'],['custom','Özel']],
+    SETTINGS.profile === 'ultra' ? 'ultra' : SETTINGS.profile === 'integrated' ? 'integrated' : SETTINGS.profile === 'performance' ? 'performance' : 'custom',
+    v => { applyGfxProfile(v); }, redraw);
+  // "Donanıma göre öner": WebGL yeteneğini gerçekten okur ve uygun profili uygular.
+  const autoBtn = document.createElement('button'); autoBtn.type = 'button'; autoBtn.className = 'menu-btn set-link';
+  autoBtn.textContent = '🔍 Donanıma Göre Optimize Et';
+  autoBtn.addEventListener('click', () => {
+    const hw = detectHardware();
+    applyGfxProfile('auto'); saveSettings(); applySettings();
+    if (typeof toast === 'function') toast('🎛️ Önerilen profil: ' + String(SETTINGS.profile).toUpperCase()
+      + (hw.renderer ? ' · ' + hw.renderer.replace(/\s+/g, ' ').slice(0, 46) : ''), 'success', 'sistem');
+    redraw();
+  });
+  body.appendChild(autoBtn);
+  setOptRow(body, 'Grafik Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.quality, v => { SETTINGS.quality = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Çözünürlük Ölçeği', [[0.5,'50%'],[0.75,'75%'],[1,'100%'],[1.25,'125%']], SETTINGS.scale, v => { SETTINGS.scale = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Kenar Yumuşatma (AA)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.aa, v => { SETTINGS.aa = v; SETTINGS.profile = 'custom'; rebuildRenderer(v); }, redraw);
+  setOptRow(body, 'Deniz Detayı', [['high','Yüksek'],['low','Düşük']], SETTINGS.water, v => { SETTINGS.water = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Dinamik Çözünürlük', [[true,'Otomatik'],[false,'Kapalı']], SETTINGS.dynRes !== false, v => { SETTINGS.dynRes = v; if (v) DYN.factor = 1; }, redraw);
   setOptRow(body, 'FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; }, redraw);
+  setOptRow(body, 'Performans Paneli', [[true,'Göster'],[false,'Gizle']], SETTINGS.perfPanel === true, v => { setPerfPanel(v); }, redraw);
   setOptRow(body, 'FPS Sınırı', [[30,'30'],[60,'60'],[120,'120'],[0,'Sınırsız']], SETTINGS.fpsCap, v => { SETTINGS.fpsCap = v; }, redraw);
+  // ---- ATMOSFERİK IŞIKLANDIRMA (eski ayrı sekme → buraya taşındı) ----
+  // Profil («Yüksek Performans», «Dahili GPU», «Ultra Görsel», «Donanıma Göre») seçildiğinde
+  // bu ışık ayarlarının TAMAMI profille birlikte otomatik ayarlanır.
+  setHead(body, '🌅 Atmosferik Işıklandırma');
+  setOptRow(body, 'Güneş ve Ay Işıklandırması', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoSunMoon, v => { SETTINGS.atmoSunMoon = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Lens Flare', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoLensFlare, v => { SETTINGS.atmoLensFlare = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'God Rays (Işın Huzmeleri)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoGodRays, v => { SETTINGS.atmoGodRays = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Bloom ve Parlama', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoBloom, v => { SETTINGS.atmoBloom = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Göz Adaptasyonu', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoEye, v => { SETTINGS.atmoEye = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Deniz Işık Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoOcean, v => { SETTINGS.atmoOcean = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Işık Kalitesi (God Rays / Bloom)', [['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.atmoQuality, v => { SETTINGS.atmoQuality = v; SETTINGS.profile = 'custom'; }, redraw);
   // (Ses ayarları artık «Ses Ayarları» ekranında — ana ses + 3 kanal ayrı ayrı)
   const hint = document.createElement('div'); hint.className = 'shop-coming';
-  hint.textContent = 'Zayıf / ekran kartsız bilgisayarlar için: Grafik Kalitesi «Düşük», Ölçek «50%», AA «Kapalı», Deniz Detayı «Düşük», Görüş Mesafesi «Yakın». '
-    + 'Grafik Kalitesi; gölge, yağmur, balık/martı/yunus sayısı, iz parçacıkları, gemi süs detayları ve deniz örgüsünü birlikte ayarlar. '
+  hint.textContent = 'Kalite Profili: «Yüksek Performans» verimli render (görsel kalite korunur), «Dahili GPU» entegre ekran kartlarında gereksiz GPU/CPU yükünü azaltır (düşük kalite DEMEK DEĞİLDİR; tüm güneş/ay efektleri açık kalır), «Ultra Görsel» en yüksek kalite, «Özel» tüm ayarları elle kontrol. '
+    + '«Dinamik Çözünürlük: Otomatik» yalnız FPS uzun süre düşük ve darboğaz GPU ise çözünürlüğü küçük adımlarla kısar, düzelince geri çıkar. '
+    + '«Performans Paneli» FPS, 1% low, kare süresi, draw call, üçgen, doku/geometri ve çözünürlük bilgisini gösterir. '
     + 'FPS Sınırı «60» (veya «30») işlemci yükünü belirgin biçimde düşürür; menüde ve sekme arkadayken simülasyon kendiliğinden durur. '
-    + 'FPS Sayacı’nı «Göster» yaparsan ayarın etkisini anında görürsün (sayaç menü açıkken de görünür).';
+    + 'Atmosferik ışık ayarları (güneş/ay, lens flare, god rays, bloom, göz adaptasyonu, deniz yansıması, ışık kalitesi) artık bu ekranda; profil seçince hepsi birlikte ayarlanır.';
   body.appendChild(hint);
 }
 /* ---- AYARLAR: ATMOSFERİK IŞIKLANDIRMA ----
@@ -9000,14 +9210,17 @@ function updateWorkers(dt) {
       if (!to) { chooseWorkerRoute(w); continue; }
       const dock = to.dock;
       const dDock = Math.hypot(dock.x - w.x, dock.z - w.z);
-      const sameDock = workers.filter(o => o !== w && o.toId === w.toId && o.state === 'sailing');
-      // Yükleme yapan (toId temizlenmiş) işçi de iskelesi dolu sayılır
-      const loading = workers.some(o => o !== w && o.state === 'loading'
-        && Math.hypot(o.x - dock.x, o.z - dock.z) < 45);
-      const closer = sameDock.some(o => {
-        const od = Math.hypot(o.x - dock.x, o.z - dock.z);
-        return od < dDock - 6 || (Math.abs(od - dDock) <= 6 && o.id < w.id);
-      });
+      // Kare başına dizi tahsisi YOK: sameDock/loading/closer tek geçişte hesaplanır.
+      // Yükleme yapan (toId temizlenmiş) işçi de iskelesi dolu sayılır.
+      let loading = false, closer = false;
+      for (const o of workers) {
+        if (o === w) continue;
+        if (o.state === 'loading' && Math.hypot(o.x - dock.x, o.z - dock.z) < 45) loading = true;
+        if (o.toId === w.toId && o.state === 'sailing') {
+          const od = Math.hypot(o.x - dock.x, o.z - dock.z);
+          if (od < dDock - 6 || (Math.abs(od - dDock) <= 6 && o.id < w.id)) closer = true;
+        }
+      }
       const wait = dDock < 100 && (loading || closer);
       let tx = dock.x, tz = dock.z;
       if (wait) {
@@ -11515,6 +11728,7 @@ function doCreateWorld() {
 let frameNo = 0;   // kare sayacı (seyrek güncellenen işler için: yelken normalleri vb.)
 loadWorlds();
 loadSettings();
+initAutoProfile();   // ilk açılış: donanım/WebGL yeteneğine göre profil (kayıtlı ayar varsa atlanır)
 applySettings();
 migrateLegacy();
 loadWorldSaves();
@@ -11968,6 +12182,9 @@ function animate() {
   lastUpd = now;
   frameNo++;
   T += dt; U.uTime.value = T;
+  _commitPixelRatio();                                 // bekleyen çözünürlük değişimini RENDER ÖNCESİ uygula (siyah kare yok)
+  if (renderer.info) renderer.info.reset();            // bu karenin GPU sayaçlarını sıfırla
+  const _cpu0 = performance.now();                     // CPU ana-thread süresi ölçümü başlar
   updateMoneyAnim(dt);                                // kasa sayacı (menüde de akar)
   if (SETTINGS.fps) updateFPS(dt);
   updateEnvironment(dt);
@@ -12069,6 +12286,11 @@ function animate() {
     renderer.autoClear = true;
   }
   renderMiniViews(dt);   // modal mini görüntüleyicileri yalnız görünürken çizilir
+  // ----- KENDİ KENDİNİ OPTİMİZE EDEN KATMAN -----
+  const _cpuMs = performance.now() - _cpu0;             // JS + render komut gönderim süresi
+  DYN.cpuMs = _cpuMs;
+  updateDynamicRes(dt);                                 // gerekirse çözünürlüğü kademeli ayarla
+  perfFrame(dt, _cpuMs);                                // performans paneli (kapalıysa no-op)
 }
 animate();
 // Otomatik kayıt: oyun sırasında 60 sn'de bir. JSON.stringify ana iş parçacığını meşgul

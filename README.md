@@ -232,6 +232,15 @@ Kare başına CPU maliyeti düşük tutulur:
 
 Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açıkken 4 saniye boyunca görünür (`flashItemHud`).
 
+### Kalite profilleri, dinamik çözünürlük ve performans paneli (v30)
+
+Grafik ayarlarına **Kalite Profili** eklendi (`GFX_PROFILES`, `applyGfxProfile`): **Yüksek Performans** (verimli render, görsel kalite korunur), **Dahili GPU** (entegre GPU'da gereksiz GPU/CPU yükünü azaltır — düşük kalite DEMEK DEĞİLDİR; tüm güneş/ay efektleri açık kalır), **Ultra Görsel**, **Özel**. Bir bireysel ayar değiştirilince profil otomatik «Özel»e düşer → kullanıcı kontrolü korunur.
+
+- **Donanım algılama** (`detectHardware`): `WEBGL_debug_renderer_info` ile gerçek GPU adı, WebGL2 ve `MAX_TEXTURE_SIZE` okunur. İlk açılışta (kayıtlı ayar yoksa) `initAutoProfile` uygun profili seçer; mevcut kullanıcının kayıtlı ayarlarına dokunulmaz. «🔍 Donanıma Göre Optimize Et» düğmesi algılamayı elle tetikler.
+- **Dinamik çözünürlük** (`updateDynamicRes` + `DYN`): `renderer.setPixelRatio` başlangıçta tam (×1.0). Yalnız FPS uzun süre (<45) düşük VE darboğaz GPU ise (CPU payı kare süresinin <%55'i) 0.05 adımlarla iner (en çok %60); FPS >57 olunca yavaşça geri çıkar. Cooldown salınımı önler. 30/50 FPS sınırında devre dışı. «Dinamik Çözünürlük: Kapalı» ile sabitlenebilir; post-processing (`resizeAtmosphere`) da ölçeklenir.
+- **Performans paneli** (`#perfPanel`, varsayılan KAPALI, 2 Hz): anlık/ortalama FPS, **1% low**, kare süresi, **CPU ana iş parçacığı süresi**, draw call, üçgen, görünür/kayıtlı nesne, aktif parçacık, doku/geometri, render çözünürlüğü + pixel ratio, dinamik ölçek, aktif post-process pass sayısı, JS heap (destekleniyorsa). Veriler `renderer.info`'dan (`autoReset=false; kare başına bir kez reset`) ve `CULL`'dan gelir.
+- **CPU hot-path**: `updateShip` ada çarpışmasında **geniş-faz** erken çıkış (`I.broadR` = ada merkezinden kıyıya/iskele ucuna en büyük uzaklık → iskele ucu asla atlanmaz), paylaşımlı `SHIP_PROBES` sabiti, bayrak deformasyonu 30 Hz (buffer yüklemesi ↓); işçi AI'da kare başına `filter/some` tahsisi kaldırıldı. **WebGL context-loss/restore** dinleyicileri eklendi (sürücü sıfırlamasında oyun donmaz).
+
 ### Görünürlük (void) sistemi — `CULL`
 
 Adalar, hazineler, yunuslar, martılar ve balık sürüleri **tek bir görünürlük kayıt defterinden** geçer. Her karede yalnızca **bir** frustum hesabı yapılır ve her nesne için sırayla şu üç eleme uygulanır:
