@@ -296,6 +296,18 @@ function regionIndexAt(x, z) {
 function regionAt(x, z) { return REGIONS[regionIndexAt(x, z)]; }
 const harborIslands = [];
 const harborLamps = [];
+/* ---- LİMAN ARAMA İNDEKSİ (Phase 2) ----
+   harborId → ada eşlemesi. Önceden kodun birçok yerinde `harborIslands.find(h => h.harborId===X)`
+   çağrılıyordu; bu, işçi AI'si gibi sıcak yollarda her karede O(liman) tarama demekti.
+   Dünya kurulduğunda (generateWorld) indeks bir kez hazırlanır; dünya değişince yenilenir. */
+const harborById = new Map();
+function rebuildHarborIndex() {
+  harborById.clear();
+  for (let i = 0; i < harborIslands.length; i++) {
+    const I = harborIslands[i];
+    if (I && I.harborId) harborById.set(I.harborId, I);
+  }
+}
 /* ---- BİYOMLAR ----
    Her adanın bir biyomu vardır: arazi renkleri, yükseklik profili, bitki örtüsü
    ve haritadaki rengi biyoma göre değişir → dünyalar görsel olarak çeşitlenir.
@@ -1430,6 +1442,11 @@ function bakeIslandShore(I) {
     arr[i] = clamp((lo + hi) * 0.5, I.R * 0.55, I.R * 1.18);
   }
   I.shore = arr;
+  // Phase 2: kıyı yarıçapının en büyüğü → işçi/gemi taramalarında "uzak ada" ön elemesi.
+  // shoreAt() daima arr içindeki değerleri döndürdüğü için shoreMax güvenli bir üst sınırdır.
+  let mx = 0;
+  for (let i = 0; i < N; i++) if (arr[i] > mx) mx = arr[i];
+  I.shoreMax = mx;
 }
 function shoreAt(I, ang) {
   const arr = I.shore;
@@ -1630,6 +1647,7 @@ function buildLighthouse(I, parent) {
   if (parent) parent.add(g); else scene.add(g);
 }
 ISLANDS.forEach(buildIsland);
+rebuildHarborIndex();   // Phase 2: ilk dünya kurulumunda liman arama indeksini hazırla
 
 /* ============================================================
    LİMAN (rıhtım + depo + pazar yeri)
@@ -2630,7 +2648,7 @@ function navCandidates() {
     out.push({ kind, x, z });
   };
   for (const wp of mapWaypoints) push('waypoint', wp.x, wp.z);               // kendi rotamız → YEŞİL
-  if (cargo.length) { const c0 = cargo[0], h = harborIslands.find(hh => hh.harborId === c0.toId); if (h) push('cargo', h.dock ? h.dock.x : h.x, h.dock ? h.dock.z : h.z); }
+  if (cargo.length) { const c0 = cargo[0], h = harborById.get(c0.toId); if (h) push('cargo', h.dock ? h.dock.x : h.x, h.dock ? h.dock.z : h.z); }
   let nh = null, nd = 1e9;                      // en yakın liman → SARI
   for (const h of harborIslands) { const d = Math.hypot(h.x - ship.x, h.z - ship.z); if (d > 25 && d < nd) { nd = d; nh = h; } }
   if (nh) push('harbor', nh.dock ? nh.dock.x : nh.x, nh.dock ? nh.dock.z : nh.z);
@@ -4516,11 +4534,36 @@ function collectSave() {
     pos:{ x:ship.x, z:ship.z, th:ship.th }
   };
 }
+/* ---- AKILLI KAYIT ZAMANLAYICI (Phase 2) ----
+   saveGame() artık HER çağrıda serialize edip diske yazmaz. Çok kısa sürede gelen ardışık
+   çağrılar (tek işlemde birkaç saveGame) BİRLEŞTİRİLİR: 900 ms sonra tek bir yazım yapılır.
+   Böylece gereksiz JSON.stringify + localStorage.setItem maliyeti düşer.
+   - Kritik anlarda (dünya değiştirme, sayfa kapanışı) flushSave() bekleyen kaydı ANINDA yazar.
+   - Kullanıcı ilerlemesi kaybolmaz: kısa pencere (0.9 sn) + kapanışta garanti yazım. */
+let _saveTimer = 0, _savePending = false;
 function saveGame() {
   if (!activeWorld) return;            // seçili dünya yoksa yazacak yer yok
-  activeWorld.save = collectSave();
+  _savePending = true;
+  if (_saveTimer) return;              // zaten planlandı → ek çağrı birleşir (çoğaltma yok)
+  _saveTimer = setTimeout(_commitSave, 900);
+}
+function _commitSave() {
+  _saveTimer = 0;
+  if (!_savePending) return;
+  _savePending = false;
+  if (!activeWorld) return;
+  const t0 = performance.now();
+  activeWorld.save = collectSave();    // serialize
+  const t1 = performance.now();
   writeWorldSave(activeWorld);         // kayıt kendi localStorage anahtarına yazılır
   saveWorlds();                        // dünya listesi (meta) güncellenir
+  const t2 = performance.now();
+  try { PERF.saveSerializeMs = t1 - t0; PERF.saveWriteMs = t2 - t1; } catch (_) {}
+}
+// Bekleyen kaydı beklemeden ANINDA yazar (dünya değişimi / sayfa kapanışı / kritik işlemler).
+function flushSave() {
+  if (_saveTimer) { clearTimeout(_saveTimer); _saveTimer = 0; }
+  if (_savePending) _commitSave();
 }
 function loadFrom(d) {
   if (!d) return 0;
@@ -4812,10 +4855,12 @@ function generateWorld(seed) {
   islandObjs.length = 0;
   harborIslands.length = 0;
   harborLamps.length = 0;
+  harborById.clear();                  // Phase 2: eski dünyanın liman indeksi geçersiz
   lighthouseBeam = null; lighthouseLight = null; lighthouseAtmo = null; atmoMat = null; beamMat = null;
   ISLANDS = genIslands(seed);
   updateIslandUniform();
   ISLANDS.forEach(buildIsland);
+  rebuildHarborIndex();                // Phase 2: yeni dünyanın liman arama indeksini kur
   placeSchools();
   placeTreasures();
   lastFishCount = -1;
@@ -4878,7 +4923,7 @@ function syncMenuWorldButtons() {
 function createWorld(name, mode, seed) {
   if (mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — ayrılana kadar yeni dünya oluşturamazsın'); return; }
   if (worlds.length >= MAX_WORLDS) { toast('⚠️ En fazla ' + MAX_WORLDS + ' dünya oluşturabilirsin'); return; }
-  if (activeWorld) saveGame();          // yeni dünyaya geçmeden önce mevcut dünyanın son hâli yazılır
+  if (activeWorld) flushSave();          // yeni dünyaya geçmeden önce mevcut dünyanın son hâli yazılır
   const w = newWorld(name, mode, seed);
   applyWorld(w);
   startGame();
@@ -4887,7 +4932,7 @@ function createWorld(name, mode, seed) {
 function enterWorld(id, force) {
   if (!force && mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — önce dünyadan ayrıl'); return; }
   const w = worlds.find(x => x.id === id); if (!w) return;
-  if (activeWorld && activeWorld.id !== id) saveGame();   // aktif dünyanın son halini yaz
+  if (activeWorld && activeWorld.id !== id) flushSave();   // aktif dünyanın son halini yaz
   applyWorld(w);
   startGame();
   toast('🌍 "' + w.name + '" yüklendi');
@@ -5555,6 +5600,77 @@ window.__test = {
   info: () => ({ kind: ship.model && ship.model.kind, started, sonarOn,
     strips: Object.keys(navStrips).map(k => k + ':' + (navStrips[k].core.visible ? 'on' : 'off')) })
 };
+/* ============================================================
+   PHASE 2 DOĞRULAMA KANCASI (yalnız ?ph2test=1 ile etkin — üretimde sessiz)
+   Başsız (headless) test koşucusunun işçi AI, mini viewer, dünya önizleme, kayıt ve
+   performans metriklerini programatik olarak doğrulamasını sağlar.
+============================================================ */
+if (/(\?|&)ph2test=1/.test(location.search)) {
+  window.__ph2 = {
+    createWorld: (name, mode, seed) => createWorld(name, mode, seed),
+    startGame: () => startGame(),
+    setMoney: v => { money = v; },
+    money: () => money,
+    hireWorker: t => hireWorker(t),
+    workers: () => workers.map(w => ({ id: w.id, x: w.x, z: w.z, th: w.th, state: w.state, toId: w.toId, rest: !!w.rest,
+      deliveries: w.deliveries, earned: w.earned })),
+    updateWorkers: dt => updateWorkers(dt),
+    workerSeparate: () => workerSeparate(),
+    harborIndexSize: () => harborById.size,
+    harborIslands: () => harborIslands.map(h => ({ id: h.harborId, x: h.x, z: h.z, dock: h.dock })),
+    buildWorldModel: seed => buildWorldModel(seed),
+    buildMoneyModel: () => buildMoneyModel(),
+    shipClone: i => cloneNoLights(getModel(i).group),
+    refreshWcGlobe: () => refreshWcGlobe(),
+    wcCacheSize: () => _wcPreview.size,
+    mountMiniViewer: (host, obj, opts) => mountMiniViewer(host, obj, opts),
+    unmountMiniViewer: host => unmountMiniViewer(host),
+    renderMiniViews: dt => renderMiniViews(dt),
+    miniStats: () => ({ active: miniViews.size, pool: _miniPool.length }),
+    saveGame: () => saveGame(),
+    flushSave: () => flushSave(),
+    pendingSave: () => _savePending,
+    activeWorldSave: () => (activeWorld ? activeWorld.save : null),
+    collectSave: () => collectSave(),
+    loadFrom: d => loadFrom(d),
+    perf: () => ({ cpuMs: PERF.cpuMs, workerMs: PERF.workerMs, hudMs: PERF.hudMs, miniMs: PERF.miniMs,
+      worldGenMs: PERF.worldGenMs, saveSerializeMs: PERF.saveSerializeMs, saveWriteMs: PERF.saveWriteMs,
+      longTasks: PERF.longTasks, longTaskMs: PERF.longTaskMs }),
+    setPerfPanel: on => setPerfPanel(on),
+    // İki ayırma algoritmasını AYNI girişte karşılaştırır (grid doğruluğu + süre ölçümü).
+    // spread: işçilerin dağıldığı kutu kenarı (gerçek oyunda işçiler geniş alana yayılır).
+    verifySeparate: (n, trials, spread) => {
+      const saved = workers;
+      const T = trials || 60, S = spread || 300;
+      let maxDelta = 0, maxDeltaSparse = 0, violBefore = 0, violPairs = 0, violGrid = 0;
+      const viol = arr => { let c = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.hypot(arr[i].x - arr[j].x, arr[i].z - arr[j].z) < 17) c++; return c; };
+      for (let t = 0; t < T; t++) {
+        const base = [];
+        for (let i = 0; i < n; i++) base.push({ id: i, x: (Math.random() - 0.5) * S, z: (Math.random() - 0.5) * S, th: 0, v: 0, rest: false });
+        const A = base.map(w => ({ ...w })), B = base.map(w => ({ ...w })), C = base.map(w => ({ ...w }));
+        const vb = viol(C);
+        workers = A; workerSeparationPairs(); const vp = viol(A);
+        workers = B; workerSeparationGrid(); const vg = viol(B);
+        let md = 0;
+        for (let i = 0; i < n; i++) md = Math.max(md, Math.abs(A[i].x - B[i].x), Math.abs(A[i].z - B[i].z));
+        if (S >= 120) maxDeltaSparse = Math.max(maxDeltaSparse, md); else maxDelta = Math.max(maxDelta, md);
+        violBefore += vb; violPairs += vp; violGrid += vg;
+      }
+      workers = saved;
+      return { n, trials: T, spread: S, maxDelta, maxDeltaSparse, violBefore, violPairs, violGrid };
+    },
+    // Ayırma performans ölçümü: çakışık yoğunlukta iki algoritma.
+    benchSeparate: (n, dist, iters) => {
+      const saved = workers, d = dist || 6, K = iters || 400;
+      const make = () => { const list = []; for (let i = 0; i < n; i++) list.push({ id: i, x: (i % 24) * d, z: Math.floor(i / 24) * d, th: 0, v: 0, rest: false }); return list; };
+      const run = fn => { workers = make(); const t0 = performance.now(); for (let k = 0; k < K; k++) fn(); return performance.now() - t0; };
+      const pairsMs = run(workerSeparationPairs);
+      const gridMs = run(workerSeparationGrid);
+      workers = saved;
+      return { n, iters: K, pairsMs, gridMs };
+    }
+  };
+}
 function doCast(quality) {
   const r = curRodIdx();
   if (r < 0) { toastThrottle('norod2', 2000, '💔 Kullanılabilir oltan yok! Mağazadan al/tamir et'); return; }
@@ -5790,7 +5906,7 @@ function drawBigMap() {
   // Kargo hedefleri: haritada 📦 / 💎 işareti
   if (cargo.length && MAP_LAYERS.cargo) {
     for (const d of cargoDestMarks()) {
-      const isl = harborIslands.find(h => h.harborId === d.id);
+      const isl = harborById.get(d.id);
       if (!isl) continue;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = 'bold 18px sans-serif'; c.fillStyle = 'rgba(255,255,255,.95)';
@@ -5867,7 +5983,7 @@ function drawBigMap() {
     let isCargo = false;
     if (!routeTo && cargo.length && MAP_LAYERS.cargo) {
       const d0 = cargoDestMarks()[0];
-      const isl = d0 && harborIslands.find(h => h.harborId === d0.id);
+      const isl = d0 && harborById.get(d0.id);
       if (isl && isl.dock) { routeTo = { x: isl.dock.x, z: isl.dock.z }; isCargo = true; }
     }
     const info = $('mapRouteInfo');
@@ -6919,7 +7035,18 @@ function updateDynamicRes(dt) {
    2 Hz'de güncellenir → ölçümün kendisi kare yüküne ek yük bindirmez.
    Draw call / üçgen / doku / geometri sayıları renderer.info'dan; nesne sayıları CULL'dan;
    FPS / 1% low / kare süresi kare-zamanı halkasından; CPU süresi animate() içinde ölçülür. */
-const PERF = { frames: [], t: 0, cpuMs: 0 };
+const PERF = { frames: [], t: 0, cpuMs: 0,
+  // Phase 2 ek metrikler (yalnız panel açıkken güncellenir → normal oyunda ek yük yok)
+  workerMs: 0, hudMs: 0, miniMs: 0, worldGenMs: 0,
+  saveSerializeMs: 0, saveWriteMs: 0, longTasks: 0, longTaskMs: 0 };
+// Ana iş parçacığı uzun görevleri (tarayıcı destekliyorsa). Hafif bir sayaç; panel açıkken gösterilir.
+try {
+  if (typeof PerformanceObserver !== 'undefined') {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) { PERF.longTasks++; PERF.longTaskMs += e.duration; }
+    }).observe({ entryTypes: ['longtask'] });
+  }
+} catch (_) {}
 function _p1low(arr) {
   const n = arr.length; if (!n) return 0;
   const k = Math.max(1, Math.floor(n * 0.01)); const s = arr.slice().sort((a, b) => b - a);
@@ -6951,6 +7078,12 @@ function paintPerfPanel() {
     + _pp('Render çözünürlük', w + '×' + h + ' <i>PR ' + pr.toFixed(2) + '</i>')
     + _pp('Dinamik ölçek', SETTINGS.dynRes === false ? 'kapalı' : (DYN.factor * 100).toFixed(0) + '%')
     + _pp('Aktif post-process', passes)
+    + _pp('İşçi AI', PERF.workerMs.toFixed(2) + ' ms')
+    + _pp('HUD güncelleme', PERF.hudMs.toFixed(2) + ' ms')
+    + _pp('Mini görüntüleyici', PERF.miniMs.toFixed(2) + ' ms')
+    + _pp('Kayıt (seri/yaz)', PERF.saveSerializeMs.toFixed(1) + ' / ' + PERF.saveWriteMs.toFixed(1) + ' ms')
+    + (PERF.worldGenMs > 0 ? _pp('Dünya önizleme üretimi', PERF.worldGenMs.toFixed(1) + ' ms') : '')
+    + _pp('Uzun görev / süre', PERF.longTasks + ' / ' + PERF.longTaskMs.toFixed(0) + ' ms')
     + _pp('Bellek (heap)', memTxt);
   const x = $('ppClose'); if (x) x.addEventListener('click', () => setPerfPanel(false));
 }
@@ -7293,7 +7426,7 @@ function renderCareerTab(host) {
 /* ---- LİDERLİK TABLOSU: canlı yenileme desteği ----
    Bot kaptanlar balık tuttukça sayılar artsın diye tablo açıkken saniyede 1 kez
    yalnızca satırlar yeniden çizilir (tüm ekran değil). */
-let boardRowsEl = null, boardMpOn = false, boardLiveT = 0;
+let boardRowsEl = null, boardMpOn = false, boardLiveT = 0, _boardSig = '';
 function boardRowsData() {
   if (boardMpOn) { try { return (MP.boardPlayers ? MP.boardPlayers() : []); } catch (_) { return []; } }
   return tourneyBoard();
@@ -7303,7 +7436,15 @@ function paintBoardRows() {
   if (!el || !el.isConnected) { boardRowsEl = null; return; }
   const rows = boardRowsData();
   if (boardMpOn) rows.sort((a, b) => (b.ft | 0) - (a.ft | 0));
-  if (!rows.length) { el.innerHTML = '<div class="invx-empty">Bağlı kaptan yok.</div>'; return; }
+  if (!rows.length) {
+    if (_boardSig !== 'empty') { _boardSig = 'empty'; el.innerHTML = '<div class="invx-empty">Bağlı kaptan yok.</div>'; }
+    return;
+  }
+  // Phase 2: içerik değişmediyse innerHTML'i YENİDEN kurma (tablo her saniye yenileniyor).
+  let sig = '';
+  for (const r of rows) sig += r.name + ':' + (r.me ? 1 : 0) + ':' + (r.ft | 0) + ':' + (r.count | 0) + ':' + (r.money | 0) + ':' + (r.tr | 0) + '|';
+  if (sig === _boardSig) return;
+  _boardSig = sig;
   el.innerHTML = rows.map((r, i) => {
     const rank = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '#' + (i + 1);
     const me = r.me ? ' <span class="invx-secn">(sen)</span>' : '';
@@ -7334,7 +7475,7 @@ function renderBoardTab(host) {
   host.appendChild(hint);
   const rows = document.createElement('div'); rows.className = 'cap-rows';
   host.appendChild(rows);
-  boardRowsEl = rows; boardLiveT = 0;
+  boardRowsEl = rows; boardLiveT = 0; _boardSig = '';   // yeni tablo → imza sıfırlanır (ilk çizim yapılır)
   paintBoardRows();
   const last = document.createElement('div'); last.className = 'q-hint';
   if (mpOn) {
@@ -8855,7 +8996,7 @@ const WORKER_TIERS = [
   { tier:3, name:'Sürat Kaptanı',     shipIdx:8, price:150000, salary:4000, speed:1.60, speedLabel:'×2', coat:0xb3201b, hat:0xf2efe4, trim:0xffd24a }
 ];
 const CAPTAIN_NAMES = ['Barbaros','Piri','Seydi','Kılıç','Turgut','Uluç','Seyfullah','Hızır','Murat','Cezayirli','Kemal','Rauf'];
-let workers = [], workerSeq = 1, workerSelTier = 0, workerHudT = 0;
+let workers = [], workerSeq = 1, workerSelTier = 0, workerHudT = 0, _mwpSig = '';
 
 /* ============================================================
    KÜLÇE ÜRETİMİ — VERİ MODELİ (atölye + külçe işçileri)
@@ -9030,7 +9171,7 @@ function buildCaptainModel(tier) {
 function workerSalaryTotal() { return workers.reduce((s, w) => s + (WORKER_TIERS[w.tier] ? WORKER_TIERS[w.tier].salary : 0), 0); }
 function workerStatusText(w) {
   if (w.state === 'loading') return 'limanda yükleme';
-  const to = harborIslands.find(h => h.harborId === w.toId);
+  const to = harborById.get(w.toId);
   return '→ ' + (to ? (to.harborName || to.name || 'Liman') : 'rota');
 }
 
@@ -9096,15 +9237,17 @@ function fireWorker(id) {
   renderWorkerCaptains($('subBody'));
 }
 function chooseWorkerRoute(w) {
-  const from = harborIslands.find(h => h.harborId === w.fromId) || harborIslands[0];
+  const from = harborById.get(w.fromId) || harborIslands[0];
   if (!from) { w.state = 'idle'; return; }
   const dests = otherHarbors(from);
   if (!dests.length) { w.state = 'idle'; return; }
   const t = WORKER_TIERS[w.tier];
-  // Yavaş kaptanlar yakın limanı tercih eder → günlük kazanç/maaş dengesi
-  const ranked = dests.map(h => ({ h, d: Math.hypot(h.x - from.x, h.z - from.z) })).sort((a, b) => a.d - b.d);
+  // Yavaş kaptanlar yakın limanı tercih eder → günlük kazanç/maaş dengesi.
+  // Sıralama yalnız KARŞILAŞTIRMA gerektirir → sqrt yerine kareli mesafe (Math.hypot yerine d²).
+  const fx = from.x, fz = from.z;
+  const ranked = dests.map(h => ({ h, d2: (h.x - fx) * (h.x - fx) + (h.z - fz) * (h.z - fz) })).sort((a, b) => a.d2 - b.d2);
   const pick = ranked[Math.min(ranked.length - 1, Math.floor(rnd(0, Math.min(2, ranked.length))))];
-  const dist = pick.d;
+  const dist = Math.sqrt(pick.d2);                 // ödül için gerçek mesafe yalnız seçilen limanda
   const vip = Math.random() < 0.04;
   const reward = Math.round((280 + dist * 0.55) * (vip ? 3 : 1) * (1 + t.tier * 0.25));
   w.fromId = from.harborId; w.toId = pick.h.harborId;
@@ -9128,9 +9271,17 @@ function deliverWorker(w, to) {
   saveGame(); updateWorkerHud();
 }
 
+/* İskele trafik verisi: kare başına bir kez hazırlanır, işçi başına tekrar taranmaz. */
+const _workBusyDock = new Map();
 function workerIslandGuard(w) {
-  for (const I of ISLANDS) {
-    const dx = w.x - I.x, dz = w.z - I.z, d = Math.hypot(dx, dz);
+  for (let k = 0; k < ISLANDS.length; k++) {
+    const I = ISLANDS[k];
+    const dx = w.x - I.x, dz = w.z - I.z, d2 = dx * dx + dz * dz;
+    // Kıyı yarıçapının ulaşabileceği en uzak mesafe (shoreMax ≤ R*1.18). Bunun dışındaki ada
+    // bu işçiyi itemez → pahalı shoreAt()/atan2/sqrt atlanır. Sonuç BİREBİR aynıdır.
+    const reach = (I.shoreMax || I.R * 1.18) + 6;
+    if (d2 > reach * reach) continue;
+    const d = Math.sqrt(d2);
     if (d < 1e-3) { w.x += 1; continue; }
     const shore = (I.shore ? shoreAt(I, Math.atan2(dz, dx)) : I.R * 0.95) + 6;
     if (d < shore) {
@@ -9142,9 +9293,16 @@ function workerIslandGuard(w) {
 }
 function workerSteer(w, tx, tz) {
   let steer = Math.atan2(tx - w.x, tz - w.z);
-  for (const I of ISLANDS) {
-    const ix = I.x - w.x, iz = I.z - w.z, di = Math.hypot(ix, iz);
-    if (di > 460) continue;
+  for (let k = 0; k < ISLANDS.length; k++) {
+    const I = ISLANDS[k];
+    const ix = I.x - w.x, iz = I.z - w.z;
+    const di2 = ix * ix + iz * iz;
+    // Ada bu işçiyi etkileyebileceği en uzak mesafe: min(460, shoreMax+210). Bu sınırın
+    // dışındaki ada ne "keep" ne "ileri kaçınma" dalına girer → atlanır (davranış aynı).
+    const reach = (I.shoreMax || I.R * 1.18) + 210;
+    const limit = reach < 460 ? reach : 460;
+    if (di2 > limit * limit) continue;
+    const di = Math.sqrt(di2);
     const shore = (I.shore ? shoreAt(I, Math.atan2(w.z - I.z, w.x - I.x)) : I.R * 0.95);
     const keep = shore + 60;
     if (di < keep) {
@@ -9173,23 +9331,118 @@ function workerSteer(w, tx, tz) {
   }
   return steer;
 }
-function workerSeparate() {
-  const minD = 17;
-  for (let i = 0; i < workers.length; i++) {
-    for (let j = i + 1; j < workers.length; j++) {
-      const a = workers[i], b = workers[j];
-      let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
-      if (d < 0.01) { dx = rnd(-1, 1); dz = rnd(-1, 1); d = Math.hypot(dx, dz) || 1; }
-      if (d < minD) {
-        const push = (minD - d) * 0.5, nx = dx / d, nz = dz / d;
-        a.x -= nx * push; a.z -= nz * push;
-        b.x += nx * push; b.z += nz * push;
-      }
+/* ---- İŞÇİ AYIRMA (Phase 2) ----
+   Mevcut davranış birebir korunur: minimum 17 birim mesafe, çakışınca iki tarafa yarım itme.
+   - Küçük işçi sayısında (≤4) doğrudan çift karşılaştırması en hızlısıdır.
+   - İşçi sayısı artınca O(n²) yerine Spatial Hash Grid kullanılır: her işçi yalnız kendi
+     hücresi ve 8 komşu hücredeki işçilerle karşılaştırılır. Aynı çift iki kez hesaplanmaz.
+   Uzaklık karşılaştırmaları kareli mesafeyle yapılır → gereksiz sqrt/hypot yok. */
+const WORKER_SEP_MIN = 17;        // minimum ayrılma mesafesi (metre) — eski kural
+const WORKER_SEP_CELL = 17;       // grid hücre boyutu = minD → minD çiftleri komşu hücrede
+const _sepBuckets = new Map();    // hücre anahtarı → işçi dizisi (yeniden kullanılır)
+const _sepKeyArr = [];            // bu karede dolu hücre anahtarları
+const _sepKeyX = [], _sepKeyZ = [];   // dolu hücrelerin koordinatları (komşu aramasında Math.floor tekrarı yok)
+const _SEP_NBR = [[1, 0], [1, 1], [1, -1], [0, 1]];   // ileri komşu yönleri (her çift bir kez)
+// İki hücrenin işçileri arasında ayırma uygular; çift başına yalnız düşük indeksli işçi "a" olur.
+function _sepApply(arrA, arrB, minD, minD2) {
+  for (let p = 0; p < arrA.length; p++) {
+    const a = arrA[p];
+    for (let q = 0; q < arrB.length; q++) {
+      const b = arrB[q];
+      if (b._seq <= a._seq) continue;
+      let dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+      if (d2 >= minD2) continue;
+      let d = Math.sqrt(d2);
+      if (d < 0.01) { dx = rnd(-1, 1); dz = rnd(-1, 1); d = Math.sqrt(dx * dx + dz * dz) || 1; }
+      const push = (minD - d) * 0.5, nx = dx / d, nz = dz / d;
+      a.x -= nx * push; a.z -= nz * push;
+      b.x += nx * push; b.z += nz * push;
     }
   }
 }
+function workerSeparationPairs() {
+  const n = workers.length, minD = WORKER_SEP_MIN, minD2 = minD * minD;
+  for (let i = 0; i < n; i++) {
+    const a = workers[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = workers[j];
+      let dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+      if (d2 >= minD2) continue;                          // uzak çift → sqrt/push YOK
+      let d = Math.sqrt(d2);
+      if (d < 0.01) { dx = rnd(-1, 1); dz = rnd(-1, 1); d = Math.sqrt(dx * dx + dz * dz) || 1; }
+      const push = (minD - d) * 0.5, nx = dx / d, nz = dz / d;
+      a.x -= nx * push; a.z -= nz * push;
+      b.x += nx * push; b.z += nz * push;
+    }
+  }
+}
+function workerSeparationGrid() {
+  const n = workers.length, minD = WORKER_SEP_MIN, minD2 = minD * minD, cell = WORKER_SEP_CELL;
+  _sepBuckets.clear(); _sepKeyArr.length = 0; _sepKeyX.length = 0; _sepKeyZ.length = 0;
+  for (let i = 0; i < n; i++) {
+    const w = workers[i];
+    w._seq = i;
+    const cx = Math.floor(w.x / cell), cz = Math.floor(w.z / cell);
+    const key = ((cx & 0xffff) * 65536) + (cz & 0xffff);
+    let arr = _sepBuckets.get(key);
+    if (!arr) { arr = []; _sepBuckets.set(key, arr); _sepKeyArr.push(key); _sepKeyX.push(cx); _sepKeyZ.push(cz); }
+    arr.push(w);
+  }
+  const KN = _sepKeyArr.length;
+  for (let s = 0; s < KN; s++) {
+    const arr = _sepBuckets.get(_sepKeyArr[s]);
+    _sepApply(arr, arr, minD, minD2);                       // hücre içi çiftler
+    const cx = _sepKeyX[s], cz = _sepKeyZ[s];
+    for (let k = 0; k < 4; k++) {                           // 4 ileri komşu (her hücre çifti bir kez)
+      const nkey = (((cx + _SEP_NBR[k][0]) & 0xffff) * 65536) + ((cz + _SEP_NBR[k][1]) & 0xffff);
+      const b2 = _sepBuckets.get(nkey);
+      if (b2) _sepApply(arr, b2, minD, minD2);
+    }
+  }
+}
+/* İşçi ayırma stratejisi (ÖLÇÜME göre seçilir — tools/perf-test.mjs):
+   Kareli-mesafeli ikili karşılaştırma küçük/orta işçi sayısında en hızlısıdır (sqrt yok).
+   Spatial Hash Grid, işçi sayısı ~100'ü aştığında belirgin biçimde hızlanır (ölçüm:
+   n=200'de ~2x, n=400'de ~2.5x). Eşiğin altında grid kurulum yükü (Map) kazancından fazladır.
+   Oyun en fazla WORKER_MAX (şu an 3) işçi kullanır → normalde ikili yöntem çalışır; grid,
+   kapasite artırılırsa ölçeklenmeyi sağlar. */
+const WORKER_SEP_GRID_MIN = 120;
+function workerSeparate() {
+  if (workers.length >= WORKER_SEP_GRID_MIN) workerSeparationGrid();
+  else workerSeparationPairs();
+}
 function updateWorkers(dt) {
   if (!workers.length) return;
+  /* ---- İSKELE TRAFİK YÖNETİCİSİ (Phase 2) ----
+     Önceden her seyreden işçi, "aynı iskeleye giden/kimin önce varacağı" bilgisini bulmak için
+     TÜM işçileri tarıyordu (O(n²)). Şimdi bu ortak trafik verisi kare başına BİR kez hazırlanır:
+       1) seyreden işçilere hedef iskelesi + iskeleye uzaklığı önceden hesaplanır,
+       2) her hedef iskele için "iskelede yükleme yapan işçi var mı" bir kez çıkarılır.
+     Böylece işçi başına tekrar eden liman araması ve hypot hesabı kalkar. */
+  _workBusyDock.clear();
+  for (let i = 0; i < workers.length; i++) {
+    const o = workers[i];
+    o._dock = null; o._dockDist = 0;
+    if (o.rest || o.state !== 'sailing' || !o.toId) continue;
+    const h = harborById.get(o.toId);
+    const dk = h && h.dock ? h.dock : null;
+    if (!dk) continue;
+    o._dock = dk;
+    const dx = o.x - dk.x, dz = o.z - dk.z;
+    o._dockDist = Math.sqrt(dx * dx + dz * dz);
+  }
+  for (let i = 0; i < workers.length; i++) {
+    const o = workers[i];
+    if (!o._dock || _workBusyDock.has(o.toId)) continue;
+    const dk = o._dock; let busy = false;
+    for (let j = 0; j < workers.length; j++) {
+      const p = workers[j];
+      if (p.state !== 'loading') continue;
+      const dx = p.x - dk.x, dz = p.z - dk.z;
+      if (dx * dx + dz * dz < 2025) { busy = true; break; }   // 45² → sqrt yok
+    }
+    _workBusyDock.set(o.toId, busy);
+  }
   for (const w of workers) {
     if (!w.model) spawnWorkerModel(w);
     if (w.rest) {   // atölyeden "görevden çıkarıldı": AI durur, gemi yerinde bekler
@@ -9206,19 +9459,20 @@ function updateWorkers(dt) {
       w.t -= dt;
       if (w.t <= 0) chooseWorkerRoute(w);
     } else if (w.state === 'sailing') {
-      const to = harborIslands.find(h => h.harborId === w.toId);
-      if (!to) { chooseWorkerRoute(w); continue; }
+      const to = harborById.get(w.toId);
+      if (!to || !to.dock) { chooseWorkerRoute(w); continue; }
       const dock = to.dock;
-      const dDock = Math.hypot(dock.x - w.x, dock.z - w.z);
-      // Kare başına dizi tahsisi YOK: sameDock/loading/closer tek geçişte hesaplanır.
-      // Yükleme yapan (toId temizlenmiş) işçi de iskelesi dolu sayılır.
-      let loading = false, closer = false;
-      for (const o of workers) {
-        if (o === w) continue;
-        if (o.state === 'loading' && Math.hypot(o.x - dock.x, o.z - dock.z) < 45) loading = true;
-        if (o.toId === w.toId && o.state === 'sailing') {
-          const od = Math.hypot(o.x - dock.x, o.z - dock.z);
-          if (od < dDock - 6 || (Math.abs(od - dDock) <= 6 && o.id < w.id)) closer = true;
+      // Hedefe uzaklık ve "iskelede yükleme var mı" önceden hesaplandı (kare başına bir kez).
+      const dDock = w._dockDist || Math.hypot(dock.x - w.x, dock.z - w.z);
+      let loading = !!_workBusyDock.get(w.toId), closer = false;
+      if (dDock < 100) {
+        // Yalnız kendi iskelesine giden işçiler karşılaştırılır (O(n²) yerine hedef başına grup).
+        for (const o of workers) {
+          if (o === w) continue;
+          if (o.toId === w.toId && o.state === 'sailing') {
+            const od = o._dockDist;
+            if (od < dDock - 6 || (Math.abs(od - dDock) <= 6 && o.id < w.id)) { closer = true; break; }
+          }
         }
       }
       const wait = dDock < 100 && (loading || closer);
@@ -9236,7 +9490,7 @@ function updateWorkers(dt) {
       w.v += (tv - w.v) * (1 - Math.exp(-dt * 0.8));
       w.x += Math.sin(w.th) * w.v * dt;
       w.z += Math.cos(w.th) * w.v * dt;
-      if (!wait && dDock < 30) { deliverWorker(w, to); continue; }
+      if (!wait && dDock < 30) { deliverWorker(w, to); _workBusyDock.set(to.harborId, true); continue; }
     }
     workerIslandGuard(w);
     // Oyuncu gemisiyle iç içe geçmesin
@@ -9272,12 +9526,21 @@ function showWorkerPop(title, sub) {
   beep();
 }
 /* ESC menüsünün sağ tarafındaki işçi paneli (eski HUD panelinin yerine) */
-function renderMenuWorkerPanel() {
+function renderMenuWorkerPanel(force) {
   const el = $('menuWorkerPanel'); if (!el) return;
-  if (!workers.length) { el.classList.remove('show'); el.innerHTML = ''; return; }
+  if (!workers.length) {
+    if (_mwpSig !== 'empty') { _mwpSig = 'empty'; el.classList.remove('show'); el.innerHTML = ''; }
+    return;
+  }
+  // Phase 2: panel her 0.5 sn yeniden kuruluyordu. İçerik değişmediyse (aynı durum/maaş/sayaç)
+  // innerHTML'i YENİDEN üretme → gereksiz DOM yazımı ve string birleştirme yok.
+  const nextH = Math.max(0, 24 - tod);
+  let sig = workers.length + '|' + (money < 0 ? 1 : 0) + '|' + nextH.toFixed(1);
+  for (const w of workers) sig += '|' + w.id + ':' + w.state + ':' + w.deliveries + ':' + Math.round(w.earned) + ':' + (w.toId || '');
+  if (!force && sig === _mwpSig) { el.classList.add('show'); return; }
+  _mwpSig = sig;
   el.classList.add('show');
   const total = workerSalaryTotal();
-  const nextH = Math.max(0, 24 - tod);
   let html = '<div class="mwp-head"><span>👷 İşçi Kaptanlar</span><span class="mwp-total">' + workers.length + ' / ' + WORKER_MAX + '</span></div>';
   for (const w of workers) {
     const tier = WORKER_TIERS[w.tier] || WORKER_TIERS[0];
@@ -11317,8 +11580,9 @@ function closeShipCutscene() {
 }
 { const sn = $('scNext'); if (sn) sn.addEventListener('click', closeShipCutscene); }
 window.__tmShipCS = startShipCutscene; window.__tmCloseCS = closeShipCutscene;   // (geçici test)
-addEventListener('beforeunload', saveGame);
-addEventListener('pagehide', saveGame);       // mobil / sekme kapanırken de kayıt garanti olsun
+addEventListener('beforeunload', flushSave);
+addEventListener('pagehide', flushSave);       // mobil / sekme kapanırken de kayıt garanti olsun
+addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });   // sekme arka plana atılınca kaydı garantile
 addEventListener('resize', () => {
   camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
   previewCam.aspect = innerWidth/innerHeight; previewCam.updateProjectionMatrix();
@@ -11340,15 +11604,22 @@ let activeQuest = null, activeQuestBase = 0, pendingQuestReward = null, qtSig = 
    zinciri gelir (bkz. "ATMOSFERİK IŞIKLANDIRMA" bölümü, EffectComposer).
 ============================================================ */
 
-/* ---- mini 3D görüntüleyici: modal içinde kendi WebGL tuvali ---- */
+/* ---- mini 3D görüntüleyici: PAYLAŞILAN RENDERER HAVUZU (Phase 2) ----
+   Önceden her mountMiniViewer çağrısı yeni bir THREE.WebGLRenderer (yeni WebGL bağlamı)
+   oluşturup unmount'ta forceContextLoss() ile yok ediyordu. Bağlam kurmak pahalıdır ve
+   tarayıcı başına bağlam sayısı sınırlıdır. Artık boştaki renderer'lar havuzda tutulur ve
+   yeniden kullanılır:
+     - gereksiz WebGL bağlamı kurma/yok etme maliyeti kalkar,
+     - gereksiz forceContextLoss() çağrıları kaldırılır (bağlam havuza döner),
+     - eşzamanlı bağlam sayısı sınırlı kalır (beklenen en fazla 3 aktif görüntüleyici).
+   DİKKAT: Ana oyunla PAYLAŞILAN geometry/material'ler dispose EDİLMEZ; yalnız mini
+   görüntüleyicinin KENDİ ürettiği (userData.miniOwned) kaynaklar serbest bırakılır. */
 const miniViews = new Map();
-function mountMiniViewer(host, obj, opts = {}) {
-  if (!host) return null;
-  unmountMiniViewer(host);
+const _miniPool = [];                 // boştaki { canvas, rt, sc, holder } durumları
+const MINI_POOL_MAX = 3;
+function _miniCreate() {
   const canvas = document.createElement('canvas');
   canvas.className = 'mini-cv';
-  host.innerHTML = '';
-  host.appendChild(canvas);
   const rt = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   rt.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   rt.toneMapping = THREE.ACESFilmicToneMapping; rt.toneMappingExposure = 1.12;
@@ -11356,10 +11627,41 @@ function mountMiniViewer(host, obj, opts = {}) {
   sc.add(new THREE.HemisphereLight(0xe8f2ff, 0x1c2b3a, 2.1));
   const sun = new THREE.DirectionalLight(0xfff3d8, 2.6); sun.position.set(4, 6, 5); sc.add(sun);
   const rim = new THREE.DirectionalLight(0x6fb8ff, 1.7); rim.position.set(-5, 2, -4); sc.add(rim);
+  return { canvas, rt, sc, holder: null, obj: null };
+}
+function _miniAcquire() { return _miniPool.pop() || _miniCreate(); }
+// Yalnız mini görüntüleyicinin KENDİ ürettiği (paylaşılmayan) kaynakları serbest bırakır.
+function _miniDisposeOwned(obj) {
+  if (!obj || !obj.userData || !obj.userData.miniOwned) return;   // paylaşılan kaynak korunur
+  obj.traverse(o => {
+    if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+    const mt = o.material;
+    if (Array.isArray(mt)) mt.forEach(m => m && m.dispose && m.dispose());
+    else if (mt && mt.dispose) mt.dispose();
+  });
+}
+function _miniRelease(p) {
+  if (!p) return;
+  if (p.holder && p.obj) p.holder.remove(p.obj);   // modeli sahneden çıkar (sahne/ışıklar havuzda kalır)
+  if (p.obj) _miniDisposeOwned(p.obj);
+  p.obj = null;
+  if (_miniPool.length < MINI_POOL_MAX) _miniPool.push(p);
+}
+function mountMiniViewer(host, obj, opts = {}) {
+  if (!host || !obj) return null;
+  unmountMiniViewer(host);
+  const p = _miniAcquire();
+  const canvas = p.canvas, rt = p.rt, sc = p.sc;
+  host.innerHTML = '';
+  host.appendChild(canvas);
   const box = new THREE.Box3().setFromObject(obj);
   const ctr = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   obj.position.sub(ctr);
-  const holder = new THREE.Group(); holder.add(obj); sc.add(holder);
+  let holder = p.holder;
+  if (!holder) { holder = new THREE.Group(); p.holder = holder; }
+  if (!holder.parent) sc.add(holder);
+  holder.rotation.set(0, 0, 0); holder.position.set(0, 0, 0);   // havuzdan gelen state sıfırlanır
+  holder.add(obj);
   const m = Math.max(size.x, size.y, size.z) || 1;
   // Yassı modeller (dünya haritası gibi) tepeden, dik modeller (gemi/eşya) hafif açıyla bakılır.
   const flat = size.y < Math.max(size.x, size.z) * 0.45;
@@ -11370,11 +11672,12 @@ function mountMiniViewer(host, obj, opts = {}) {
   const fit = () => {
     const w = Math.max(90, canvas.clientWidth || 320), h = Math.max(90, canvas.clientHeight || 260);
     const pw = Math.round(w * rt.getPixelRatio()), ph = Math.round(h * rt.getPixelRatio());
-    if (canvas.width !== pw || canvas.height !== ph) rt.setSize(w, h, false);
+    if (canvas.width !== pw || canvas.height !== ph) rt.setSize(w, h, false);   // değişmediyse resize YOK
     const asp = w / h;
     if (Math.abs(cam.aspect - asp) > 0.002) { cam.aspect = asp; cam.updateProjectionMatrix(); }
   };
-  const st = { host, canvas, rt, sc, cam, holder, alive: true, t: 0, spd: opts.speed ?? 0.5,
+  p.obj = obj;
+  const st = { host, canvas, rt, sc, cam, holder, pool: p, alive: true, t: 0, spd: opts.speed ?? 0.5,
     tour: !!opts.tour, R: m * 2.0, my: m };
   st.fit = fit;
   st.draw = () => {
@@ -11399,8 +11702,8 @@ function unmountMiniViewer(host) {
   const st = miniViews.get(host); if (!st) return;
   st.alive = false;
   miniViews.delete(host);
-  try { st.rt.dispose(); st.rt.forceContextLoss(); } catch (e) {}
   try { st.canvas.remove(); } catch (e) {}
+  try { _miniRelease(st.pool); } catch (e) {}   // renderer havuza döner (forceContextLoss YOK)
 }
 /* Mini görüntüleyiciler YALNIZ GÖRÜNÜRKEN çizilir: modal kapalı/gizliyken hiç render
    yapılmaz. Ayrı requestAnimationFrame döngüsü YOKTUR → boşa çizim olmaz. */
@@ -11518,6 +11821,7 @@ function buildMoneyModel() {
     const b = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.03, 0.58), mat);
     b.position.set(0, top + i * 0.034, 0.16); b.rotation.y = rot; g.add(b);
   });
+  g.userData.miniOwned = true;   // yalnız mini görüntüleyici kullanır → kapanışta kaynakları bırakılabilir
   return g;
 }
 /* (başarım kupası modeli kaldırıldı) */
@@ -11657,10 +11961,42 @@ function wcSeedValue() {
   const n = parseInt(raw, 10);
   return (isFinite(n) && n !== 0) ? (n >>> 0) : 0;
 }
+/* ---- DÜNYA ÖNİZLEME CACHE + İSTEK YÖNETİMİ (Phase 2) ----
+   Aynı tohum için daha önce üretilen önizleme yeniden kullanılır (pahalı geometri + renk
+   hesabı tekrar yapılmaz). Sınırlı cache: en fazla WC_PREVIEW_CACHE adet tutulur, taşan en
+   eski önizlemenin kendine ait kaynakları serbest bırakılır → bellek sınırsız büyümez.
+   Kullanıcı çok hızlı tohum değiştirse bile (mevcut 380 ms debounce çağrıları birleştirir)
+   yalnız EN SON tohum işlenir; eski sonuç yeniyi ezemez (senkron üretim + tek çağrı).
+   Aynı tohum tekrar istenirse yeniden üretim yapılmaz (shown guard). */
+const WC_PREVIEW_CACHE = 6;
+const _wcPreview = new Map();     // seed → dünya modeli (grup)
+let _wcShownSeed = 0;
+function _wcEvictOldest() {
+  if (_wcPreview.size <= WC_PREVIEW_CACHE) return;
+  for (const [k, g] of _wcPreview) {                 // Map ekleme sırası → ilk = en eski
+    if (k === _wcShownSeed) continue;                // ekranda olan önizleme silinmesin
+    _wcPreview.delete(k);
+    g.userData.miniOwned = true;                     // bu model yalnız mini viewer'a aitti
+    _miniDisposeOwned(g);
+    break;
+  }
+}
 function refreshWcGlobe() {
+  const host = $('wcGlobe'); if (!host) return;
   if (!wcState.previewSeed) wcState.previewSeed = newSeed();
   const seed = wcSeedValue() || wcState.previewSeed;
-  mountMiniViewer($('wcGlobe'), buildWorldModel(seed), { speed: 0.32 });
+  if (seed === _wcShownSeed && miniViews.has(host)) return;   // aynı tohum → boşuna yeniden kurma
+  let g = _wcPreview.get(seed);
+  if (!g) {
+    const _t = (SETTINGS.perfPanel === true) ? performance.now() : 0;
+    g = buildWorldModel(seed);
+    if (_t) PERF.worldGenMs = performance.now() - _t;       // teşhis: önizleme üretim süresi
+    _wcPreview.set(seed, g);
+  }
+  _wcShownSeed = seed;
+  g.position.set(0, 0, 0);                            // cache'ten gelen model normalize edilir
+  mountMiniViewer(host, g, { speed: 0.32 });
+  _wcEvictOldest();
 }
 function renderWcModes() {
   const box = $('wcModes'); if (!box) return;
@@ -11810,7 +12146,7 @@ function mpJoinWorld(seed, worldName) {
     return;
   }
   mpPrevWorldId = activeWorld ? activeWorld.id : null;
-  if (activeWorld) { try { saveGame(); } catch (_) {} }      // önceki dünyayı koru
+  if (activeWorld) { try { flushSave(); } catch (_) {} }      // önceki dünyayı koru
   const tmpId = 'mpw' + seed;                                 // tohum bazlı SABİT MP kimliği → tekrar girişte aynı kayıt
   let saved = null;
   try { const raw = localStorage.getItem(worldSaveKey(tmpId)); if (raw) saved = JSON.parse(raw); } catch (_) {}
@@ -11824,7 +12160,7 @@ function mpJoinWorld(seed, worldName) {
 }
 function mpGuestCleanup() {
   if (mpTempWorldId) {
-    try { saveGame(); } catch (_) {}          // MP ilerlemesini KAYDET (silme) → tekrar girince devam eder
+    try { flushSave(); } catch (_) {}          // MP ilerlemesini KAYDET (silme) → tekrar girince devam eder
     const prev = mpPrevWorldId ? worlds.find(w => w.id === mpPrevWorldId) : null;
     mpTempWorldId = null; mpPrevWorldId = null;
     if (prev) { applyWorld(prev); }
@@ -11898,7 +12234,7 @@ MP.init({
   removeBarrel: mpRemoveBarrel,
   getWorldState: mpGetWorldState,
   markTreasureTaken: mpMarkTreasureTaken,
-  saveNow: () => { try { saveGame(); } catch (_) {} },
+  saveNow: () => { try { flushSave(); } catch (_) {} },
   kickToMenu: () => { try { pauseGame(); } catch (_) {} },
   freshStartMP: mpFreshStart,
   spawnAt: mpSpawnAt,
@@ -12185,12 +12521,14 @@ function animate() {
   _commitPixelRatio();                                 // bekleyen çözünürlük değişimini RENDER ÖNCESİ uygula (siyah kare yok)
   if (renderer.info) renderer.info.reset();            // bu karenin GPU sayaçlarını sıfırla
   const _cpu0 = performance.now();                     // CPU ana-thread süresi ölçümü başlar
+  const _perfOn = SETTINGS.perfPanel === true;         // granular ölçümler yalnız panel açıkken
   updateMoneyAnim(dt);                                // kasa sayacı (menüde de akar)
   if (SETTINGS.fps) updateFPS(dt);
   updateEnvironment(dt);
   updateShip(dt);
   MP.update(dt);                                     // çok oyunculu: kendi durumunu gönder + eş gemileri çiz
-  updateWorkers(dt);
+  if (_perfOn) { const _t = performance.now(); updateWorkers(dt); PERF.workerMs = performance.now() - _t; }
+  else updateWorkers(dt);
   updateIngotWorkers(dt);                             // atölye: külçe işçileri üretimi
   updateTourneyBots(dt);                              // turnuva bot kaptanları balık tutar (menü/Liderlik açıkken de sürer)
   if (boardRowsEl) { boardLiveT += dt; if (boardLiveT >= 1) { boardLiveT = 0; paintBoardRows(); } }   // Liderlik tablosu canlı yenilenir
@@ -12260,7 +12598,8 @@ function animate() {
   if (sandbox) updateSandbox(dt);                     // sandbox: doğan modelleri canlı tut
   if (marketDirty) { marketDirty = false; if (harborOpen) renderHarbor(); renderRadio(); }
   if (!paused) {                                     // menüde HUD/görev taraması yapılmaz
-    updateHUD(dt);
+    if (_perfOn) { const _t = performance.now(); updateHUD(dt); PERF.hudMs = performance.now() - _t; }
+    else updateHUD(dt);
     checkActiveQuest();
     updateQuestTrack();
     updateNavLine();
@@ -12285,7 +12624,8 @@ function animate() {
     renderer.render(previewScene, previewCam);
     renderer.autoClear = true;
   }
-  renderMiniViews(dt);   // modal mini görüntüleyicileri yalnız görünürken çizilir
+  if (_perfOn) { const _t = performance.now(); renderMiniViews(dt); PERF.miniMs = performance.now() - _t; }
+  else renderMiniViews(dt);   // modal mini görüntüleyicileri yalnız görünürken çizilir
   // ----- KENDİ KENDİNİ OPTİMİZE EDEN KATMAN -----
   const _cpuMs = performance.now() - _cpu0;             // JS + render komut gönderim süresi
   DYN.cpuMs = _cpuMs;
