@@ -108,7 +108,7 @@
   setInterval(refreshButtons, 800);
 
   // Kompakt mobil durum şeridi: para / gövde / hız (ağır HUD gizli)
-  var mhM = document.getElementById('mhMoney'), mhH = document.getElementById('mhHull'), mhS = document.getElementById('mhSpeed'), mhC = document.getElementById('mhCargo'), mhT = document.getElementById('mhTime'), mhL = document.getElementById('mhLvl'), mhH = document.getElementById('mhHdg');
+  var mhM = document.getElementById('mhMoney'), mhH = document.getElementById('mhHull'), mhS = document.getElementById('mhSpeed'), mhC = document.getElementById('mhCargo'), mhT = document.getElementById('mhTime'), mhL = document.getElementById('mhLvl'), mhHd = document.getElementById('mhHdg');
   function syncMobHud() {
     var g = function (id) { var e = document.getElementById(id); return e ? e.textContent.trim() : '—'; };
     if (mhM) mhM.textContent = g('moneyHud');
@@ -117,7 +117,7 @@
     if (mhC) mhC.textContent = g('cargoTxt');
     if (mhT) mhT.textContent = g('todText');
     if (mhL) mhL.textContent = g('levelTxt').replace(/^Lv\s*/i, '');
-    if (mhH) mhH.textContent = g('hdgTxt');
+    if (mhHd) mhHd.textContent = g('hdgTxt');
   }
   syncMobHud(); setInterval(syncMobHud, 300);
 

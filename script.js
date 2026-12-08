@@ -5589,17 +5589,6 @@ function startSharkGame(rod, quality) {
   roundStart(1);
   st.raf = requestAnimationFrame(loop);
 }
-// (GEÇİCİ doğrulama kancası — testler bitince silinecek)
-window.__test = {
-  shark: startSharkGame,
-  storm: v => { cur.storm = v; updateStormWarn(); },
-  wpAhead: d => { mapWaypoints = [{ x: ship.x + Math.sin(ship.th) * d, z: ship.z + Math.cos(ship.th) * d }]; updateNavLine(); },
-  sonar: () => toggleSonar(),
-  map: () => { if (!mapOpen) toggleMap(); },
-  start: () => startGame(),
-  info: () => ({ kind: ship.model && ship.model.kind, started, sonarOn,
-    strips: Object.keys(navStrips).map(k => k + ':' + (navStrips[k].core.visible ? 'on' : 'off')) })
-};
 function doCast(quality) {
   const r = curRodIdx();
   if (r < 0) { toastThrottle('norod2', 2000, '💔 Kullanılabilir oltan yok! Mağazadan al/tamir et'); return; }
@@ -8818,7 +8807,7 @@ function tryDock() {
    Kapasite GEMİYE göre değişir → yük/büyük gemiler çok daha fazla taşır.
 ============================================================ */
 function cargoCap() {
-  return clamp(cargoCapOf(ship.model), 2, 40);
+  return cargoCapOf(ship.model);   // tek kaynak: cargoCapOf (2–38, vinç bonusu dahil)
 }
 function cargoTotalTons() { let t = 0; for (const c of cargo) t += c.tons; return t; }
 function otherHarbors(I) { return harborIslands.filter(h => h !== I); }
@@ -11508,7 +11497,6 @@ function closeShipCutscene() {
   if (menuOpen && curSub) { try { openSub(curSub, true); } catch (_) {} }   // mağazaya dön
 }
 { const sn = $('scNext'); if (sn) sn.addEventListener('click', closeShipCutscene); }
-window.__tmShipCS = startShipCutscene; window.__tmCloseCS = closeShipCutscene;   // (geçici test)
 addEventListener('beforeunload', flushSave);
 addEventListener('pagehide', flushSave);       // mobil / sekme kapanırken de kayıt garanti olsun
 addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });   // sekme arka plana atılınca kaydı garantile

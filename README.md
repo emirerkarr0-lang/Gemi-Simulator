@@ -121,7 +121,7 @@ Kurulum `script.js` sonundadır (`buildAtmosphere` / `applyAtmosphereSettings` /
 ## Kargo / teslimat (kargoculuk)
 
 - Limanda **📦 Kargo** sekmesi (`data-hview="cargo"`) 3 ilan gösterir: `ensureCargoJobs` ilanları **gün + ada tohumu** ile deterministik üretir (aynı gün aynı ilanlar). Her ilan bir hedef liman, 1–3 paket, paket başına 1–3 ton ve ödül taşır.
-- **Kapasite gemiye göre**: `cargoCap()` = `round(L × B × 0.055)` (2–30) → yük gemisi/firkateyn çok, sloop/yarış teknesi az paket alır. Paket başına hız cezası `speedMul()` içinde uygulanır (%1.2, en fazla %25).
+- **Kapasite gemiye göre**: `cargoCap()` = `cargoCapOf()` = `round(L × B × 0.055) + (vinç ? 4 : 0)` (2–38) → yük gemisi/firkateyn çok, sloop/yarış teknesi az paket alır. Paket başına hız cezası `speedMul()` içinde uygulanır (%1.2, en fazla %25).
 - **Teslimat MANUEL ve TEK TEK**: kabul edilen paketler `cargo[]` dizisine girer; HUD'da **Kargo** çubuğu ve hedef liman yazar, büyük haritada hedef liman **📦** ile işaretlenir. Hedef limana yanaşınca para OTOMATİK gelmez: **📦 Kargo** sekmesi bu limana ait paketleri satır satır listeler, her satırdaki "Teslim Et +X ₺" düğmesi o paketi verir (`deliverCargoOne`), sağdaki vitrin de "1 Paket Teslim Et" sunar. Sekmeler: **🎒 Satış / 📦 Kargo / 🔧 Onarım** (ESC satışa döner).
 - `cargo`, `caught` (balık defteri) ve `cargoDelivered` kayda dahildir (`collectSave` / `loadFrom`); `resetRun` hepsini sıfırlar.
 
@@ -130,7 +130,7 @@ Kurulum `script.js` sonundadır (`buildAtmosphere` / `applyAtmosphereSettings` /
 - **Yüzen varil**: 70–150 sn aralıkla gemi çevresinde doğar (`spawnBarrel`), dalgada yüzer, altın parıltı verir. Üzerinden geçince **envantere** `{ t:'barrel', name:'Yüzen Varil' }` olarak girer; Envanter → **Variller** bölümünde "🔓 Aç" ile sandık gibi açılır (`startChestCutscene`, `barrel:true`) ve içinden **tam 1 maden** çıkar. `stats.chest` artmaz, `stats.ore` artar.
 - **Deniz feneri:** her zaman yanar (arıza özelliği kaldırıldı).
 - **Madenler** (`ORES`, 16 tür): Bakır/Gümüş/Altın Külçe, Yakut, Zümrüt, Elmas, Kalay Külçe, Demir Cevheri, Obsidyen, Ametist, Safir, **Kurşun Külçe, Nikel Cevheri, Titanyum Külçe, Akuamarin, Turmalin**. `ORE_W` ağırlık tablosu ORES ile **aynı uzunlukta** tutulmalı (şu an 4×16).
-- **Balıklar** (`FISH`, 17 tür): 9 klasik + 3 deniz canlısı (kaplumbağa/vatoz/yunus) + **Mezgit, Kefal, Orkinos, Kırmızı Mercan, Ay Balığı**.
+- **Balıklar** (`FISH`, 23 tür): 9 klasik + 3 deniz canlısı (kaplumbağa/vatoz/yunus) + **Mezgit, Kefal, Orkinos, Kırmızı Mercan, Ay Balığı, Palamut, Lüfer, Barlam, Kalkan, Orfoz** + özel av **Köpek Balığı** (`special: 'shark'`, yalnız köpek balığı mücadelesinden gelir).
 
 ## Balık defteri
 

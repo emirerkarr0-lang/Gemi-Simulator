@@ -56,7 +56,6 @@ wss.on('connection', (ws) => {
   function closeRoom(r) {
     r.alive = false;
     broadcast(r, { t: 'hostgone' });
-    for (const [, p] of r.players) p.room = null;
     rooms.delete(r.id);
     console.log('[' + r.id + '] Oda kapandı (host ayrıldı)');
   }
@@ -142,9 +141,13 @@ wss.on('connection', (ws) => {
         if (!room || !room.alive) return;
         const p = room.players.get(id); if (!p) return;
         p.state = { x: +m.x || 0, z: +m.z || 0, th: +m.th || 0, v: +m.v || 0 };
-        if (typeof m.hull === 'number') p.hull = m.hull;
+        if (typeof m.hull === 'number') p.hull = Math.max(0, Math.min(1e6, m.hull));
         if (typeof m.ship === 'number') p.ship = m.ship | 0;
-        broadcast(room, { t: 'state', id, name: p.name, x: p.state.x, z: p.state.z, th: p.state.th, v: p.state.v, hull: p.hull, ship: p.ship }, id);
+        // Liderlik tablosu için: para / toplanan hazine / tutulan balık (güvenli aralıkta)
+        if (typeof m.money === 'number') p.money = Math.max(0, Math.min(1e12, Math.floor(m.money)));
+        if (typeof m.tr === 'number') p.tr = Math.max(0, Math.min(1e6, m.tr | 0));
+        if (typeof m.ft === 'number') p.ft = Math.max(0, Math.min(1e6, m.ft | 0));
+        broadcast(room, { t: 'state', id, name: p.name, x: p.state.x, z: p.state.z, th: p.state.th, v: p.state.v, hull: p.hull, ship: p.ship, money: p.money | 0, tr: p.tr | 0, ft: p.ft | 0 }, id);
         break;
       }
 
