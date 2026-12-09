@@ -3476,22 +3476,97 @@ function updateCamera(dt) {
   const fov = 58 + Math.min(Math.abs(ship.v),20)*0.35;
   if (Math.abs(camera.fov-fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
 }
-/* menü kamerası — geminin etrafında yavaşça döner, gemiyi sağda gösterir */
+/* menü kamerası — ESC sinematik sekansı + liman/mini oyunlarda yumuşak orbit */
 const _fwd = new THREE.Vector3(), _rgt = new THREE.Vector3(), _tgt = new THREE.Vector3();
+
+/* ---- Modal kamera geçiş köprüsü (oyun ↔ menü sinematiği) ----
+   updateCamera/updateMenuCamera hedef pozu yazar; bu köprü geçiş süresince
+   mevcut pozdan hedef poza yumuşak (smootherstep) harman uygular → ani sıçrama yok.
+   ESC'ye hızlı basıp çekmek kamerayı kilitlemez: her geçiş anlık pozdan başlar. */
+const CAMBLEND = { t: 0, dur: 0, active: false, fromPos: new THREE.Vector3(), fromQuat: new THREE.Quaternion(), fromFov: 60 };
+const _cbPos = new THREE.Vector3(), _cbQuat = new THREE.Quaternion();
+function startCamBlend(dur) {
+  try {
+    CAMBLEND.fromPos.copy(camera.position);
+    CAMBLEND.fromQuat.copy(camera.quaternion);
+    CAMBLEND.fromFov = camera.fov;
+    CAMBLEND.t = 0; CAMBLEND.dur = Math.max(0.001, dur); CAMBLEND.active = true;
+  } catch (_) {}
+}
+function _applyCamBlend(dt) {
+  CAMBLEND.t += dt;
+  const r = clamp(CAMBLEND.t / CAMBLEND.dur, 0, 1);
+  const k = r * r * (3 - 2 * r);                 // smootherstep (ease in/out)
+  _cbPos.copy(camera.position); _cbQuat.copy(camera.quaternion); const tf = camera.fov;
+  camera.position.lerpVectors(CAMBLEND.fromPos, _cbPos, k);
+  camera.quaternion.copy(CAMBLEND.fromQuat).slerp(_cbQuat, k);
+  camera.fov = lerp(CAMBLEND.fromFov, tf, k);
+  camera.updateProjectionMatrix();
+  if (CAMBLEND.t >= CAMBLEND.dur) CAMBLEND.active = false;
+}
+
+/* ---- SİNEMATİK MENÜ KAMERASI ----
+   Gemiye göre YEREL keyframe'ler + Catmull-Rom yumuşatma. Akış:
+   ön (yaklaşma) → sancak yan → kıça yay → kıç/düşük gövde → iskele yan →
+   tepeden süzülme → güverte/direk/yelken → baş/gövde detay → 3/4 final hero,
+   ardından final açıdan yavaş bir yörüngede sonsuz süzülme. */
+const CINE = { active: false, t: 0, baseY: 0, keys: null, cum: null, tourEnd: 0, L: 20, dY: 1, _m: null };
+const _cinePos = { x: 0, y: 0, z: 0 }, _cineLook = { x: 0, y: 0, z: 0 };
+const _cineF = new THREE.Vector3(), _cineR = new THREE.Vector3(), _cineTmp = new THREE.Vector3();
+function _cineKeys(L, dY) {
+  const s = Math.max(6, L);
+  const lk = dY * 0.55 + s * 0.05;                 // gövde merkezi bakış yüksekliği (tabana göre)
+  return {
+    pos: [
+      { x: 0.34*s, y: dY*0.9 + 0.30*s, z:  1.22*s },   // 0 ön — yaklaşma
+      { x: 1.18*s, y: dY*0.9 + 0.26*s, z:  0.18*s },   // 1 sancak yan
+      { x: 0.78*s, y: dY*0.9 + 0.30*s, z: -1.05*s },   // 2 kıça yay
+      { x:-0.12*s, y: dY*0.9 + 0.10*s, z: -1.16*s },   // 3 kıç / düşük gövde
+      { x:-1.20*s, y: dY*0.9 + 0.28*s, z: -0.20*s },   // 4 iskele yan
+      { x:-0.55*s, y: dY*0.9 + 1.10*s, z:  0.35*s },   // 5 tepeden yüksek
+      { x:-0.30*s, y: dY*0.9 + 0.55*s, z:  0.82*s },   // 6 güverte / direk / yelken
+      { x: 0.52*s, y: dY*0.9 + 0.06*s, z:  0.98*s },   // 7 baş / gövde detay (düşük)
+      { x: 0.92*s, y: dY*0.9 + 0.42*s, z:  0.92*s }    // 8 final hero 3/4 ön-sancak
+    ],
+    look: [
+      { x:0, y: lk,      z: 0.10*s },
+      { x:0, y: lk*1.05, z: 0.00 },
+      { x:0, y: lk,      z:-0.10*s },
+      { x:0, y: lk*1.20, z:-0.05*s },
+      { x:0, y: lk*1.05, z: 0.00 },
+      { x:0, y: lk*0.70, z: 0.05*s },
+      { x:0, y: lk*1.55, z: 0.10*s },
+      { x:0, y: lk*0.95, z: 0.05*s },
+      { x:0, y: lk,      z: 0.06*s }
+    ],
+    fov: [46, 52, 46, 44, 52, 60, 50, 42, 43],
+    dur: [2.2, 2.3, 2.0, 2.0, 2.2, 2.0, 2.1, 2.4]     // key'ler arası süre (sn) → toplam ~17.2 sn
+  };
+}
+function _buildCine(setBase) {
+  const m = ship.model; if (!m) return;
+  const L = m.L || 20, dY = m.dY || 1;
+  CINE.keys = _cineKeys(L, dY);
+  const N = CINE.keys.pos.length, cum = [0];
+  for (let i = 0; i < CINE.keys.dur.length; i++) cum.push(cum[i] + CINE.keys.dur[i]);
+  CINE.cum = cum; CINE.tourEnd = cum[N - 1]; CINE.L = L; CINE.dY = dY; CINE._m = m;
+  if (setBase) CINE.baseY = ship.y;
+}
+function _cineSampleK(arr, g, out) {
+  const N = arr.length;
+  let i = Math.floor(g); if (i < 0) i = 0; if (i > N - 2) i = N - 2;
+  const t = clamp(g - i, 0, 1);
+  const p0 = arr[Math.max(0, i - 1)], p1 = arr[i], p2 = arr[i + 1], p3 = arr[Math.min(N - 1, i + 2)];
+  const t2 = t * t, t3 = t2 * t;
+  out.x = 0.5 * ((2*p1.x) + (-p0.x + p2.x)*t + (2*p0.x - 5*p1.x + 4*p2.x - p3.x)*t2 + (-p0.x + 3*p1.x - 3*p2.x + p3.x)*t3);
+  out.y = 0.5 * ((2*p1.y) + (-p0.y + p2.y)*t + (2*p0.y - 5*p1.y + 4*p2.y - p3.y)*t2 + (-p0.y + 3*p1.y - 3*p2.y + p3.y)*t3);
+  out.z = 0.5 * ((2*p1.z) + (-p0.z + p2.z)*t + (2*p0.z - 5*p1.z + 4*p2.z - p3.z)*t2 + (-p0.z + 3*p1.z - 3*p2.z + p3.z)*t3);
+  return out;
+}
 function updateMenuCamera(dt) {
-  // ana kamera geminin etrafında dönmeye devam eder (arka plan canlı kalır)
-  const m = ship.model;
-  const d = m.L * 2.0, ang = T * 0.1 + 0.7;
-  const cx = ship.x + Math.sin(ang) * d, cz = ship.z + Math.cos(ang) * d;
-  const cy = Math.max(ship.y + m.L * 0.30, waveH(cx, cz, T) + 1.6);
-  camera.position.set(cx, cy, cz);
-  _tgt.set(ship.x, ship.y + 2.2, ship.z);
-  _fwd.copy(_tgt).sub(camera.position).normalize();
-  _rgt.crossVectors(_fwd, camera.up).normalize();
-  _tgt.addScaledVector(_rgt, -m.L * 0.35); // görüş merkezini sola kaydır → gemi sağda görünür
-  camera.lookAt(_tgt);
-  const fov = 50;
-  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
+  // ESC menüsünde sinematik sekans; liman/mini oyunlarda yumuşak orbit korunur.
+  if (menuOpen && !harborOpen && !miniG && !digG && !sharkG) updateCinematicCamera(dt);
+  else { CINE.active = false; updateOrbitMenuCamera(dt); }
   // önizleme kamerası — menüde ve limanda model otomatik döner (elle kontrol yok)
   if (previewSpin && previewFit) {
     if (harborOpen) {
@@ -3550,6 +3625,78 @@ function updateMenuCamera(dt) {
     }
     if (_k >= 1) { previewExiting = false; _clearPreviewNow(); }
   }
+}
+/* liman / mini oyunlarda sade, yumuşak orbit (önceki davranış birebir korunur) */
+function updateOrbitMenuCamera(dt) {
+  const m = ship.model;
+  const d = m.L * 2.0, ang = T * 0.1 + 0.7;
+  const cx = ship.x + Math.sin(ang) * d, cz = ship.z + Math.cos(ang) * d;
+  const cy = Math.max(ship.y + m.L * 0.30, waveH(cx, cz, T) + 1.6);
+  camera.position.set(cx, cy, cz);
+  _tgt.set(ship.x, ship.y + 2.2, ship.z);
+  _fwd.copy(_tgt).sub(camera.position).normalize();
+  _rgt.crossVectors(_fwd, camera.up).normalize();
+  _tgt.addScaledVector(_rgt, -m.L * 0.35); // görüş merkezini sola kaydır → gemi sağda görünür
+  camera.lookAt(_tgt);
+  const fov = 50;
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
+}
+
+/* ESC sinematik kamera — keyframe'li Catmull-Rom yolu. Gemi hep kadrajda kalır;
+   kamera gövdenin içine girmez ve deniz yüzeyinin altına inmez. */
+function updateCinematicCamera(dt) {
+  const m = ship.model;
+  if (!m) { updateOrbitMenuCamera(dt); return; }
+  if (!CINE.active) { CINE.active = true; CINE.t = 0; _buildCine(true); startCamBlend(1.35); }
+  if (CINE._m !== m || !CINE.keys) _buildCine(false);
+  if (!GFXW.lockCam) {
+    // hafif gecikmeli dikey çapa: dalga/şamandıra salınımını yumuşatır (kamera titremez)
+    CINE.baseY += (ship.y - CINE.baseY) * (1 - Math.exp(-dt * 2.5));
+    CINE.t += dt;
+  }
+  const sth = Math.sin(ship.th), cth = Math.cos(ship.th);
+  _cineF.set(sth, 0, cth); _cineR.set(cth, 0, -sth);
+  let px, py, pz, lx, ly, lz, fov;
+  if (CINE.t < CINE.tourEnd) {
+    const cum = CINE.cum; let s = 0;
+    while (s < cum.length - 2 && CINE.t >= cum[s + 1]) s++;
+    const u = clamp((CINE.t - cum[s]) / Math.max(1e-3, cum[s + 1] - cum[s]), 0, 1);
+    const e = lerp(u, u * u * (3 - 2 * u), 0.72);        // key'lerde hafifçe yavaşla (cinematic settle)
+    const g = s + e;
+    _cineSampleK(CINE.keys.pos, g, _cinePos);
+    _cineSampleK(CINE.keys.look, g, _cineLook);
+    fov = lerp(CINE.keys.fov[s], CINE.keys.fov[s + 1], e);
+    px = _cinePos.x; py = _cinePos.y; pz = _cinePos.z;
+    lx = _cineLook.x; ly = _cineLook.y; lz = _cineLook.z;
+  } else {
+    // final hero açısından yavaş, sonsuz yörünge (kompozisyon korunur)
+    const kp = CINE.keys.pos[CINE.keys.pos.length - 1], kl = CINE.keys.look[CINE.keys.look.length - 1];
+    const r0 = Math.hypot(kp.x, kp.z), phi0 = Math.atan2(kp.x, kp.z), o = CINE.t - CINE.tourEnd;
+    const phi = phi0 + o * 0.05;
+    px = Math.sin(phi) * r0; pz = Math.cos(phi) * r0;
+    py = kp.y + Math.sin(o * 0.35) * (0.12 * (CINE.L * 0.1 + 2));
+    lx = kl.x; ly = kl.y; lz = kl.z;
+    fov = CINE.keys.fov[CINE.keys.fov.length - 1] + Math.sin(o * 0.25) * 1.4;
+  }
+  const by = CINE.baseY;
+  let wx = ship.x + _cineR.x * px + _cineF.x * pz;
+  let wz = ship.z + _cineR.z * px + _cineF.z * pz;
+  let wy = by + py;
+  const tx = ship.x + _cineR.x * lx + _cineF.x * lz;
+  const tz = ship.z + _cineR.z * lx + _cineF.z * lz;
+  const ty = by + ly;
+  wy = Math.max(wy, waveH(wx, wz, T) + 1.5);                    // deniz altına inmez
+  const deckY = by + (CINE.dY + 1.6);
+  if (wy < deckY) {                                             // alçakta gövdenin içine girmez
+    const dx = wx - ship.x, dz = wz - ship.z, dh = Math.hypot(dx, dz), minR = CINE.L * 0.62;
+    if (dh > 1e-3 && dh < minR) { const kk = minR / dh; wx = ship.x + dx * kk; wz = ship.z + dz * kk; }
+    else if (dh <= 1e-3) wx += minR;
+    wy = Math.max(wy, waveH(wx, wz, T) + 1.5);
+  }
+  camera.position.set(wx, wy, wz);
+  _cineTmp.set(tx, ty, tz);
+  camera.lookAt(_cineTmp);
+  if (Math.abs(camera.fov - fov) > 0.03) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
 }
 function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(camera.fov*Math.PI/360)); }
 
@@ -5095,6 +5242,7 @@ function applyUpgrades() {
 }
 function pauseGame() {
   started = false; menuOpen = true;
+  CINE.active = false;              // ESC sinematik sekansı bir sonraki karede baştan başlar
   document.body.classList.add('in-menu');
   hudHideDockPrompt();          // menüde bayat «yanaş» istemi kalmasın
   // Ses aniden kesilmesin: yumuşakça kısıp sonra askıya al
@@ -5110,6 +5258,8 @@ function pauseGame() {
 function startGame() {
   if (!activeWorld) { openSub('Dünyalar'); return; }   // dünya yok → önce oluştur
   started = true; everStarted = true; menuOpen = false;
+  // Devam eden grafik çapraz geçişi varsa iptal et (oyuna dönerken ekran temiz kalsın)
+  try { if (GFXW.pending || GFXW.active) { GFXW.pending = false; GFXW.pendingApply = null; GFXW.active = false; GFXW.lockCam = false; if (GFXW.el) _gfxWipeHide(); } } catch (_) {}
   // NOT: Görev HUD'u yalnız oyuncu "Görevi Al" dediğinde görünür (otomatik gösterme yok).
   if (mapOpen) toggleMap();
   document.body.classList.remove('in-menu');
@@ -5127,6 +5277,7 @@ function startGame() {
   if (camMode === 1) {
     try { const p = cv && cv.requestPointerLock && cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
   }
+  startCamBlend(0.95);              // sinematik menü kamerasından oyun kamerasına YUMUŞAK dönüş
   saveGame();
 }
 
@@ -7201,14 +7352,24 @@ function setBackBtn(body, target) {
   b.addEventListener('click', () => openSub(target));
   body.appendChild(b);
 }
+// Grafik ekranı satırları için: geçiş animasyonu yalnız bu ekranlarda ve yalnız
+// görsel etkili satırlarda tetiklenir (ses/kontrol/FPS gibi satırlar atlanır).
+let _gfxUIActive = false;
+const _GFX_NONVISUAL = new Set(['Dinamik Çözünürlük', 'FPS Sayacı', 'Performans Paneli', 'FPS Sınırı']);
+function _gfxChangeIsVisual(title) { return !_GFX_NONVISUAL.has(title); }
 function setOptRow(body, title, opts, cur, cb, redraw) {
   const w = document.createElement('div'); w.className = 'set-row';
   w.innerHTML = '<div class="set-t">' + title + '</div>';
   const bar = document.createElement('div'); bar.className = 'set-opts';
+  const isGfx = _gfxUIActive;                       // satır oluşturulurken yakalanır (ekran kapsamı)
   opts.forEach(o => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'set-opt' + (o[0] === cur ? ' sel' : ''); b.textContent = o[1];
-    b.addEventListener('click', () => { cb(o[0]); saveSettings(); applySettings(); if (redraw) redraw(); });
+    b.addEventListener('click', () => {
+      const commit = () => { cb(o[0]); saveSettings(); applySettings(); if (redraw) redraw(); };
+      if (isGfx && _gfxChangeIsVisual(title)) gfxWipeRequest(commit);   // çapraz sinematik geçiş
+      else commit();
+    });
     bar.appendChild(b);
   });
   w.appendChild(bar); body.appendChild(w);
@@ -7266,6 +7427,7 @@ function renderSettingsGfx(body) {
   const redraw = () => renderSettingsGfx(body);
   setBackBtn(body, 'Ayarlar');
   setHead(body, '🎛️ Grafik');
+  _gfxUIActive = true;                 // bu ekrandaki görsel satırlar çapraz geçişle uygulanır
   // KALİTE PROFİLİ (Phase 18) — tek tıkla ilgili optimizasyon demetini uygular.
   const _pk = (SETTINGS.profile === 'ultra') ? 'ultra' : (SETTINGS.profile === 'high') ? 'high'
     : (SETTINGS.profile === 'balanced') ? 'balanced' : (SETTINGS.profile === 'performance') ? 'performance'
@@ -7279,15 +7441,17 @@ function renderSettingsGfx(body) {
   autoBtn.textContent = '🔍 Donanıma Göre Optimize Et';
   autoBtn.addEventListener('click', () => {
     const hw = detectHardware();
-    applyGfxProfile('auto'); saveSettings(); applySettings();
-    if (typeof toast === 'function') toast('🎛️ Önerilen profil: ' + String(SETTINGS.profile).toUpperCase()
-      + (hw.renderer ? ' · ' + hw.renderer.replace(/\s+/g, ' ').slice(0, 46) : ''), 'success', 'sistem');
-    redraw();
+    gfxWipeRequest(() => {
+      applyGfxProfile('auto'); saveSettings(); applySettings();
+      if (typeof toast === 'function') toast('🎛️ Önerilen profil: ' + String(SETTINGS.profile).toUpperCase()
+        + (hw.renderer ? ' · ' + hw.renderer.replace(/\s+/g, ' ').slice(0, 46) : ''), 'success', 'sistem');
+      redraw();
+    });
   });
   body.appendChild(autoBtn);
   setOptRow(body, 'Grafik Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.quality, v => { SETTINGS.quality = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Çözünürlük Ölçeği', [[0.5,'50%'],[0.75,'75%'],[1,'100%'],[1.25,'125%']], SETTINGS.scale, v => { SETTINGS.scale = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Kenar Yumuşatma (AA)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.aa, v => { SETTINGS.aa = v; SETTINGS.profile = 'custom'; rebuildRenderer(v); }, redraw);
+  setOptRow(body, 'Kenar Yumuşatma (AA)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.aa, v => { SETTINGS.aa = v; SETTINGS.profile = 'custom'; }, redraw);   // AA yeniden kurulumu applySettings içinde (geçişle) yapılır
   setOptRow(body, 'Deniz Detayı', [['high','Yüksek'],['low','Düşük']], SETTINGS.water, v => { SETTINGS.water = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Dinamik Çözünürlük', [[true,'Otomatik'],[false,'Kapalı']], SETTINGS.dynRes !== false, v => { SETTINGS.dynRes = v; if (v) DYN.factor = 1; }, redraw);
@@ -7340,6 +7504,7 @@ function renderSettingsGfx(body) {
     + 'FPS Sınırı «60» (veya «30») işlemci yükünü belirgin biçimde düşürür; menüde ve sekme arkadayken simülasyon kendiliğinden durur. '
     + 'Atmosferik ışık ayarları (güneş/ay, lens flare, god rays, bloom, göz adaptasyonu, deniz yansıması, ışık kalitesi) artık bu ekranda; profil seçince hepsi birlikte ayarlanır.';
   body.appendChild(hint);
+  _gfxUIActive = false;
 }
 /* ---- AYARLAR: ATMOSFERİK IŞIKLANDIRMA ----
    Güneş/ay ışıklandırması, god rays, lens flare, bloom, göz adaptasyonu ve
@@ -7350,6 +7515,7 @@ function renderSettingsAtmo(body) {
   const redraw = () => renderSettingsAtmo(body);
   setBackBtn(body, 'Ayarlar');
   setHead(body, '🌅 Atmosferik Işıklandırma');
+  _gfxUIActive = true;
   setOptRow(body, 'Güneş ve Ay Işıklandırması', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoSunMoon, v => { SETTINGS.atmoSunMoon = v; }, redraw);
   setOptRow(body, 'Lens Flare', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoLensFlare, v => { SETTINGS.atmoLensFlare = v; }, redraw);
   setOptRow(body, 'God Rays (Işın Huzmeleri)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoGodRays, v => { SETTINGS.atmoGodRays = v; }, redraw);
@@ -7363,6 +7529,7 @@ function renderSettingsAtmo(body) {
     + 'güneş, ay ve normal ortam aydınlatması bundan etkilenmez. Işık Kalitesi; god rays örnek '
     + 'sayısını ve bloom ağırlığını birlikte ayarlar.';
   body.appendChild(hint);
+  _gfxUIActive = false;
 }
 /* ---- AYARLAR: KONTROLLER ---- */
 function renderSettingsCtrl(body) {
@@ -12618,6 +12785,160 @@ function rebuildAtmosphere() {
 }
 
 /* ============================================================
+   SİNEMATİK ÇAPRAZ GRAFİK GEÇİŞİ (diagonal wipe)
+   ------------------------------------------------------------
+   Grafik ayarı değişince ESKİ kare bir bitmap'e alınır, yeni ayarlar uygulanır ve
+   ekranın sağ-üstünden sol-altına doğru parlak, yumuşak kenarlı çapraz bir "wipe"
+   eski kareyi kaldırır → gerçek görüntü karşılaştırması (gradient değil).
+   Geçiş boyunca kamera dondurulur ki eski/yeni hizalı kalsın. Maliyet düşüktür:
+   yalnız değişim anında bir kez bitmap okunur; kaynaklar tekrar kullanılır.
+   ============================================================ */
+const GFXW = {
+  el: null, ctx: null, snap: null, snapOK: false,
+  active: false, lockCam: false, t: 0, dur: 1.3, _fresh: false, startMs: 0,
+  pending: false, pendingApply: null, lastEnd: -10000, reduce: false
+};
+try { GFXW.reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) {}
+const _frPos = new THREE.Vector3(), _frQuat = new THREE.Quaternion(); let _frFov = 60;
+function _gfxFreezePose() { try { _frPos.copy(camera.position); _frQuat.copy(camera.quaternion); _frFov = camera.fov; } catch (_) {} }
+function _gfxApplyFrozenPose() {
+  camera.position.copy(_frPos); camera.quaternion.copy(_frQuat);
+  if (Math.abs(camera.fov - _frFov) > 1e-3) { camera.fov = _frFov; camera.updateProjectionMatrix(); onFov(); }
+}
+function _gfxWipeInit() {
+  if (GFXW.el) return;
+  const cv = document.createElement('canvas');
+  cv.className = 'gfx-wipe';
+  cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:49;display:none';
+  document.body.appendChild(cv);
+  GFXW.el = cv; GFXW.ctx = cv.getContext('2d');
+  GFXW.snap = document.createElement('canvas');
+}
+// Geçerli kareyi (oyun sahnesi + önizleme katmanı, post-processing dahil) küçültülmüş
+// bir 2D tuvale kopyalar. Aynı görevde render sonrası çağrıldığı için eski kare okunur.
+function _gfxCaptureSnapshot() {
+  try {
+    const src = renderer.domElement, sw = src.width || 1, sh = src.height || 1;
+    const scale = Math.min(1, 1600 / sw);
+    const W = Math.max(2, Math.round(sw * scale)), H = Math.max(2, Math.round(sh * scale));
+    GFXW.snap.width = W; GFXW.snap.height = H;
+    const g = GFXW.snap.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    g.drawImage(src, 0, 0, W, H);
+    GFXW.snapOK = true;
+  } catch (_) { GFXW.snapOK = false; }
+}
+function _gfxWipeResize() {
+  const cv = GFXW.el; if (!cv) return;
+  let s = Math.min(window.devicePixelRatio || 1, 2);
+  const maxPix = 2.6e6, need = innerWidth * innerHeight * s * s;
+  if (need > maxPix) s = Math.sqrt(maxPix / Math.max(1, innerWidth * innerHeight));
+  s = Math.max(0.75, Math.min(2, s));
+  cv.width = Math.max(2, Math.round(innerWidth * s));
+  cv.height = Math.max(2, Math.round(innerHeight * s));
+}
+function _gfxDrawWipe(e) {
+  const cv = GFXW.el, ctx = GFXW.ctx; if (!cv || !ctx) return;
+  const W = cv.width, H = cv.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (e >= 0.999) return;
+  const c = 1 - 2 * e;                              // sınır: x/W - y/H = c  (sağ-üst → sol-alt)
+  // 1) ESKİ görüntü — sınırın "eski" tarafında (alt-sol) kalan bölgeye kırpılarak çizilir
+  let pts;
+  if (c <= 0) pts = [[0, -H * c], [W * (1 + c), H], [0, H]];
+  else pts = [[0, 0], [W * c, 0], [W, H * (1 - c)], [W, H], [0, H]];
+  if (GFXW.snap && GFXW.snap.width > 1) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(clamp(pts[0][0], 0, W), clamp(pts[0][1], 0, H));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(clamp(pts[i][0], 0, W), clamp(pts[i][1], 0, H));
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(GFXW.snap, 0, 0, GFXW.snap.width, GFXW.snap.height, 0, 0, W, H);
+    ctx.restore();
+  }
+  // 2) Sınır çizgisi uçları (ekran dışına uzatılır → köşelerde boşluk kalmaz)
+  let ax, ay, bx, by;
+  if (c <= 0) { ax = 0; ay = -H * c; bx = W * (1 + c); by = H; }
+  else { ax = W * c; ay = 0; bx = W; by = H * (1 - c); }
+  let dx = bx - ax, dy = by - ay; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  const pad = Math.max(W, H);
+  const A = [ax - dx * pad, ay - dy * pad], B = [bx + dx * pad, by + dy * pad];
+  // 3) PARLAK, yumuşak kenarlı sınır (çok katmanlı glow → ışık parlaması + hafif motion blur)
+  const lw = Math.max(2, Math.min(W, H) * 0.0045);
+  ctx.lineCap = 'round';
+  const segs = [
+    { w: lw * 12, a: 0.05, col: 'rgba(150,220,255,' },
+    { w: lw * 5.0, a: 0.13, col: 'rgba(170,232,255,' },
+    { w: lw * 1.8, a: 0.50, col: 'rgba(215,246,255,' },
+    { w: Math.max(1.5, lw * 0.6), a: 0.95, col: 'rgba(255,255,255,' }
+  ];
+  ctx.globalCompositeOperation = 'lighter';
+  for (const sgm of segs) {
+    ctx.strokeStyle = sgm.col + sgm.a + ')';
+    ctx.lineWidth = sgm.w;
+    ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+  }
+  // 4) Hareket izleri: sınıra paralel, eski tarafa doğru solan ince çizgiler (motion blur hissi)
+  const ox = -dy, oy = dx;
+  const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+  const sgn = ((mid[0] + ox * 4) / W - (mid[1] + oy * 4) / H < c) ? 1 : -1;
+  ctx.strokeStyle = 'rgba(150,225,255,1)';
+  for (let gI = 1; gI <= 4; gI++) {
+    const off = gI * lw * 2.4;
+    ctx.lineWidth = Math.max(1, lw * (0.9 - gI * 0.16));
+    ctx.globalAlpha = 0.10 - gI * 0.018;
+    ctx.beginPath();
+    ctx.moveTo(A[0] + ox * sgn * off, A[1] + oy * sgn * off);
+    ctx.lineTo(B[0] + ox * sgn * off, B[1] + oy * sgn * off);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+function _gfxWipeShow() { const cv = GFXW.el; if (!cv) return; cv.style.display = 'block'; _gfxWipeResize(); }
+function _gfxWipeHide() {
+  const cv = GFXW.el; if (!cv) return;
+  if (GFXW.ctx) { GFXW.ctx.setTransform(1, 0, 0, 1, 0, 0); GFXW.ctx.clearRect(0, 0, cv.width, cv.height); }
+  cv.style.display = 'none';
+}
+function updateGfxWipe(dt) {
+  if (!GFXW.active) return;
+  // GERÇEK süreye bağlı (duvar saati) → düşük FPS'te de ~1.3 sn sürer
+  const elapsed = (performance.now() - GFXW.startMs) / 1000;
+  const e = clamp(elapsed / GFXW.dur, 0, 1);
+  const ee = (e < 0.5) ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;   // easeInOutQuad
+  _gfxDrawWipe(ee);
+  if (e >= 1) { GFXW.active = false; GFXW.lockCam = false; GFXW.lastEnd = performance.now(); _gfxWipeHide(); }
+}
+/* Grafik değişikliğini çapraz geçişle uygular. commit = cb + save + apply + redraw.
+   Geçiş zaten sürüyorsa veya art arda hızlı tıklamada animasyonsuz anında uygular → üst üste binmez. */
+function gfxWipeRequest(commit) {
+  try {
+    _gfxWipeInit();
+    if (GFXW.reduce || GFXW.active || (performance.now() - GFXW.lastEnd < 240)) { commit(); return; }
+    // Aynı karede ikinci bir seçim geldiyse öncekini ANINDA uygula (kaybolmasın), yenisini kuyruğa al.
+    if (GFXW.pending && GFXW.pendingApply) { try { GFXW.pendingApply(); } catch (_) {} GFXW.pendingApply = null; GFXW.pending = false; }
+    GFXW.pending = true; GFXW.pendingApply = commit;
+  } catch (_) { try { commit(); } catch (__) {} }
+}
+/* animate() sonunda: ESKİ kareyi yakala → yeni ayarları uygula → wipe'ı başlat. */
+function _processGfxPending() {
+  if (!GFXW.pending || GFXW.active) return;
+  GFXW.pending = false;
+  const commit = GFXW.pendingApply; GFXW.pendingApply = null;
+  _gfxCaptureSnapshot();          // bu kare tamamen eski ayarlarla render edildi
+  _gfxFreezePose();
+  let ok = true;
+  try { if (commit) commit(); } catch (_) { ok = false; }
+  if (!GFXW.snapOK || !ok) { GFXW.snapOK = false; if (GFXW.el) _gfxWipeHide(); return; }   // güvenli: animasyonsuz devam
+  GFXW.active = true; GFXW.lockCam = true; GFXW.t = 0; GFXW._fresh = false; GFXW.startMs = performance.now();
+  _gfxWipeShow();
+  _gfxDrawWipe(0);
+}
+
+/* ============================================================
    ORTAM YANSIMALARI (PMREM) — metal/pürüzlü yüzeyler gökyüzünü yansıtır
    ------------------------------------------------------------
    Gökyüzü shader'ından bir çevre haritası (Environment Map) üretilir ve
@@ -12736,7 +13057,12 @@ function animate() {
   if (document.pointerLockElement && (menuOpen || harborOpen || miniG || digG || mapOpen || cutscene || castG.active || sharkG)) {
     try { document.exitPointerLock(); } catch (_) {}
   }
-  if (menuOpen || miniG || digG || sharkG || harborOpen) updateMenuCamera(dt); else updateCamera(dt);
+  if (menuOpen || miniG || digG || sharkG || harborOpen) updateMenuCamera(dt);
+  else { CINE.active = false; updateCamera(dt); }
+  // Kamera mod geçiş köprüsü (oyun ↔ menü sinematiği): yumuşak harman, ani sıçrama yok.
+  if (CAMBLEND.active && !GFXW.lockCam) _applyCamBlend(dt);
+  // Grafik geçişi sürerken kamera dondurulur → eski/yeni kare birebir hizalı (gerçek karşılaştırma).
+  if (GFXW.active && GFXW.lockCam) _gfxApplyFrozenPose();
   water.position.set(camera.position.x, 0, camera.position.z);
   sky.position.copy(camera.position);
   // güneş / ay ışık konumu
@@ -12825,6 +13151,10 @@ function animate() {
   }
   if (_perfOn) { const _t = performance.now(); renderMiniViews(dt); PERF.miniMs = performance.now() - _t; }
   else renderMiniViews(dt);   // modal mini görüntüleyicileri yalnız görünürken çizilir
+  /* GRAFİK GEÇİŞİ: kare tamamen (sahne + önizleme) render edildikten SONRA eski kare
+     yakalanır, yeni ayarlar uygulanır ve çapraz wipe başlar. Sonra aktifse ilerlet. */
+  _processGfxPending();
+  updateGfxWipe(dt);
   // ----- KENDİ KENDİNİ OPTİMİZE EDEN KATMAN -----
   const _cpuMs = performance.now() - _cpu0;             // JS + render komut gönderim süresi
   DYN.cpuMs = _cpuMs;
