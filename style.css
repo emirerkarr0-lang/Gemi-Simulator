@@ -175,9 +175,9 @@ body.in-cutscene #harbor, body.in-minigame #harbor{display:none!important}
   font-size:12px;font-weight:800;color:#062535;text-shadow:0 1px 0 rgba(255,255,255,.35)}
 #fgHint{background:rgba(0,0,0,.3);padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.16)}
 
-/* ---- HAZİNE AÇMA CUTSCENE ---- */
+/* ---- HAZİNE AÇMA CUTSCENE — ÇOK HAFİF karartma (canlı deniz arkada kalır) ---- */
 #cutscene{position:fixed;inset:0;z-index:75;display:none;align-items:center;justify-content:center;
-  background:radial-gradient(60% 55% at 64% 58%, rgba(2,8,16,.04), rgba(2,8,16,.72))}
+  background:radial-gradient(62% 58% at 50% 54%, rgba(2,8,16,.0), rgba(2,8,16,.24))}
 #cutscene.open{display:flex}
 #csCard{position:absolute;left:6vw;bottom:8vh;max-width:420px;padding:20px 24px;border-radius:18px;
   background:rgba(8,22,38,.6);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);
@@ -1888,7 +1888,7 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
 /* Sandık açma sahnesi: 3D sandık EKRANIN TAM ORTASINDA çizilir; ödül kaydırma
    bandı tam üzerine (merkeze) gelir. İçinden çıkanlar listesi SAĞ ALTA taşınır
    ve liste ne kadar uzun olursa olsun ekrandan TAŞMAZ (kaydırılabilir). */
-#cutscene{background:radial-gradient(62% 58% at 50% 50%, rgba(2,8,16,.05), rgba(2,8,16,.78))}
+#cutscene{background:radial-gradient(62% 58% at 50% 50%, rgba(2,8,16,.0), rgba(2,8,16,.26))}
 #csReelPanel{left:50%;top:50%;z-index:3}
 /* İçinden çıkanlar kartı: SAĞ ALT köşe + dikey taşma koruması */
 #csCard{left:auto;right:16px;top:auto;bottom:16px;transform:none;
@@ -1910,4 +1910,71 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
 
 .set-opts{flex-wrap:wrap}
 .set-opt{flex:1 1 auto;min-width:64px}
+
+/* ================= KRAKEN BOSS EVENT — ARAYÜZ =================
+   Deniz temalı, koyu & kaliteli boss arayüzü. Halka/ibre/çentikler canvas ile
+   çizilir (#krRing); burada yalnız çerçeve, HUD, mesaj ve buton stilleri var. */
+#krakenOverlay{position:fixed;inset:0;z-index:76;display:none;flex-direction:column;align-items:center;
+  justify-content:flex-start;padding:clamp(14px,3vh,40px) 12px;touch-action:none;
+  -webkit-user-select:none;user-select:none;pointer-events:none;
+  background:radial-gradient(62% 56% at 50% 60%, rgba(2,8,16,0), rgba(2,8,16,.42))}
+#krakenOverlay.play{display:flex}
+.kr-spacer{flex:1 1 auto;width:100%}
+.kr-hud{margin-bottom:8px}
+.kr-top{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;pointer-events:none;
+  filter:drop-shadow(0 6px 22px rgba(0,0,0,.7))}
+#krakenOverlay.play .kr-top{animation:krDrop .5s cubic-bezier(.2,.8,.3,1) both}
+.kr-title{font-size:clamp(26px,4.4vw,46px);font-weight:900;letter-spacing:.14em;color:#bfe6ff;
+  text-shadow:0 0 22px rgba(80,180,255,.55),0 3px 16px rgba(0,0,0,.8)}
+.kr-sub{font-size:clamp(12px,1.7vw,15px);color:#9fb6c8;font-weight:700;letter-spacing:.04em}
+.kr-hud{display:flex;align-items:center;gap:clamp(12px,3vw,40px);flex-wrap:wrap;justify-content:center;
+  padding:9px 20px;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg, rgba(10,22,36,.72), rgba(6,14,24,.72));
+  border:1px solid rgba(140,190,235,.28);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.kr-round,.kr-rod,.kr-fails{font-size:clamp(12px,1.7vw,15px);font-weight:800;color:#cfe4f5;letter-spacing:.05em;display:flex;align-items:center;gap:8px}
+.kr-round b{color:#7fd8ff;font-size:1.15em}
+.kr-fails{letter-spacing:0;font-size:1.05em}
+.kr-rodbar{display:inline-block;width:clamp(70px,14vw,140px);height:9px;border-radius:6px;overflow:hidden;
+  background:rgba(255,255,255,.12);box-shadow:inset 0 0 6px rgba(0,0,0,.6)}
+.kr-rodbar > i{display:block;height:100%;width:100%;border-radius:6px;transition:width .18s ease,background .18s ease}
+.kr-mid{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;
+  opacity:0;transform:scale(.9);transition:opacity .5s ease,transform .5s cubic-bezier(.2,.8,.3,1);pointer-events:none}
+#krakenOverlay.play .kr-mid{opacity:1;transform:none}
+#krRing{display:block;touch-action:none;filter:drop-shadow(0 12px 34px rgba(0,0,0,.55))}
+.kr-msg{max-width:min(620px,90vw);text-align:center;font-size:clamp(13px,1.9vw,17px);font-weight:800;
+  color:#eaf6ff;text-shadow:0 2px 10px rgba(0,0,0,.8);min-height:1.2em}
+.kr-foot{display:flex;flex-direction:column;align-items:center;gap:8px;
+  opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s ease;pointer-events:auto}
+#krakenOverlay.play .kr-foot{opacity:1;transform:none}
+.kr-stopbtn{padding:13px 40px;font-size:16px;font-weight:900;font-family:inherit;letter-spacing:.06em;cursor:pointer;
+  color:#04263a;border:none;border-radius:14px;pointer-events:auto;
+  background:linear-gradient(135deg,#8fe0ff,#39a8e8);box-shadow:0 12px 30px rgba(0,0,0,.5),0 0 0 1px rgba(180,220,255,.5);
+  transition:transform .16s ease,filter .16s ease}
+.kr-stopbtn:hover{transform:translateY(-2px);filter:brightness(1.07)}
+.kr-stopbtn:active{transform:scale(.95)}
+.kr-cmd{font-size:12px;color:#9fb6c8;opacity:.85}
+.kr-cmd kbd{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.24);border-radius:5px;padding:1px 7px;font-weight:800}
+.kr-result{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;pointer-events:auto;
+  width:min(440px,90vw);padding:26px 26px 22px;border-radius:20px;text-align:center;color:#eaf6ff;
+  background:linear-gradient(180deg, rgba(10,24,38,.94), rgba(5,12,20,.96));
+  border:1px solid rgba(150,200,240,.3);box-shadow:0 24px 70px rgba(0,0,0,.65);
+  animation:krPop .5s cubic-bezier(.2,.8,.3,1) both}
+.kr-result.win{border-color:rgba(120,240,190,.6);box-shadow:0 24px 70px rgba(0,0,0,.65),0 0 40px rgba(60,220,160,.35)}
+.kr-result.lose{border-color:rgba(255,110,110,.55);box-shadow:0 24px 70px rgba(0,0,0,.65),0 0 34px rgba(255,70,70,.3)}
+.kr-res-ico{font-size:56px;line-height:1;filter:drop-shadow(0 6px 16px rgba(0,0,0,.6))}
+.kr-res-title{margin-top:8px;font-size:clamp(20px,3.2vw,28px);font-weight:900;letter-spacing:.06em}
+.kr-result.win  .kr-res-title{color:#8ff0c4}
+.kr-result.lose .kr-res-title{color:#ff9a9a}
+.kr-res-sub{margin-top:10px;font-size:13.5px;color:#a8bccd;line-height:1.5}
+.kr-res-reward{margin-top:14px;font-size:26px;font-weight:900;color:#ffd24a;text-shadow:0 0 20px rgba(255,180,60,.6)}
+.kr-result .kr-stopbtn{margin-top:18px}
+@keyframes krDrop{from{opacity:0;transform:translateY(-16px)}to{opacity:1;transform:none}}
+@keyframes krPop{from{opacity:0;transform:translate(-50%,-46%) scale(.86)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes krShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@media (max-width:560px){ .kr-hud{gap:12px;padding:8px 14px} }
+/* Sonuç: panel yok — kısa tam-ekran parlama (sonra otomatik kapanır) */
+#krakenOverlay.win{animation:krWinFlash .7s ease}
+#krakenOverlay.lose{animation:krLoseFlash .7s ease}
+@keyframes krWinFlash{0%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}45%{box-shadow:inset 0 0 170px rgba(60,220,160,.55)}100%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}}
+@keyframes krLoseFlash{0%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}45%{box-shadow:inset 0 0 170px rgba(255,80,80,.55)}100%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}}
 

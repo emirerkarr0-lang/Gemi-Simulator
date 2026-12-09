@@ -255,6 +255,7 @@
 .wg-timing .knob{position:absolute; top:-4px; bottom:-4px; width:5px; left:0; transform:translateX(-50%);
   background:#ffd24a; border-radius:4px; box-shadow:0 0 14px rgba(255,210,74,.95),0 0 4px rgba(0,0,0,.7)}
 .wg-timing .knob.hit{background:#5ff0b4; box-shadow:0 0 20px rgba(95,240,180,1)}
+.wg-timing .knob.miss{background:#ff5a5a; box-shadow:0 0 20px rgba(255,90,90,1)}
 
 /* ---- Butonlar ---- */
 .wg-btn{padding:12px 20px; border-radius:12px; cursor:pointer; font-family:inherit; font-size:14px; font-weight:800;

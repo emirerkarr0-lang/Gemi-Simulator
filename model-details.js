@@ -191,18 +191,40 @@ function variantSet(kind, x, y) {
 }
 // Malzemeye PBR haritalarını uygular (zaten dokuluysa atlar). PBR kapalıysa yalnız albedo.
 export function applyPBR(mat, kind, x, y) {
-  if (!mat || mat.map) return mat;
+  if (!mat) return mat;
+  mat.userData = mat.userData || {};
+  mat.userData.__pbr = { kind, x, y };          // yeniden uygulama için türü hatırla
+  if (mat.map) return mat;
   const spec = SPEC[kind] || SPEC.stone;
   const custom = !(x === undefined || (x === 1 && (y === null || y === undefined)));
   const set = custom ? variantSet(kind, x, y) : pbrSet(kind);
   if (TEXQ.pbr) {
-    if (TEXQ.normal && set.normalMap) { mat.normalMap = set.normalMap; const ns = Math.min(1.5, Math.max(0.3, spec.nrm * 0.5)); mat.normalScale = new THREE.Vector2(ns, ns); }
+    if (TEXQ.normal && set.normalMap) { mat.normalMap = set.normalMap; const ns = Math.min(2.0, Math.max(0.45, spec.nrm * 0.85)); mat.normalScale = new THREE.Vector2(ns, ns); }
     if (TEXQ.rough && set.roughnessMap) mat.roughnessMap = set.roughnessMap;
     if (set.metalnessMap) mat.metalnessMap = set.metalnessMap;
   }
   if (set.map) mat.map = set.map;
   mat.needsUpdate = true;
   return mat;
+}
+/* PBR haritalarını GÜNCEL kalite/anahtarlara göre yeniden uygular veya kaldırır.
+   Profil/kalite değişince MEVCUT malzemelerde de PBR doğru duruma gelir (ultra'da geri gelir). */
+export function refreshPBR(mat) {
+  const info = mat && mat.userData && mat.userData.__pbr;
+  if (!mat || !info) return;
+  const spec = SPEC[info.kind] || SPEC.stone;
+  const custom = !(info.x === undefined || (info.x === 1 && (info.y === null || info.y === undefined)));
+  const set = custom ? variantSet(info.kind, info.x, info.y) : pbrSet(info.kind);
+  if (TEXQ.pbr) {
+    if (TEXQ.normal && set.normalMap) { mat.normalMap = set.normalMap; const ns = Math.min(2.0, Math.max(0.45, spec.nrm * 0.85)); mat.normalScale = new THREE.Vector2(ns, ns); }
+    else { mat.normalMap = null; }
+    mat.roughnessMap = (TEXQ.rough && set.roughnessMap) ? set.roughnessMap : null;
+    mat.metalnessMap = set.metalnessMap || null;
+  } else {
+    mat.normalMap = null; mat.roughnessMap = null; mat.metalnessMap = null;
+  }
+  if (set.map) mat.map = set.map;
+  mat.needsUpdate = true;
 }
 export function withTexture(mat, kind, x = 1, y = null) { return applyPBR(mat, kind, x, y); }
 const material = (color, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
