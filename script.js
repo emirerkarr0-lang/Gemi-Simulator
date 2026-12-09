@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture } from './model-details.js?v=24';
+import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR } from './model-details.js?v=28';
 import { MP } from './multiplayer.js?v=7';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -9,6 +9,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 /* ============================================================
    YARDIMCILAR
@@ -434,10 +436,12 @@ const waterMat = new THREE.ShaderMaterial({
     uWb:{value:WAVES.map(w=>new THREE.Vector2(w.w,w.ph))},
     uDeep:{value:new THREE.Color(0.015,0.1,0.17)}, uShallow:{value:new THREE.Color(0.04,0.3,0.36)},
     uIsl:{value:Array.from({length:16}, (_, i) => { const I = ISLANDS[i % ISLANDS.length]; return new THREE.Vector4(I.x, I.z, I.R, 0); })}, uIslN:{value:ISLANDS.length},
-    uDetail:{value:1}   // 0 → deniz detay katmanı kapalı (düşük grafik)
+    uDetail:{value:1},  // 0 → deniz detay katmanı kapalı (düşük grafik)
+    // NEXT-GEN deniz: yağmur halkaları, köpük/kıyı/caustic anahtarları, dalga detayı
+    uRain:{value:0}, uFoam:{value:1}, uShore:{value:1}, uCaustic:{value:1}, uWaveQ:{value:1}
   },
   vertexShader: `
-  uniform float uTime; uniform float uAmp; uniform vec4 uWa[6]; uniform vec2 uWb[6];
+  uniform float uTime; uniform float uAmp; uniform float uWaveQ; uniform vec4 uWa[6]; uniform vec2 uWb[6];
   varying vec3 vWorld; varying float vH; varying vec2 vSlope;
   void main(){
     vec4 wp=modelMatrix*vec4(position,1.0);
@@ -451,6 +455,14 @@ const waterMat = new THREE.ShaderMaterial({
       h+=A*sin(ph);
       s+=A*k*cos(ph)*uWa[i].xy;
     }
+    // Yakın kamerada ek yüksek frekanslı dalgacıklar (uWaveQ) → daha zengin su yüzeyi.
+    if(uWaveQ>0.5){
+      float nearFade=1.0-smoothstep(60.0,340.0,cd);
+      float k7=6.2831853/4.0, k8=6.2831853/2.6;
+      float p7=k7*(0.6*wp.x-0.8*wp.z)-2.4*uTime, p8=k8*(-0.3*wp.x+0.95*wp.z)-3.1*uTime;
+      h += (0.020*sin(p7)+0.012*sin(p8))*uAmp*nearFade;
+      s += (0.020*k7*cos(p7)*vec2(0.6,-0.8))*uAmp*nearFade;
+    }
     vWorld=vec3(wp.x,h,wp.z); vH=h; vSlope=s;
     gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.0);
   }`,
@@ -458,6 +470,7 @@ const waterMat = new THREE.ShaderMaterial({
   uniform float uTime; uniform float uAmp; uniform float uFogDensity; uniform float uLight; uniform float uStorm;
   uniform vec3 uSunDir2; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFogColor;
   uniform vec4 uIsl[16]; uniform int uIslN; uniform float uDetail; uniform float uOceanRefl;
+  uniform float uRain; uniform float uFoam; uniform float uShore; uniform float uCaustic;
   varying vec3 vWorld; varying float vH; varying vec2 vSlope;
   ${GL_NOISE}${GL_SKY}
   float ripple(vec2 p,float t){
@@ -475,6 +488,16 @@ const waterMat = new THREE.ShaderMaterial({
       float n0=ripple(p,t), nx=ripple(p+vec2(e,0.0),t), nz=ripple(p+vec2(0.0,e),t);
       dn=vec2(nx-n0,nz-n0)/e*0.10*(0.5+uAmp*0.5);
     }
+    // YAĞMUR HALKALARI: su yüzeyine düşen damlaların genişleyen halkaları
+    if(uRain>0.001){
+      vec2 gp=p*3.5+vec2(0.0,t*0.15);
+      vec2 gc=floor(gp); vec2 gf=fract(gp)-0.5;
+      float gh=hash(gc);
+      float ph=fract(t*1.4+gh*7.0);
+      float rl=length(gf);
+      float ring=smoothstep(0.06,0.0,abs(rl-ph*0.45))*ph;
+      dn += (gf/(rl+0.001))*ring*uRain*0.9;
+    }
     vec3 N=normalize(vec3(-vSlope.x-dn.x*dfade,1.0,-vSlope.y-dn.y*dfade));
     N=normalize(mix(N,vec3(0.0,1.0,0.0),smoothstep(200.0,1500.0,dist)*0.7));
     float cosv=max(dot(N,V),0.0);
@@ -491,7 +514,12 @@ const waterMat = new THREE.ShaderMaterial({
       shore=max(shore,1.0-smoothstep(0.9,1.75,d));
       foamL=max(foamL,smoothstep(0.86,0.97,d)*(1.0-smoothstep(0.97,1.07,d)));
     }
-    body=mix(body,vec3(0.06,0.55,0.5),shore*0.75);
+    body=mix(body,vec3(0.06,0.55,0.5),shore*0.75*uShore);
+    // SU ALTI IŞIK KIRILMALARI (caustics) — sığ kıyı bölgelerinde hafif örgü deseni
+    if(uCaustic>0.5 && shore>0.01){
+      float cn=ripple(p*2.2+vec2(t*0.08,-t*0.06),t);
+      body+=vec3(0.08,0.36,0.36)*smoothstep(0.5,1.0,cn)*shore*0.35;
+    }
     body*=(0.12+0.88*uLight);
     vec3 col=mix(body,refl,fr);
     float sp=pow(max(dot(R,uSunDir),0.0),450.0)*4.4+pow(max(dot(R,uSunDir),0.0),35.0)*0.24;
@@ -503,8 +531,9 @@ const waterMat = new THREE.ShaderMaterial({
     float msp=pow(mdp,420.0)*3.0+pow(mdp,28.0)*0.12;
     col+=vec3(0.96,0.98,1.0)*msp*nightW*smoothstep(0.0,0.14,moonD.y)*(1.0-uCloud*0.75)*uOceanRefl;
     float fo=noise(p*1.5+t*0.3)*0.6+noise(p*4.0-t*0.2)*0.4;
-    float crest=smoothstep(0.36-0.1*uStorm,0.7,hn)*smoothstep(0.25,0.7,fo)*clamp(uAmp,0.0,1.6)*0.9;
-    float foam=clamp(crest+foamL*smoothstep(0.2,0.6,fo+0.2*sin(t*1.4+p.x*0.1)),0.0,1.0);
+    float crest=smoothstep(0.36-0.1*uStorm,0.7,hn)*smoothstep(0.25,0.7,fo)*clamp(uAmp,0.0,1.6)*0.9*uFoam;
+    float foam=clamp(crest+foamL*smoothstep(0.2,0.6,fo+0.2*sin(t*1.4+p.x*0.1))*uShore,0.0,1.0);
+    foam *= clamp(uFoam+foamL*0.4,0.0,1.0);
     col=mix(col,vec3(0.93,0.96,1.0)*(0.18+0.82*uLight),foam*0.85);
     float alpha=mix(0.64,1.0,fr);
     alpha=mix(alpha,1.0,uStorm*0.3);
@@ -540,9 +569,9 @@ const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x203038, 1.2);
 scene.add(hemi);
 const sunLight = new THREE.DirectionalLight(0xfff0d0, 3);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
-Object.assign(sunLight.shadow.camera, { left:-34, right:34, top:34, bottom:-34, near:1, far:220 });
-sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = 0.05;
+sunLight.shadow.mapSize.set(2048, 2048);
+Object.assign(sunLight.shadow.camera, { left:-85, right:85, top:85, bottom:-85, near:1, far:520 });
+sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.06;
 scene.add(sunLight, sunLight.target);
 const moonLight = new THREE.DirectionalLight(0xffffff, 1.6);   // ay ışığı: BEYAZ, güneşin ~%50'si
 scene.add(moonLight, moonLight.target);
@@ -706,7 +735,9 @@ function buildHull(o) {
   const all = right.concat(left.reverse());
   sh.moveTo(all[0][0], all[0][1]); for (let i = 1; i < all.length; i++) sh.lineTo(all[i][0], all[i][1]);
   const dg = new THREE.ShapeGeometry(sh); dg.rotateX(-Math.PI/2);
-  const deck = new THREE.Mesh(dg, new THREE.MeshStandardMaterial({ color:deckColor, map:surfaceTexture('deck'), roughness:0.85, side:THREE.DoubleSide }));
+  const deckMat = new THREE.MeshStandardMaterial({ color:deckColor, roughness:0.85, side:THREE.DoubleSide });
+  applyPBR(deckMat, 'deck', 0.3, 0.16);                 // güverte: ahşap albedo + normal + roughness
+  const deck = new THREE.Mesh(dg, deckMat);
   deck.material.userData = { part:'deck', base:new THREE.Color(deckColor) };  // boya: güverte tonu
   deck.position.y = deckY;
   return { mesh, deck, deckY, hw };
@@ -723,7 +754,9 @@ function makeSail(fn, color, size, kind, sx = 10, sy = 8) {
     const u = uv.getX(i), v = uv.getY(i); us[i] = u; vs[i] = v;
     const [x,y] = fn(u,v); p.setXYZ(i,x,y,0);
   }
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness:0.9, side:THREE.DoubleSide }));
+  const sailMat = new THREE.MeshStandardMaterial({ color, roughness:0.9, side:THREE.DoubleSide });
+  applyPBR(sailMat, 'canvas', 1, 1);                   // yelken: dokuma kumaş + normal haritası
+  const mesh = new THREE.Mesh(geo, sailMat);
   mesh.material.userData = { part:'sail', base:new THREE.Color(color) };      // boya: yelken tonu
   mesh.userData = { us, vs, size, kind };
   mesh.castShadow = true;
@@ -1535,7 +1568,11 @@ function buildIsland(I) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.95, map: detailTexture(bio.tex || 'grain') }));
+  const gMat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.95 });
+  // Kahverengi / mor / turuncu biyomlarda ada zemini "kum" dokusu kullanır (doğal ada görünümü).
+  const _groundTex = (bio.id === 'redrock' || bio.id === 'volcanic' || bio.id === 'mystic') ? 'sand' : (bio.tex || 'grain');
+  applyPBR(gMat, _groundTex);                          // arazi: kum/toprak albedo + normal + roughness
+  const mesh = new THREE.Mesh(geo, gMat);
   mesh.receiveShadow = false; G.add(mesh);
   // bitki örtüsü (yerel koordinatlar → ada ile birlikte gizlenir); tür seçimi biyoma bağlı
   const palm = [], pine = [], rockArr = [], crystal = [], ice = [], dead = [];
@@ -2498,6 +2535,10 @@ function updateEnvironment(dt) {
   // su rengi
   waterMat.uniforms.uDeep.value.setRGB(0.015,0.1,0.17).lerp(cDeepStorm,cur.storm*0.8+cur.cloud*0.15);
   waterMat.uniforms.uShallow.value.setRGB(0.04,0.3,0.36).lerp(cShallowStorm,cur.storm*0.7+cur.cloud*0.2);
+  // Yağmur halkaları + ortam yansıması + dinamik ıslaklık (hava durumu → malzemeler)
+  if (waterMat.uniforms.uRain) waterMat.uniforms.uRain.value = clamp(cur.rain*0.9, 0, 1);
+  updateEnvReflection();
+  updateWetness(dt);
   // ışıklar
   sunLight.color.copy(U.uSunColor.value);
   sunLight.intensity = smooth(0.0,0.2,elev)*3.2*(1-cur.cloud*0.7);
@@ -6846,7 +6887,13 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   sens: 1, invY: false, autoCam: true, camDist: 36,
   // ---- Atmosferik Işıklandırma (Ayarlar > Atmosfer) — hepsi varsayılan AÇIK ----
   atmoSunMoon: true, atmoLensFlare: true, atmoGodRays: true, atmoBloom: true,
-  atmoEye: true, atmoOcean: true, atmoQuality: 'high' };
+  atmoEye: true, atmoOcean: true, atmoQuality: 'high',
+  // ---- NEXT-GEN GRAFİK: PBR · AO · yansıma · gölge · deniz · ıslaklık ----
+  advLight: true, ao: 'high', ssr: 'high', envRefl: true, contact: true,
+  advShadow: true, shadow: 2048,
+  texQuality: 'high', normalMaps: true, roughMaps: true, aniso: 8, pbr: true,
+  seaQ: 'high', seaRefl: true, seaFoam: true, seaShore: true, seaCaustic: true, waveDetail: 'high',
+  grade: true, wetFX: true, smaa: true };
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
 const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
 let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
@@ -6882,12 +6929,31 @@ function detectHardware() {
    NOT: Dahili GPU profili düşük görsel kalite DEMEK DEĞİLDİR — mid kalite + tüm atmosfer
    efektleri açık kalır; yalnız gereksiz GPU/CPU yükü azaltılır. */
 const GFX_PROFILES = {
-  ultra:       { quality:'high', scale:1,    aa:true,  water:'high', dist:'far',
-                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'ultra', dynRes:false },
-  performance: { quality:'high', scale:1,    aa:false, water:'high', dist:'normal',
-                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',  dynRes:true },
-  integrated:  { quality:'mid',  scale:0.9,  aa:false, water:'high', dist:'normal',
-                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'medium', dynRes:true }
+  ultra:       { quality:'high', scale:1,   aa:true,  water:'high', dist:'far',    dynRes:false,
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'ultra',
+                 advLight:true, ao:'ultra', ssr:'ultra', envRefl:true, contact:true, advShadow:true, shadow:4096,
+                 texQuality:'ultra', normalMaps:true, roughMaps:true, aniso:16, pbr:true,
+                 seaQ:'ultra', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'high', grade:true, wetFX:true, smaa:true },
+  high:        { quality:'high', scale:1,   aa:false, water:'high', dist:'far',    dynRes:true,
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',
+                 advLight:true, ao:'high', ssr:'high', envRefl:true, contact:true, advShadow:true, shadow:2048,
+                 texQuality:'high', normalMaps:true, roughMaps:true, aniso:8, pbr:true,
+                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'high', grade:true, wetFX:true, smaa:true },
+  balanced:    { quality:'high', scale:1,   aa:false, water:'high', dist:'normal', dynRes:true,
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',
+                 advLight:true, ao:'medium', ssr:'high', envRefl:true, contact:true, advShadow:true, shadow:2048,
+                 texQuality:'high', normalMaps:true, roughMaps:true, aniso:4, pbr:true,
+                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'mid', grade:true, wetFX:true, smaa:true },
+  performance: { quality:'high', scale:1,   aa:false, water:'high', dist:'normal', dynRes:true,
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',
+                 advLight:true, ao:'off', ssr:'off', envRefl:false, contact:false, advShadow:true, shadow:1024,
+                 texQuality:'mid', normalMaps:true, roughMaps:true, aniso:4, pbr:true,
+                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:false, waveDetail:'mid', grade:true, wetFX:true, smaa:false },
+  integrated:  { quality:'mid',  scale:0.9, aa:false, water:'high', dist:'normal', dynRes:true,
+                 atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'medium',
+                 advLight:true, ao:'off', ssr:'off', envRefl:false, contact:false, advShadow:true, shadow:1024,
+                 texQuality:'mid', normalMaps:true, roughMaps:true, aniso:2, pbr:true,
+                 seaQ:'mid', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:false, waveDetail:'mid', grade:true, wetFX:true, smaa:false }
 };
 function applyGfxProfile(key) {
   const real = key === 'auto' ? detectHardware().recommend : key;
@@ -7034,22 +7100,30 @@ function rebuildRenderer(aa) {
 function applySettings() {
   // AA yalnızca yeni WebGL bağlamında etkinleşir → ayar farklıysa renderer bir kez yeniden kurulur.
   if (SETTINGS.aa !== _aaApplied) { rebuildRenderer(SETTINGS.aa); return; }
+  // 0) PBR doku motoru: kalite + harita anahtarları (kalite değişince önbellek yenilenir)
+  try { configureTextures({ quality: SETTINGS.texQuality || 'high', normal: SETTINGS.normalMaps !== false, rough: SETTINGS.roughMaps !== false, pbr: SETTINGS.pbr !== false, aniso: (+SETTINGS.aniso) || 8 }); } catch (_) {}
   const q = SETTINGS.quality;
   // 1) Çözünürlük ölçekleme: kalite tavanı × kullanıcı ölçeği × dinamik faktör
   const cap = (QUALITY_CAP[q] || 1.5) * (SETTINGS.scale || 1);
   DYN.basePR = Math.max(0.4, Math.min(devicePixelRatio, cap));
   _applyPixelRatio();                     // bekleyen hedef; gerçek uygulama kare başında (siyah kırpışma yok)
-  // 2) Gölgeler yalnızca yüksek kalitede
-  const shadows = q === 'high';
+  // 2) Gölgeler: gelişmiş gölge anahtarı + çözünürlük (SETTINGS.shadow) + kalite profili
+  const shadows = q === 'high' && SETTINGS.advShadow !== false;
   renderer.shadowMap.enabled = shadows;
   if (sunLight) sunLight.castShadow = shadows;
   if (sunLight) {
-    // Harita boyutu: çözünürlük ölçeği düşükse 512 yeterli (GPU + örnekleme kazancı).
-    const want = (!shadows || SETTINGS.scale < 1) ? 512 : 1024;
+    let want = (+SETTINGS.shadow) || 2048;
+    if (!shadows) want = 512;
+    else if (SETTINGS.scale < 1) want = Math.min(want, 1024);
     if (sunLight.shadow.mapSize.x !== want) {
       sunLight.shadow.mapSize.set(want, want);
       if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
     }
+    // Gölge kamerası sahneye uygun (gemi + yakın çevre) — geniş alana dağıtıp kaliteyi bozma.
+    const ext = want >= 4096 ? 110 : want >= 2048 ? 90 : 70;
+    const sc = sunLight.shadow.camera;
+    if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 560; sc.updateProjectionMatrix(); }
+    sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.06;   // titreme/acne/lekeleri önler
     // Ana döngü shadow pass'i 2 karede bir tazeler (animate → shadow.needsUpdate).
     sunLight.shadow.autoUpdate = false;
     sunLight.shadow.needsUpdate = true;
@@ -7060,8 +7134,12 @@ function applySettings() {
   GFX.wakeRate = q === 'low' ? 0.45 : q === 'mid' ? 0.75 : 1;
   // (Yelken deformasyonu artık zaman tabanlı: 30 Hz, normaller ~10 Hz → updateShip)
   GFX.seaDet = SETTINGS.water === 'low' ? 0 : 1;
-  // Deniz örgüsü yoğunluğu: tepe noktası shader'ı 6 dalga döngüsü çalıştırır → düşük kalitede azaltılır
-  if (q === 'low') setWaterGeo(70, 96); else if (q === 'mid') setWaterGeo(90, 128); else setWaterGeo(110, 160);
+  // Deniz örgüsü yoğunluğu: "Deniz Kalitesi" + genel kalite (tepe noktası shader'ı 6 dalga döngüsü çalıştırır)
+  const sq = SETTINGS.seaQ || 'high';
+  if (q === 'low' || sq === 'low') setWaterGeo(70, 96);
+  else if (q === 'mid' || sq === 'mid') setWaterGeo(90, 128);
+  else if (sq === 'ultra') setWaterGeo(132, 200);
+  else setWaterGeo(110, 160);
   // 4) Görüş mesafesi + sis
   RENDER_DIST = SETTINGS.dist === 'near' ? 900 : SETTINGS.dist === 'far' ? 2800 : 1700;
   RENDER_DIST += (upg.radar || 0) * 250;            // Radar yükseltmesi gerçekten menzil katar
@@ -7189,9 +7267,12 @@ function renderSettingsGfx(body) {
   setBackBtn(body, 'Ayarlar');
   setHead(body, '🎛️ Grafik');
   // KALİTE PROFİLİ (Phase 18) — tek tıkla ilgili optimizasyon demetini uygular.
+  const _pk = (SETTINGS.profile === 'ultra') ? 'ultra' : (SETTINGS.profile === 'high') ? 'high'
+    : (SETTINGS.profile === 'balanced') ? 'balanced' : (SETTINGS.profile === 'performance') ? 'performance'
+    : (SETTINGS.profile === 'integrated') ? 'integrated' : 'custom';
   setOptRow(body, 'Kalite Profili',
-    [['performance','Yüksek Performans'],['integrated','Dahili GPU'],['ultra','Ultra Görsel'],['custom','Özel']],
-    SETTINGS.profile === 'ultra' ? 'ultra' : SETTINGS.profile === 'integrated' ? 'integrated' : SETTINGS.profile === 'performance' ? 'performance' : 'custom',
+    [['performance','Performans'],['balanced','Dengeli'],['high','Yüksek'],['ultra','Ultra'],['integrated','Dahili GPU'],['custom','Özel']],
+    _pk,
     v => { applyGfxProfile(v); }, redraw);
   // "Donanıma göre öner": WebGL yeteneğini gerçekten okur ve uygun profili uygular.
   const autoBtn = document.createElement('button'); autoBtn.type = 'button'; autoBtn.className = 'menu-btn set-link';
@@ -7213,8 +7294,32 @@ function renderSettingsGfx(body) {
   setOptRow(body, 'FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; }, redraw);
   setOptRow(body, 'Performans Paneli', [[true,'Göster'],[false,'Gizle']], SETTINGS.perfPanel === true, v => { setPerfPanel(v); }, redraw);
   setOptRow(body, 'FPS Sınırı', [[30,'30'],[60,'60'],[120,'120'],[0,'Sınırsız']], SETTINGS.fpsCap, v => { SETTINGS.fpsCap = v; }, redraw);
+  // ---- GELİŞMİŞ IŞIKLANDIRMA (SSAO · yansıma · gölge) ----
+  setHead(body, '💡 Gelişmiş Işıklandırma');
+  setOptRow(body, 'Gelişmiş Işıklandırma', [[true,'Açık'],[false,'Kapalı']], SETTINGS.advLight !== false, v => { SETTINGS.advLight = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Ambient Occlusion (SSAO)', [['off','Kapalı'],['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.ao || 'off', v => { SETTINGS.ao = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Yansımalar (SSR / Çevre)', [['off','Kapalı'],['low','Düşük'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.ssr || 'off', v => { SETTINGS.ssr = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Environment Reflections', [[true,'Açık'],[false,'Kapalı']], SETTINGS.envRefl !== false, v => { SETTINGS.envRefl = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Contact Shadows', [[true,'Açık'],[false,'Kapalı']], SETTINGS.contact !== false, v => { SETTINGS.contact = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Gelişmiş Gölgeler', [[true,'Açık'],[false,'Kapalı']], SETTINGS.advShadow !== false, v => { SETTINGS.advShadow = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Gölge Çözünürlüğü', [[512,'512'],[1024,'1024'],[2048,'2048'],[4096,'4096']], (+SETTINGS.shadow) || 2048, v => { SETTINGS.shadow = v; SETTINGS.profile = 'custom'; }, redraw);
+  // ---- DOKU & MALZEME (PBR) ----
+  setHead(body, '🧱 Doku & Malzeme (PBR)');
+  setOptRow(body, 'Texture Quality', [['low','Düşük'],['mid','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.texQuality || 'high', v => { SETTINGS.texQuality = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'PBR Materials', [[true,'Açık'],[false,'Kapalı']], SETTINGS.pbr !== false, v => { SETTINGS.pbr = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Normal Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.normalMaps !== false, v => { SETTINGS.normalMaps = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Roughness Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.roughMaps !== false, v => { SETTINGS.roughMaps = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Anisotropic Filtering', [[1,'1x'],[2,'2x'],[4,'4x'],[8,'8x'],[16,'16x']], (+SETTINGS.aniso) || 8, v => { SETTINGS.aniso = v; SETTINGS.profile = 'custom'; }, redraw);
+  // ---- DENİZ ----
+  setHead(body, '🌊 Deniz');
+  setOptRow(body, 'Deniz Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.seaQ || 'high', v => { SETTINGS.seaQ = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Deniz Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaRefl !== false, v => { SETTINGS.seaRefl = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Deniz Köpükleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaFoam !== false, v => { SETTINGS.seaFoam = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Kıyı Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaShore !== false, v => { SETTINGS.seaShore = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Su Altı Işık Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaCaustic !== false, v => { SETTINGS.seaCaustic = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Dalga Detayı', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.waveDetail || 'high', v => { SETTINGS.waveDetail = v; SETTINGS.profile = 'custom'; }, redraw);
   // ---- ATMOSFERİK IŞIKLANDIRMA (eski ayrı sekme → buraya taşındı) ----
-  // Profil («Yüksek Performans», «Dahili GPU», «Ultra Görsel», «Donanıma Göre») seçildiğinde
+  // Profil («Performans», «Dengeli», «Yüksek», «Ultra», «Dahili GPU», «Özel») seçildiğinde
   // bu ışık ayarlarının TAMAMI profille birlikte otomatik ayarlanır.
   setHead(body, '🌅 Atmosferik Işıklandırma');
   setOptRow(body, 'Güneş ve Ay Işıklandırması', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoSunMoon, v => { SETTINGS.atmoSunMoon = v; SETTINGS.profile = 'custom'; }, redraw);
@@ -7224,6 +7329,9 @@ function renderSettingsGfx(body) {
   setOptRow(body, 'Göz Adaptasyonu', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoEye, v => { SETTINGS.atmoEye = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Deniz Işık Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoOcean, v => { SETTINGS.atmoOcean = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Işık Kalitesi (God Rays / Bloom)', [['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.atmoQuality, v => { SETTINGS.atmoQuality = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Color Grading & Vignette', [[true,'Açık'],[false,'Kapalı']], SETTINGS.grade !== false, v => { SETTINGS.grade = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Islak Yüzey Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.wetFX !== false, v => { SETTINGS.wetFX = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'SMAA (Kenar Yumuşatma)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.smaa !== false, v => { SETTINGS.smaa = v; SETTINGS.profile = 'custom'; }, redraw);
   // (Ses ayarları artık «Ses Ayarları» ekranında — ana ses + 3 kanal ayrı ayrı)
   const hint = document.createElement('div'); hint.className = 'shop-coming';
   hint.textContent = 'Kalite Profili: «Yüksek Performans» verimli render (görsel kalite korunur), «Dahili GPU» entegre ekran kartlarında gereksiz GPU/CPU yükünü azaltır (düşük kalite DEMEK DEĞİLDİR; tüm güneş/ay efektleri açık kalır), «Ultra Görsel» en yüksek kalite, «Özel» tüm ayarları elle kontrol. '
@@ -12289,11 +12397,40 @@ const LensFlareShader = {
 /* ---- POST-PROCESSING ZİNCİRİ KURULUMU ----
    Zinciri (yeniden) kurar. Herhangi bir nedenle başarısız olursa (ör. addon
    yüklenemedi) sessizce doğrudan render'a düşülür → oyun bozulmaz. */
+/* ---- COLOR GRADING + VIGNETTE ----
+   Kontrast/doygunluk/hafif sıcak ton + vignette + fırtına karartması.
+   Linear HDR uzayında, OutputPass'ten ÖNCE çalışır → tonlama yalnız OUTPUT'ta bir kez. */
+const ColorGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uSat: { value: 1.06 }, uCon: { value: 1.0 }, uVig: { value: 0.26 },
+    uWarm: { value: 0.010 }, uStorm: { value: 0.0 }
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    varying vec2 vUv; uniform sampler2D tDiffuse;
+    uniform float uSat, uCon, uVig, uWarm, uStorm;
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // Doğrusal (linear) uzayda GÜVENLİ: pivotlu kontrast yerine hafif doygunluk + sıcak ton.
+      float l = dot(c, vec3(0.2126,0.7152,0.0722));
+      c = mix(vec3(l), c, uSat);
+      c.r += uWarm; c.b -= uWarm * 0.5;
+      c *= (1.0 - uStorm * 0.08);
+      vec2 d = vUv - 0.5;
+      c *= (1.0 - uVig * dot(d, d) * 1.4);
+      gl_FragColor = vec4(max(c, 0.0), 1.0);
+    }`
+};
+
 function buildAtmosphere() {
   // Eski zincir varsa bırak (bellek sızıntısını önle; AA/renderer değişiminde çağrılır)
   if (atmo && atmo.composer) {
     try { atmo.composer.renderTarget1.dispose(); atmo.composer.renderTarget2.dispose(); } catch (e) {}
     for (const p of atmo.composer.passes) { if (p && p.dispose) { try { p.dispose(); } catch (e) {} } }
+    // SSAO/SMAA ek hedef ve doku kaynaklarını da bırak (sızıntı yok)
+    if (atmo.ssao) { try { atmo.ssao.ssaoRenderTarget && atmo.ssao.ssaoRenderTarget.dispose(); atmo.ssao.normalRenderTarget && atmo.ssao.normalRenderTarget.dispose(); atmo.ssao.blurRenderTarget && atmo.ssao.blurRenderTarget.dispose(); } catch (e) {} }
+    if (atmo.smaa && atmo.smaa.dispose) { try { atmo.smaa.dispose(); } catch (e) {} }
   }
   atmo = null;
   try {
@@ -12301,6 +12438,14 @@ function buildAtmosphere() {
     comp.setPixelRatio(renderer.getPixelRatio());
     comp.setSize(innerWidth, innerHeight);
     comp.addPass(new RenderPass(scene, camera));
+    // 0) AMBIENT OCCLUSION (SSAO) — temas bölgelerinde yumuşak gölge. Kaliteye göre açılır.
+    let ssao = null;
+    try {
+      ssao = new SSAOPass(scene, camera, innerWidth, innerHeight, 24);
+      ssao.output = 0;                 // Default: sahne rengi × AO (yumuşak çarpım)
+      ssao.enabled = false;            // applyAtmosphereSettings açar
+      comp.addPass(ssao);
+    } catch (e) { ssao = null; console.warn('[atmosphere] SSAO kullanılamıyor:', e); }
     // 1) Bloom & Parlama — yalnız en parlak alanlar (HDR eşik) kontrollü taşar
     const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.62, 0.85);
     comp.addPass(bloom);
@@ -12310,9 +12455,15 @@ function buildAtmosphere() {
     // 3) Lens flare (anamorphic + hayaletler + kromatik aberasyon)
     const flare = new ShaderPass(LensFlareShader);
     comp.addPass(flare);
-    // 4) Çıkış: ACES tone mapping + sRGB (pozlamayı renderer.toneMappingExposure belirler)
+    // 4) Color grading + vignette (linear; OutputPass'ten önce)
+    const grade = new ShaderPass(ColorGradeShader);
+    comp.addPass(grade);
+    // 5) SMAA — opsiyonel gelişmiş kenar yumuşatma (three resmi örneğindeki sıra)
+    let smaa = null;
+    try { smaa = new SMAAPass(innerWidth, innerHeight); smaa.enabled = false; comp.addPass(smaa); } catch (e) { smaa = null; }
+    // 6) Çıkış: ACES tone mapping + sRGB (tek sefer — çift tonlama YOK)
     comp.addPass(new OutputPass());
-    atmo = { composer: comp, bloom, godrays, flare, ready: true };
+    atmo = { composer: comp, bloom, godrays, flare, grade, ssao, smaa, ready: true };
   } catch (e) {
     console.warn('[atmosphere] post-processing devre dışı, doğrudan render kullanılacak:', e);
     atmo = null;
@@ -12324,21 +12475,51 @@ function buildAtmosphere() {
    sırasında) yalnız gökyüzü/su üniformları ayarlanır; zincir sonra kurulur. */
 function applyAtmosphereSettings() {
   const sunMoon = SETTINGS.atmoSunMoon !== false;
-  const ocean   = SETTINGS.atmoOcean   !== false;
+  const advLight = SETTINGS.advLight !== false;
+  const ocean   = advLight && SETTINGS.atmoOcean !== false && SETTINGS.seaRefl !== false;
   const q       = SETTINGS.atmoQuality || 'high';
   // Gökyüzü/su atmosferik saçılımı ve deniz yansıması (temel aydınlatma KORUNUR)
   U.uAtmo.value = sunMoon ? 1 : 0;
   U.uOceanRefl.value = ocean ? 1 : 0;
-  // Kalite → god rays örnek sayısı + bloom ağırlığı
+  // Deniz shader anahtarları (anında etki)
+  if (waterMat && waterMat.uniforms) {
+    const wu = waterMat.uniforms;
+    if (wu.uDetail)  wu.uDetail.value  = (SETTINGS.water === 'low' || !advLight) ? 0 : 1;
+    if (wu.uFoam)    wu.uFoam.value    = (SETTINGS.seaFoam    !== false) ? 1 : 0;
+    if (wu.uShore)   wu.uShore.value   = (SETTINGS.seaShore   !== false) ? 1 : 0;
+    if (wu.uCaustic) wu.uCaustic.value = (advLight && SETTINGS.seaCaustic !== false) ? 1 : 0;
+    if (wu.uWaveQ)   wu.uWaveQ.value   = (SETTINGS.waveDetail === 'low') ? 0 : 1;
+  }
   atmoGodSamples = q === 'low' ? 14 : q === 'medium' ? 22 : q === 'ultra' ? 48 : 36;
   if (!atmo) return;
-  atmo.bloom.enabled      = SETTINGS.atmoBloom     !== false;
-  atmo.bloom.strength     = q === 'low' ? 0.22 : q === 'medium' ? 0.28 : q === 'ultra' ? 0.40 : 0.32;
-  atmo.bloom.radius       = q === 'low' ? 0.42 : 0.62;
-  atmo.bloom.threshold    = 0.85;
-  atmo.godrays.enabled    = SETTINGS.atmoGodRays   !== false;
-  atmo.flare.enabled      = SETTINGS.atmoLensFlare !== false;
+  atmo.bloom.enabled   = advLight && SETTINGS.atmoBloom !== false;
+  atmo.bloom.strength  = q === 'low' ? 0.22 : q === 'medium' ? 0.28 : q === 'ultra' ? 0.40 : 0.32;
+  atmo.bloom.radius    = q === 'low' ? 0.42 : 0.62;
+  atmo.bloom.threshold = 0.85;
+  atmo.godrays.enabled = advLight && SETTINGS.atmoGodRays   !== false;
+  atmo.flare.enabled   = advLight && SETTINGS.atmoLensFlare !== false;
   if (atmo.godrays.material.uniforms) atmo.godrays.material.uniforms.uSamples.value = atmoGodSamples;
+  // Color grading + vignette
+  if (atmo.grade) {
+    atmo.grade.enabled = SETTINGS.grade !== false;
+    const gu = atmo.grade.material.uniforms;
+    if (gu) { gu.uSat.value = 1.06; gu.uCon.value = 1.0; gu.uVig.value = 0.26; gu.uWarm.value = 0.010; }
+  }
+  // SSAO (contact ambient occlusion)
+  if (atmo.ssao) {
+    let lvl = advLight ? (SETTINGS.ao || 'off') : 'off';
+    if (SETTINGS.contact === false && lvl !== 'off' && lvl !== 'low') lvl = 'low';   // contact kapalı → AO çok hafif
+    const on = lvl !== 'off';
+    atmo.ssao.enabled = on;
+    if (on) {
+      const R = lvl === 'ultra' ? 3.2 : lvl === 'high' ? 2.6 : lvl === 'medium' ? 2.0 : 1.4;
+      atmo.ssao.kernelRadius = R;
+      atmo.ssao.minDistance = 0.02;
+      atmo.ssao.maxDistance = R;
+    }
+  }
+  // SMAA
+  if (atmo.smaa) atmo.smaa.enabled = SETTINGS.smaa !== false;
 }
 
 /* ---- HER KARE GÜNCELLEME ----
@@ -12381,6 +12562,8 @@ function updateAtmosphere(dt) {
     fl.uColor.value.copy(_lc);
     fl.uAberration.value = SETTINGS.atmoQuality === 'low' ? 0.0010 : 0.0016;
     fl.uGhost.value = SETTINGS.atmoQuality === 'low' ? 0.5 : 1.0;
+    // Color grading: fırtına/yağmurda hafif dramatik karartma
+    if (atmo.grade) { const gu = atmo.grade.material.uniforms; if (gu) gu.uStorm.value = clamp(cur.storm * 0.6 + cur.rain * 0.15, 0, 1); }
   }
   // GÖZ ADAPTASYONU — kamera pozlaması (karanlık→parlak geçişlerde yumuşak)
   if (SETTINGS.atmoEye !== false) {
@@ -12404,15 +12587,114 @@ function updateAtmosphere(dt) {
    resizeAtmosphere: pencere/pixel-ratio değişiminde zinciri yeniden boyutlar.
    rebuildAtmosphere: renderer yeniden kurulduğunda (AA) zinciri bağlar. */
 function renderAtmosphere() {
-  if (atmo && atmo.composer) atmo.composer.render();
-  else renderer.render(scene, camera);
+  try {
+    if (atmo && atmo.composer) { atmo.composer.render(); return; }
+    renderer.render(scene, camera);
+  } catch (e) {
+    // Bir efekt (ör. SSAO) render sırasında hata verirse → oyunu bozmadan güvenli moda düş.
+    console.warn('[atmosphere] render hatası — pahalı efektler kapatılıp yeniden denenecek:', e);
+    let ok = false;
+    try {
+      if (atmo) {
+        if (atmo.ssao) atmo.ssao.enabled = false;
+        if (atmo.smaa) atmo.smaa.enabled = false;
+        if (atmo.composer) { atmo.composer.render(); ok = true; }
+      }
+    } catch (e2) {}
+    if (!ok) { try { atmo = null; renderer.render(scene, camera); } catch (_) {} }
+  }
 }
 function resizeAtmosphere() {
   if (!atmo || !atmo.composer) return;
   atmo.composer.setPixelRatio(renderer.getPixelRatio());
   atmo.composer.setSize(innerWidth, innerHeight);
 }
-function rebuildAtmosphere() { buildAtmosphere(); applyAtmosphereSettings(); }
+function rebuildAtmosphere() {
+  buildAtmosphere(); applyAtmosphereSettings();
+  // Renderer yeniden kuruldu → çevre haritası/PMREM yeni renderer'a bağlanmalı (eski referans geçersiz).
+  if (_envRT) { try { _envRT.dispose(); } catch (_) {} _envRT = null; }
+  _pmrem = null; _envSunY = 99; _envCloud = -1;
+  try { scene.environment = null; } catch (_) {}
+}
+
+/* ============================================================
+   ORTAM YANSIMALARI (PMREM) — metal/pürüzlü yüzeyler gökyüzünü yansıtır
+   ------------------------------------------------------------
+   Gökyüzü shader'ından bir çevre haritası (Environment Map) üretilir ve
+   scene.environment'a atanır. Böylece gövde/metal parçalar çevrelerindeki
+   gökyüzü+ufuk rengini gerçekçi biçimde yansıtır. Deniz/sky shader'ları
+   ShaderMaterial olduğundan ETKİLENMEZ (çift yansıma olmaz).
+   Yalnız ışık/hava anlamlı değişince yeniden üretilir (performans).
+============================================================ */
+let _envRT = null, _pmrem = null, _envScene = null, _envSunY = 99, _envCloud = -1;
+function ensureEnvScene() {
+  if (_envScene) return _envScene;
+  _envScene = new THREE.Scene();
+  const m = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), skyMat);
+  _envScene.add(m);
+  return _envScene;
+}
+function updateEnvReflection() {
+  const on = SETTINGS.envRefl !== false && SETTINGS.advLight !== false && SETTINGS.pbr !== false;
+  if (!on) {
+    if (scene.environment) scene.environment = null;
+    if (_envRT) { try { _envRT.dispose(); } catch (_) {} _envRT = null; }
+    return;
+  }
+  if (!_pmrem) { try { _pmrem = new THREE.PMREMGenerator(renderer); } catch (e) { return; } }
+  const need = (_envRT === null) || Math.abs(sunDir.y - _envSunY) > 0.12 || Math.abs(cur.cloud - _envCloud) > 0.25;
+  if (!need) return;
+  try {
+    const es = ensureEnvScene();
+    const rt = _pmrem.fromScene(es, 0.0, 0.1, 400);
+    if (_envRT) { try { _envRT.dispose(); } catch (_) {} }
+    _envRT = rt; scene.environment = rt.texture;
+    _envSunY = sunDir.y; _envCloud = cur.cloud;
+    applyEnvIntensity();
+  } catch (e) { scene.environment = null; }
+}
+function applyEnvIntensity() {
+  const on = SETTINGS.envRefl !== false && SETTINGS.advLight !== false;
+  const k = !on ? 0 : (SETTINGS.ssr === 'ultra' ? 0.85 : SETTINGS.ssr === 'high' ? 0.6 : SETTINGS.ssr === 'low' ? 0.3 : 0);
+  for (const e of MFX.wet) { if (e.m && 'envMapIntensity' in e.m) e.m.envMapIntensity = k; }
+}
+
+/* ============================================================
+   DİNAMİK ISLAKLIK — hava durumu malzemelerin görünüşünü değiştirir
+   Yağmurda ahşap/metal/taş yüzeylerin roughness'ı düşer (ıslak parlaklık);
+   hava açılınca KONTROLLÜ biçimde eski hâline döner (ani geçiş yok).
+============================================================ */
+const MFX = { wet: [], t: 0 };
+const WET = { w: 0, applied: -1 };
+function refreshMaterialFX() {
+  MFX.wet.length = 0;
+  const seen = new Set();
+  const push = m => {
+    if (!m || !m.isMeshStandardMaterial || seen.has(m)) return;
+    seen.add(m);
+    if (MFX.wet.length >= 800) return;
+    MFX.wet.push({ m, r: m.roughness });
+  };
+  const roots = [];
+  if (ship && ship.model && ship.model.group) roots.push(ship.model.group);
+  for (let i = 0; i < islandObjs.length; i++) if (islandObjs[i].g) roots.push(islandObjs[i].g);
+  for (const root of roots) root.traverse(o => { if (o.isMesh && o.material) { if (Array.isArray(o.material)) o.material.forEach(push); else push(o.material); } });
+  applyEnvIntensity();
+}
+function updateWetness(dt) {
+  MFX.t += dt;
+  if (MFX.t > 6 || (MFX.wet.length === 0 && MFX.t > 0.5)) { MFX.t = 0; refreshMaterialFX(); }
+  if (SETTINGS.wetFX === false) return;
+  const target = clamp(cur.rain * 0.85 + cur.storm * 0.45 + cur.cloud * 0.12, 0, 1);
+  WET.w += (target - WET.w) * (1 - Math.exp(-dt * 0.5));
+  if (Math.abs(WET.w - WET.applied) < 0.01) return;
+  WET.applied = WET.w;
+  const w = WET.w;
+  for (const e of MFX.wet) {
+    const rr = e.r * (1 - 0.45 * w);       // ıslandıkça pürüzlülük azalır → parlak, ıslak görünüm
+    if (Math.abs(e.m.roughness - rr) > 0.002) e.m.roughness = rr;
+  }
+}
 
 // İlk kurulum: SETTINGS artık yüklendi (loadSettings), zinciri kur ve ayarları uygula.
 buildAtmosphere();

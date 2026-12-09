@@ -1,95 +1,210 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Dokular yerel üretilir: ek asset veya ağ isteği gerekmez.
-const textures = new Map();
-export function surfaceTexture(kind) {
-  if (textures.has(kind)) return textures.get(kind);
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = kind === 'canvas' ? '#eee9dd' : '#d7b98e'; ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 256; i++) {
-    ctx.fillStyle = `rgba(53,32,15,${Math.sin(i * 2.31) * 0.035 + 0.045})`;
-    ctx.fillRect(i, 0, 1, 256);
-  }
-  if (kind === 'canvas') {
-    ctx.strokeStyle = 'rgba(90,78,57,0.12)'; ctx.lineWidth = 1;
-    for (let n = 0; n < 256; n += 4) { ctx.beginPath(); ctx.moveTo(0, n); ctx.lineTo(256, n); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(90,78,57,0.24)';
-    for (let n = 0; n < 256; n += 64) { ctx.beginPath(); ctx.moveTo(n, 0); ctx.lineTo(n, 256); ctx.stroke(); }
-  } else {
-    for (let x = 0; x < 256; x += 32) {
-      ctx.fillStyle = '#71563c'; ctx.fillRect(x, 0, 2, 256);
-      for (let y = (x / 32 % 2) * 128; y < 256; y += 256) ctx.fillRect(x, y, 32, 2);
-      ctx.fillStyle = 'rgba(85,53,28,0.24)';
-      for (let n = 5; n < 30; n += 7) ctx.fillRect(x + n, 0, 1, 256);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(kind === 'deck' ? 0.3 : 1, kind === 'deck' ? 0.16 : 1);
-  tex.anisotropy = 4; textures.set(kind, tex); return tex;
+/* ============================================================
+   PBR DOKU MOTORU — prosedürel · önbellekli · çok haritalı
+   ------------------------------------------------------------
+   Her yüzey türü için:
+     • Albedo / Base Color (sRGB)
+     • Normal Map          (linear)
+     • Roughness Map       (linear)
+     • Metalness Map       (linear)  — yalnız metal yüzeyler
+   Çözünürlük kaliteye bağlı: 256 / 512 / 1024 / 2048.
+   Her (tür|boyut) BİR kez üretilir → kare başına doku üretimi YOK.
+   script.js → configureTextures() ile kalite/anahtarları ayarlar.
+============================================================ */
+const QSIZE = { low: 256, mid: 512, high: 1024, ultra: 2048 };
+const TEXQ = { quality: 'high', normal: true, rough: true, pbr: true, aniso: 8 };
+const pbrCache = new Map();
+const varCache = new Map();      // aynı (tür|boyut|repeat) için paylaşılan klon setleri
+function nowSize() { return QSIZE[TEXQ.quality] || 1024; }
+function disposeSet(set) { if (!set) return; for (const k in set) { const t = set[k]; if (t && t.dispose) { try { t.dispose(); } catch (_) {} } } }
+export function configureTextures(o = {}) {
+  let dirty = false;
+  if (o.quality && QSIZE[o.quality] && o.quality !== TEXQ.quality) { TEXQ.quality = o.quality; dirty = true; }
+  if (typeof o.normal === 'boolean') TEXQ.normal = o.normal;
+  if (typeof o.rough === 'boolean') TEXQ.rough = o.rough;
+  if (typeof o.pbr === 'boolean') { if (o.pbr !== TEXQ.pbr) dirty = true; TEXQ.pbr = o.pbr; }
+  if (typeof o.aniso === 'number') TEXQ.aniso = Math.max(1, Math.min(16, o.aniso | 0));
+  if (dirty) { pbrCache.forEach(disposeSet); pbrCache.clear(); varCache.forEach(disposeSet); varCache.clear(); }
 }
-/* ------------------------------------------------------------
-   EK DOKULAR — adalar, limanlar, eşyalar ve yükseltme parçaları için.
-   Hepsı canvas ile yerel üretilir; ağ isteği/dosya gerekmez. Tür başına
-   bir kez üretilip önbelleğe alınır (repeat ayarı türe bağlıdır).
------------------------------------------------------------- */
-const detailTex = new Map();
-// küçük yardımcılar
-function fillBase(x, col) { x.fillStyle = col; x.fillRect(0, 0, 256, 256); }
-function speckle(x, col, alpha, n, size) {
-  x.globalAlpha = alpha; x.fillStyle = col;
-  for (let i = 0; i < n; i++) { const s = size * (0.5 + Math.random()); x.fillRect(Math.random() * 256, Math.random() * 256, s, s); }
-  x.globalAlpha = 1;
-}
-function grainLines(x, col, alpha, n, vertical) {
-  x.globalAlpha = alpha; x.strokeStyle = col; x.lineWidth = 1;
-  for (let i = 0; i < n; i++) {
-    const p = Math.random() * 256;
-    x.beginPath();
-    if (vertical) { x.moveTo(p, 0); x.lineTo(p + (Math.random() * 6 - 3), 256); }
-    else { x.moveTo(0, p); x.lineTo(256, p + (Math.random() * 6 - 3)); }
-    x.stroke();
-  }
-  x.globalAlpha = 1;
-}
-const DETAIL_SPEC = {
-  // arazi üzerine çarpan ince tanecik (vertex renkleri korunur → açık gri taban)
-  grain:    { repeat: [72, 72], draw: x => { fillBase(x, '#ffffff'); speckle(x, '#7d8a72', 0.10, 520, 1.6); speckle(x, '#fffdf0', 0.10, 320, 1.4); grainLines(x, '#8b9a86', 0.05, 40, false); } },
-  plank:    { repeat: [1, 1],    draw: x => { fillBase(x, '#a9743c'); for (let i = 0; i < 5; i++) { const w = 51; x.fillStyle = '#8a5a2b'; x.fillRect(0, i * w, 256, 3); x.fillStyle = 'rgba(255,225,180,.10)'; x.fillRect(0, i * w + 3, 256, 2); } grainLines(x, '#6d4620', 0.22, 90, true); speckle(x, '#5c3a18', 0.16, 120, 1.8); } },
-  plaster:  { repeat: [2, 2],    draw: x => { fillBase(x, '#e9e3d6'); speckle(x, '#b9b0a0', 0.16, 420, 2.2); speckle(x, '#ffffff', 0.16, 260, 2); grainLines(x, '#c9c0b0', 0.07, 26, false); } },
-  roof:     { repeat: [3, 3],    draw: x => { fillBase(x, '#8d4a34'); for (let r = 0; r < 8; r++) { const y = r * 32; for (let c2 = 0; c2 < 8; c2++) { const off = (r % 2) * 16; x.fillStyle = (c2 + r) % 2 ? '#7c4030' : '#98553c'; x.fillRect(c2 * 32 + off, y, 30, 29); } x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(0, y + 29, 256, 3); } } },
-  stone:    { repeat: [2, 2],    draw: x => { fillBase(x, '#9c9c94'); speckle(x, '#7e7e78', 0.22, 520, 2.4); speckle(x, '#c2c2b8', 0.16, 320, 2); grainLines(x, '#6f6f69', 0.12, 34, false); } },
-  rock:     { repeat: [2, 2],    draw: x => { fillBase(x, '#78766f'); speckle(x, '#565550', 0.3, 620, 2.6); speckle(x, '#a8a69e', 0.2, 300, 2.2); grainLines(x, '#4a4944', 0.16, 30, false); } },
-  metal:    { repeat: [2, 1],    draw: x => { fillBase(x, '#b9c0c6'); grainLines(x, '#8f979e', 0.22, 150, true); grainLines(x, '#e6ecf0', 0.14, 90, true); speckle(x, '#6f767c', 0.08, 90, 1.6); } },
-  bark:     { repeat: [1, 3],    draw: x => { fillBase(x, '#6f5133'); grainLines(x, '#4e3620', 0.3, 120, true); grainLines(x, '#8f6b45', 0.2, 60, true); speckle(x, '#3d2a17', 0.18, 180, 1.8); } },
-  leather:  { repeat: [1, 1],    draw: x => { fillBase(x, '#2f3134'); for (let y = 0; y < 256; y += 22) { x.fillStyle = '#23252700'; x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(0, y, 256, 3); x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, y + 18, 256, 4); } speckle(x, '#4a4d52', 0.14, 200, 2); } },
-  carbon:   { repeat: [2, 2],    draw: x => { fillBase(x, '#24282e'); x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = 2; for (let i = -256; i < 256; i += 8) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 256, 256); x.stroke(); } x.strokeStyle = 'rgba(0,0,0,.5)'; for (let i = -256; i < 256; i += 8) { x.beginPath(); x.moveTo(i + 4, 0); x.lineTo(i + 260, 256); x.stroke(); } } },
-  paper:    { repeat: [1, 1],    draw: x => { fillBase(x, '#e3d3a8'); speckle(x, '#c8b78c', 0.22, 420, 3); speckle(x, '#f4ecd2', 0.2, 260, 2.6); grainLines(x, '#b9a679', 0.1, 24, false); } },
-  scale:    { repeat: [4, 4],    draw: x => { fillBase(x, '#dfe6ea'); for (let r = 0; r < 16; r++) for (let c2 = 0; c2 < 16; c2++) { const off = (r % 2) * 8; x.strokeStyle = 'rgba(70,90,105,.25)'; x.beginPath(); x.arc(c2 * 16 + off, r * 16, 8, 0, Math.PI); x.stroke(); } speckle(x, '#ffffff', 0.12, 160, 1.6); } },
-  rope:     { repeat: [3, 3],    draw: x => { fillBase(x, '#b8a57d'); x.strokeStyle = 'rgba(120,100,70,.45)'; x.lineWidth = 3; for (let i = -256; i < 256; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 256, 256); x.stroke(); } x.strokeStyle = 'rgba(255,240,210,.25)'; x.lineWidth = 2; for (let i = -256; i < 256; i += 12) { x.beginPath(); x.moveTo(i + 6, 0); x.lineTo(i + 262, 256); x.stroke(); } } }
-};
-export function detailTexture(kind) {
-  if (detailTex.has(kind)) return detailTex.get(kind);
-  const spec = DETAIL_SPEC[kind] || DETAIL_SPEC.stone;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-  spec.draw(cv.getContext('2d'));
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(spec.repeat[0], spec.repeat[1]); t.anisotropy = 4;
-  detailTex.set(kind, t);
+export function textureSettings() { return TEXQ; }
+function mkCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return c; }
+function toTex(canvas, srgb, rep, aniso) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = Math.max(1, aniso || TEXQ.aniso);
+  if (rep) t.repeat.set(rep[0], rep[1]);
+  t.needsUpdate = true;
   return t;
 }
-// Malzemeye doku uygular (varsa atlar) — kod kısa kalsın diye yardımcı.
-export function withTexture(mat, kind, x = 1, y = null) {
+// Height (gri) haritasından Sobel tabanlı normal haritası üretir.
+function normalFromHeight(hCan, strength) {
+  const s = hCan.width, src = hCan.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, s, s).data;
+  const out = mkCanvas(s), octx = out.getContext('2d'), img = octx.createImageData(s, s);
+  const st = strength || 2;
+  const H = (x, y) => src[(((((y % s) + s) % s) * s) + ((((x % s) + s) % s))) * 4] / 255;
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const dx = (H(x + 1, y) - H(x - 1, y)) * st, dy = (H(x, y + 1) - H(x, y - 1)) * st;
+    const il = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+    const nx = -dx * il, ny = -dy * il, nz = il;
+    const i = (y * s + x) * 4;
+    img.data[i] = (nx * 0.5 + 0.5) * 255; img.data[i + 1] = (ny * 0.5 + 0.5) * 255; img.data[i + 2] = (nz * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0); return out;
+}
+// Height haritasından roughness/metalness (gri) türetir: yüzey detayıyla uyumlu pürüzlülük.
+function deriveGray(hCan, base, amp) {
+  const s = hCan.width, src = hCan.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, s, s).data;
+  const out = mkCanvas(s), o = out.getContext('2d'), img = o.createImageData(s, s);
+  for (let i = 0; i < s * s; i++) {
+    const h = src[i * 4] / 255; let v = base + (h - 0.5) * amp; v = v < 0 ? 0 : v > 1 ? 1 : v;
+    const g = (v * 255) | 0; img.data[i * 4] = g; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = g; img.data[i * 4 + 3] = 255;
+  }
+  o.putImageData(img, 0, 0); return out;
+}
+const RR = (a, b) => a + Math.random() * (b - a);
+function fill(x, c, s) { x.fillStyle = c; x.fillRect(0, 0, s, s); }
+function speckle(x, c, a, n, sz, s) { x.globalAlpha = a; x.fillStyle = c; for (let i = 0; i < n; i++) { const q = sz * (0.5 + Math.random()); x.fillRect(Math.random() * s, Math.random() * s, q, q); } x.globalAlpha = 1; }
+function grainLines(x, c, a, n, vert, s) { x.globalAlpha = a; x.strokeStyle = c; x.lineWidth = 1; for (let i = 0; i < n; i++) { const p = Math.random() * s; x.beginPath(); if (vert) { x.moveTo(p, 0); x.lineTo(p + RR(-3, 3), s); } else { x.moveTo(0, p); x.lineTo(s, p + RR(-3, 3)); } x.stroke(); } x.globalAlpha = 1; }
+
+// Renk (albedo) çizimleri — tür başına. Eski 256 tabanlı çizimler s/256 ölçeğiyle çalışır.
+function colorDraw(kind, x, s) {
+  const u = s / 256, sc = n => Math.round(n * u);
+  switch (kind) {
+    case 'grain': fill(x, '#ffffff', s); speckle(x, '#7d8a72', 0.10, sc(520), 1.6 * u, s); speckle(x, '#fffdf0', 0.10, sc(320), 1.4 * u, s); grainLines(x, '#8b9a86', 0.05, 40, false, s); break;
+    case 'plank': fill(x, '#a9743c', s); { const w = s / 5; for (let i = 0; i < 5; i++) { x.fillStyle = '#8a5a2b'; x.fillRect(0, i * w, s, 3 * u); x.fillStyle = 'rgba(255,225,180,.10)'; x.fillRect(0, i * w + 3 * u, s, 2 * u); } } grainLines(x, '#6d4620', 0.22, 90, true, s); speckle(x, '#5c3a18', 0.16, 120, 1.8 * u, s); break;
+    case 'wood': fill(x, '#b07a3e', s); { const w = s / 4; for (let i = 0; i < 4; i++) { x.fillStyle = '#875528'; x.fillRect(0, i * w, s, 3 * u); x.fillStyle = 'rgba(255,230,190,.10)'; x.fillRect(0, i * w + 3.5 * u, s, 2 * u); } } grainLines(x, '#6b4620', 0.26, 120, true, s); for (let k = 0; k < 4; k++) { const cx = RR(0, s), cy = RR(0, s); x.strokeStyle = 'rgba(60,38,16,.35)'; x.lineWidth = 1.5 * u; for (let r = 2 * u; r < 9 * u; r += 2 * u) { x.beginPath(); x.ellipse(cx, cy, r, r * 0.62, 0, 0, 6.283); x.stroke(); } } speckle(x, '#5a3916', 0.14, 120, 1.6 * u, s); break;
+    case 'deck': fill(x, '#c69a63', s); { const w = s / 6; for (let i = 0; i < 6; i++) { x.fillStyle = '#8f6634'; x.fillRect(0, i * w, s, 4 * u); } } grainLines(x, '#7a5528', 0.22, 150, true, s); speckle(x, '#6e4a1f', 0.12, 140, 1.6 * u, s); break;
+    case 'canvas': fill(x, '#eee9dd', s); { x.strokeStyle = 'rgba(90,78,57,0.10)'; x.lineWidth = 1; for (let n = 0; n < s; n += 4 * u) { x.beginPath(); x.moveTo(0, n); x.lineTo(s, n); x.stroke(); } x.strokeStyle = 'rgba(90,78,57,0.20)'; for (let n = 0; n < s; n += 32 * u) { x.beginPath(); x.moveTo(n, 0); x.lineTo(n, s); x.stroke(); } } speckle(x, '#c9c0a8', 0.10, 140, 1.6 * u, s); break;
+    case 'cloth': fill(x, '#cdc6b8', s); { x.strokeStyle = 'rgba(80,74,62,.10)'; for (let n = 0; n < s; n += 3 * u) { x.beginPath(); x.moveTo(0, n); x.lineTo(s, n); x.stroke(); x.beginPath(); x.moveTo(n, 0); x.lineTo(n, s); x.stroke(); } } speckle(x, '#a89e8c', 0.10, 160, 1.6 * u, s); break;
+    case 'plaster': fill(x, '#e9e3d6', s); speckle(x, '#b9b0a0', 0.16, sc(420), 2.2 * u, s); speckle(x, '#ffffff', 0.16, sc(260), 2 * u, s); grainLines(x, '#c9c0b0', 0.07, 26, false, s); break;
+    case 'roof': fill(x, '#8d4a34', s); { const t = s / 8; for (let r = 0; r < 8; r++) { const y = r * t; for (let c2 = 0; c2 < 8; c2++) { const off = (r % 2) * (t / 2); x.fillStyle = ((c2 + r) % 2) ? '#7c4030' : '#98553c'; x.fillRect(c2 * t + off, y, t - 2 * u, t - 2 * u); } x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(0, y + t - 3 * u, s, 3 * u); } } break;
+    case 'stone': fill(x, '#9c9c94', s); speckle(x, '#7e7e78', 0.22, sc(520), 2.4 * u, s); speckle(x, '#c2c2b8', 0.16, sc(320), 2 * u, s); grainLines(x, '#6f6f69', 0.12, 34, false, s); break;
+    case 'rock': fill(x, '#78766f', s); speckle(x, '#565550', 0.30, sc(620), 2.6 * u, s); speckle(x, '#a8a69e', 0.20, sc(300), 2.2 * u, s); grainLines(x, '#4a4944', 0.16, 30, false, s); break;
+    case 'metal': fill(x, '#b9c0c6', s); grainLines(x, '#8f979e', 0.22, 150, true, s); grainLines(x, '#e6ecf0', 0.14, 90, true, s); speckle(x, '#6f767c', 0.08, 90, 1.6 * u, s); break;
+    case 'bark': fill(x, '#6f5133', s); grainLines(x, '#4e3620', 0.30, 120, true, s); grainLines(x, '#8f6b45', 0.20, 60, true, s); speckle(x, '#3d2a17', 0.18, 180, 1.8 * u, s); break;
+    case 'leather': fill(x, '#2f3134', s); { const y2 = s / 12; for (let y = 0; y < s; y += y2) { x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(0, y, s, 3 * u); x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, y + y2 - 4 * u, s, 4 * u); } } speckle(x, '#4a4d52', 0.14, 200, 2 * u, s); break;
+    case 'carbon': fill(x, '#24282e', s); { x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = 2 * u; for (let i = -s; i < s; i += 8 * u) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + s, s); x.stroke(); } x.strokeStyle = 'rgba(0,0,0,.5)'; for (let i = -s; i < s; i += 8 * u) { x.beginPath(); x.moveTo(i + 4 * u, 0); x.lineTo(i + s + 4 * u, s); x.stroke(); } } break;
+    case 'paper': fill(x, '#e3d3a8', s); speckle(x, '#c8b78c', 0.22, sc(420), 3 * u, s); speckle(x, '#f4ecd2', 0.20, sc(260), 2.6 * u, s); grainLines(x, '#b9a679', 0.10, 24, false, s); break;
+    case 'scale': fill(x, '#dfe6ea', s); { const t = s / 16; for (let r = 0; r < 16; r++) for (let c2 = 0; c2 < 16; c2++) { const off = (r % 2) * (t / 2); x.strokeStyle = 'rgba(70,90,105,.25)'; x.beginPath(); x.arc(c2 * t + off, r * t, t / 2, 0, Math.PI); x.stroke(); } } speckle(x, '#ffffff', 0.12, 160, 1.6 * u, s); break;
+    case 'rope': fill(x, '#b8a57d', s); { x.strokeStyle = 'rgba(120,100,70,.45)'; x.lineWidth = 3 * u; for (let i = -s; i < s; i += 12 * u) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + s, s); x.stroke(); } x.strokeStyle = 'rgba(255,240,210,.25)'; x.lineWidth = 2 * u; for (let i = -s; i < s; i += 12 * u) { x.beginPath(); x.moveTo(i + 6 * u, 0); x.lineTo(i + s + 6 * u, s); x.stroke(); } } break;
+    case 'sand': fill(x, '#e6d3a3', s); speckle(x, '#cdb88a', 0.20, sc(700), 1.6 * u, s); speckle(x, '#fbf3dc', 0.18, sc(400), 1.4 * u, s); { x.strokeStyle = 'rgba(180,160,120,.14)'; x.lineWidth = 1; for (let n = 0; n < s; n += 10 * u) { x.beginPath(); x.moveTo(0, n); x.lineTo(s, n + RR(-4, 4) * u); x.stroke(); } } break;
+    case 'dirt': fill(x, '#6b5334', s); speckle(x, '#4a3a22', 0.30, sc(600), 2.4 * u, s); speckle(x, '#8a6f45', 0.22, sc(360), 2 * u, s); speckle(x, '#3a2c18', 0.18, 140, 3 * u, s); break;
+    case 'leaf': fill(x, '#3f7a35', s); speckle(x, '#2f5f28', 0.24, sc(500), 2.4 * u, s); speckle(x, '#63a04a', 0.20, sc(320), 2 * u, s); { x.strokeStyle = 'rgba(20,50,18,.35)'; x.lineWidth = 1.4 * u; for (let n = 0; n < 24; n++) { const p = RR(0, s); x.beginPath(); x.moveTo(p, 0); x.lineTo(p + RR(-10, 10) * u, s); x.stroke(); } } break;
+    case 'marble': fill(x, '#e8e6e0', s); speckle(x, '#cfcabf', 0.16, sc(300), 2.6 * u, s); { x.strokeStyle = 'rgba(90,90,100,.22)'; x.lineWidth = 1.4 * u; for (let n = 0; n < 14; n++) { let px = RR(0, s), py = 0; x.beginPath(); x.moveTo(px, py); while (py < s) { px += RR(-16, 16) * u; py += RR(10, 26) * u; x.lineTo(px, py); } x.stroke(); } } break;
+    case 'glass': fill(x, '#cfe6ee', s); speckle(x, '#eaf7fb', 0.10, 120, 3 * u, s); break;
+    case 'fish': fill(x, '#7fa8c0', s); speckle(x, '#5d86a0', 0.24, sc(420), 2.2 * u, s); { const t = s / 14; for (let r = 0; r < 14; r++) for (let c2 = 0; c2 < 14; c2++) { const off = (r % 2) * (t / 2); x.strokeStyle = 'rgba(40,70,90,.22)'; x.beginPath(); x.arc(c2 * t + off, r * t, t / 2.2, 0, Math.PI); x.stroke(); } } speckle(x, '#e8f2f7', 0.12, 140, 1.6 * u, s); break;
+    default: fill(x, '#9c9c94', s); speckle(x, '#7e7e78', 0.20, sc(400), 2.4 * u, s);
+  }
+}
+// Yükseklik (height) çizimleri — normal haritası ve roughness türetimi için gri ton.
+function heightDraw(kind, x, s) {
+  const u = s / 256, sc = n => Math.round(n * u);
+  const hl = (col, p, thick) => { x.fillStyle = col; x.fillRect(0, p, s, Math.max(1, thick)); };
+  switch (kind) {
+    case 'plank': case 'wood': case 'deck': {
+      fill(x, '#8a8a8a', s);
+      const npl = (kind === 'deck') ? 6 : 4, w = s / npl;
+      for (let i = 0; i < npl; i++) { hl('#4a4a4a', i * w, 3 * u); hl('#c4c4c4', i * w + 3 * u, 2 * u); }
+      grainLines(x, '#5a5a5a', 0.4, kind === 'wood' ? 120 : 90, true, s); grainLines(x, '#c8c8c8', 0.3, 40, true, s);
+      if (kind === 'wood') for (let k = 0; k < 4; k++) { const cx = RR(0, s), cy = RR(0, s); x.strokeStyle = '#3a3a3a'; x.lineWidth = 2 * u; for (let r = 2 * u; r < 9 * u; r += 2 * u) { x.beginPath(); x.arc(cx, cy, r, 0, 6.283); x.stroke(); } }
+      break;
+    }
+    case 'stone': case 'rock': fill(x, '#808080', s); speckle(x, '#5a5a5a', 0.5, sc(700), 3 * u, s); speckle(x, '#c0c0c0', 0.5, sc(500), 2.6 * u, s); grainLines(x, '#3a3a3a', 0.4, 40, false, s); break;
+    case 'metal': fill(x, '#b4b4b4', s); grainLines(x, '#8a8a8a', 0.5, 180, true, s); grainLines(x, '#d0d0d0', 0.4, 120, true, s); break;
+    case 'rope': fill(x, '#909090', s); { x.strokeStyle = '#5a5a5a'; x.lineWidth = 4 * u; for (let i = -s; i < s; i += 12 * u) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + s, s); x.stroke(); } x.strokeStyle = '#c8c8c8'; x.lineWidth = 2 * u; for (let i = -s; i < s; i += 12 * u) { x.beginPath(); x.moveTo(i + 6 * u, 0); x.lineTo(i + s + 6 * u, s); x.stroke(); } } break;
+    case 'canvas': case 'cloth': fill(x, '#9a9a9a', s); { x.strokeStyle = '#6a6a6a'; for (let n = 0; n < s; n += 4 * u) { x.beginPath(); x.moveTo(0, n); x.lineTo(s, n); x.stroke(); } for (let n = 0; n < s; n += 4 * u) { x.beginPath(); x.moveTo(n, 0); x.lineTo(n, s); x.stroke(); } } break;
+    case 'scale': case 'fish': fill(x, '#909090', s); { const t = s / 16; for (let r = 0; r < 16; r++) for (let c2 = 0; c2 < 16; c2++) { const off = (r % 2) * (t / 2); x.strokeStyle = '#5a5a5a'; x.lineWidth = 1.6 * u; x.beginPath(); x.arc(c2 * t + off, r * t, t / 2, 0, Math.PI); x.stroke(); } } break;
+    case 'sand': fill(x, '#a0a0a0', s); speckle(x, '#808080', 0.5, sc(500), 1.6 * u, s); speckle(x, '#c0c0c0', 0.5, sc(500), 1.6 * u, s); break;
+    case 'dirt': fill(x, '#808080', s); speckle(x, '#505050', 0.6, sc(600), 2.6 * u, s); speckle(x, '#b0b0b0', 0.5, sc(360), 2 * u, s); break;
+    case 'leaf': fill(x, '#9a9a9a', s); { x.strokeStyle = '#5a5a5a'; x.lineWidth = 1.6 * u; for (let n = 0; n < 30; n++) { const p = RR(0, s); x.beginPath(); x.moveTo(p, 0); x.lineTo(p + RR(-8, 8) * u, s); x.stroke(); } } break;
+    case 'marble': fill(x, '#b0b0b0', s); { x.strokeStyle = '#808080'; x.lineWidth = 1.4 * u; for (let n = 0; n < 12; n++) { let px = RR(0, s), py = 0; x.beginPath(); x.moveTo(px, py); while (py < s) { px += RR(-14, 14) * u; py += RR(12, 24) * u; x.lineTo(px, py); } x.stroke(); } } break;
+    case 'carbon': fill(x, '#9a9a9a', s); { x.strokeStyle = '#6a6a6a'; x.lineWidth = 2 * u; for (let i = -s; i < s; i += 8 * u) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + s, s); x.stroke(); } } break;
+    case 'roof': fill(x, '#909090', s); { const t = s / 8; for (let r = 0; r < 8; r++) { const y = r * t; for (let c2 = 0; c2 < 8; c2++) { const off = (r % 2) * (t / 2); x.fillStyle = ((c2 + r) % 2) ? '#7a7a7a' : '#a6a6a6'; x.fillRect(c2 * t + off + 1, y + 1, t - 3 * u, t - 3 * u); } } } break;
+    case 'leather': fill(x, '#909090', s); speckle(x, '#6a6a6a', 0.5, sc(300), 3 * u, s); speckle(x, '#b8b8b8', 0.5, sc(240), 3 * u, s); break;
+    case 'bark': fill(x, '#808080', s); grainLines(x, '#4a4a4a', 0.6, 150, true, s); grainLines(x, '#c0c0c0', 0.5, 70, true, s); break;
+    default: fill(x, '#a0a0a0', s); speckle(x, '#7a7a7a', 0.5, sc(400), 2.4 * u, s); speckle(x, '#c4c4c4', 0.5, sc(300), 2 * u, s);
+  }
+}
+const SPEC = {
+  wood:    { repeat: [1, 1],       rough: 0.80, metal: 0.00, nrm: 2.4 },
+  deck:    { repeat: [0.3, 0.16],  rough: 0.85, metal: 0.00, nrm: 2.2 },
+  plank:   { repeat: [1, 1],       rough: 0.82, metal: 0.00, nrm: 2.4 },
+  canvas:  { repeat: [1, 1],       rough: 0.90, metal: 0.00, nrm: 1.6 },
+  cloth:   { repeat: [2, 2],       rough: 0.90, metal: 0.00, nrm: 1.6 },
+  grain:   { repeat: [72, 72],     rough: 0.95, metal: 0.00, nrm: 1.3 },
+  plaster: { repeat: [2, 2],       rough: 0.92, metal: 0.00, nrm: 1.2 },
+  stone:   { repeat: [2, 2],       rough: 0.90, metal: 0.00, nrm: 1.8 },
+  rock:    { repeat: [2, 2],       rough: 0.95, metal: 0.00, nrm: 2.4 },
+  roof:    { repeat: [3, 3],       rough: 0.85, metal: 0.00, nrm: 1.7 },
+  metal:   { repeat: [2, 1],       rough: 0.35, metal: 0.85, nrm: 1.5 },
+  bark:    { repeat: [1, 3],       rough: 0.95, metal: 0.00, nrm: 2.4 },
+  leather: { repeat: [1, 1],       rough: 0.85, metal: 0.00, nrm: 1.6 },
+  carbon:  { repeat: [2, 2],       rough: 0.35, metal: 0.40, nrm: 1.3 },
+  paper:   { repeat: [1, 1],       rough: 0.90, metal: 0.00, nrm: 1.0 },
+  scale:   { repeat: [4, 4],       rough: 0.45, metal: 0.20, nrm: 1.5 },
+  rope:    { repeat: [3, 3],       rough: 0.95, metal: 0.00, nrm: 2.2 },
+  sand:    { repeat: [48, 48],     rough: 0.95, metal: 0.00, nrm: 1.1 },
+  dirt:    { repeat: [40, 40],     rough: 0.95, metal: 0.00, nrm: 1.4 },
+  leaf:    { repeat: [3, 3],       rough: 0.80, metal: 0.00, nrm: 1.4 },
+  marble:  { repeat: [2, 2],       rough: 0.25, metal: 0.15, nrm: 1.1 },
+  glass:   { repeat: [1, 1],       rough: 0.08, metal: 0.05, nrm: 0.5 },
+  fish:    { repeat: [1, 1],       rough: 0.40, metal: 0.25, nrm: 1.4 }
+};
+// Ultra profilde doku boyutu YALNIZ önemli yüzeylerde 2048; diğerleri 1024 (GPU belleği güvenli).
+const IMPORTANT = { wood: 1, deck: 1, plank: 1, metal: 1, stone: 1, rock: 1 };
+function pbrSet(kind) {
+  const full = nowSize();
+  const size = (full >= 2048 && !IMPORTANT[kind]) ? 1024 : full;
+  const key = kind + '|' + size + '|' + (TEXQ.pbr ? 1 : 0);
+  if (pbrCache.has(key)) return pbrCache.get(key);
+  const spec = SPEC[kind] || SPEC.stone;
+  const colCan = mkCanvas(size); colorDraw(kind, colCan.getContext('2d'), size);
+  const set = { map: toTex(colCan, true, spec.repeat) };
+  if (TEXQ.pbr) {
+    const hCan = mkCanvas(Math.min(size, 1024)); heightDraw(kind, hCan.getContext('2d', { willReadFrequently: true }), hCan.width);
+    set.normalMap = toTex(normalFromHeight(hCan, spec.nrm), false, spec.repeat);
+    if (TEXQ.rough) set.roughnessMap = toTex(deriveGray(hCan, spec.rough, 0.5), false, spec.repeat);
+    if (spec.metal > 0.01) set.metalnessMap = toTex(deriveGray(hCan, spec.metal, 0.18), false, spec.repeat);
+  }
+  pbrCache.set(key, set);
+  return set;
+}
+// Albedo (renk) dokusu — surfaceTexture/detailTexture eski imzalarıyla korunur.
+export function surfaceTexture(kind) { return pbrSet(kind).map; }
+export function detailTexture(kind) { return pbrSet(kind).map; }
+function cloneRep(t, x, y) { if (!t) return t; const c = t.clone(); c.needsUpdate = true; c.anisotropy = TEXQ.aniso; c.repeat.set(x, y == null ? x : y); return c; }
+// Aynı (tür|boyut|repeat) kombinasyonu için klonları BİR kez üret ve paylaş → doku çoğalması yok.
+function variantSet(kind, x, y) {
+  const size = (nowSize() >= 2048 && !IMPORTANT[kind]) ? 1024 : nowSize();
+  const ry = (y == null) ? x : y;
+  const key = kind + '|' + size + '|' + (TEXQ.pbr ? 1 : 0) + '|' + x + '|' + ry;
+  if (varCache.has(key)) return varCache.get(key);
+  const base = pbrSet(kind), v = { map: cloneRep(base.map, x, ry) };
+  if (base.normalMap) v.normalMap = cloneRep(base.normalMap, x, ry);
+  if (base.roughnessMap) v.roughnessMap = cloneRep(base.roughnessMap, x, ry);
+  if (base.metalnessMap) v.metalnessMap = cloneRep(base.metalnessMap, x, ry);
+  varCache.set(key, v);
+  return v;
+}
+// Malzemeye PBR haritalarını uygular (zaten dokuluysa atlar). PBR kapalıysa yalnız albedo.
+export function applyPBR(mat, kind, x, y) {
   if (!mat || mat.map) return mat;
-  const t = detailTexture(kind);
-  if (x !== 1 || y !== null) { const c = t.clone(); c.needsUpdate = true; c.repeat.set(x, y == null ? x : y); mat.map = c; }
-  else mat.map = t;
+  const spec = SPEC[kind] || SPEC.stone;
+  const custom = !(x === undefined || (x === 1 && (y === null || y === undefined)));
+  const set = custom ? variantSet(kind, x, y) : pbrSet(kind);
+  if (TEXQ.pbr) {
+    if (TEXQ.normal && set.normalMap) { mat.normalMap = set.normalMap; const ns = Math.min(1.5, Math.max(0.3, spec.nrm * 0.5)); mat.normalScale = new THREE.Vector2(ns, ns); }
+    if (TEXQ.rough && set.roughnessMap) mat.roughnessMap = set.roughnessMap;
+    if (set.metalnessMap) mat.metalnessMap = set.metalnessMap;
+  }
+  if (set.map) mat.map = set.map;
   mat.needsUpdate = true;
   return mat;
 }
+export function withTexture(mat, kind, x = 1, y = null) { return applyPBR(mat, kind, x, y); }
 const material = (color, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return m;
@@ -119,7 +234,6 @@ function batchDetails(group) {
     if (merged) { const m = mesh(merged, mat); m.castShadow = m.receiveShadow = true; group.add(m); }
   });
 }
-
 export function improveShip(model, index) {
   const { group, L, B, dY } = model, details = new THREE.Group();
   details.name = 'Denizcilik detayları';
@@ -297,10 +411,9 @@ export function gullWingGeometry() {
   const g = new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: false, curveSegments: 10 });
   g.rotateX(Math.PI / 2); return g;
 }
-
 export function detailedChest() {
   const g = new THREE.Group(), lid = new THREE.Group();
-  const wood = material(0x92613b, 0.8); wood.map = surfaceTexture('wood');
+  const wood = applyPBR(material(0x92613b, 0.8), 'wood', 1, 1);
   const inside = material(0x302117, 0.95), gold = withTexture(material(0xd5ad58, 0.3, 0.72), 'metal', 2, 2), iron = withTexture(material(0x30383d, 0.48, 0.65), 'metal', 3, 3);
   // Gerçek boş iç hacim: kapak açıldığında ahşap blok görünmez.
   g.add(box(1.48, 0.1, 1.04, wood, 0, -0.35, 0), box(1.28, 0.02, 0.84, inside, 0, -0.29, 0));
@@ -337,7 +450,6 @@ export function detailedChest() {
   // Gövdeyi ayrı birleştirerek menteşe animasyonunu koru.
   g.remove(lid); batchDetails(g); g.add(lid); return { g, lid };
 }
-
 export function detailedRod(i) {
   const g = new THREE.Group(), rod = new THREE.Group(); rod.rotation.z = 0.5; g.add(rod);
   const length = [4.6, 5.2, 5.8, 6.4, 7.0][i], colors = [0xa77f48, 0x27313c, 0x295f89, 0x624083, 0xd9a441];
@@ -360,4 +472,3 @@ export function detailedRod(i) {
   const hook = mesh(new THREE.TorusGeometry(0.065, 0.01, 6, 16, Math.PI * 1.6), metal, 0.24, length - 1.41, 0.08); rod.add(hook);
   batchDetails(rod); return g;
 }
-
