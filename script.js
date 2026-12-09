@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=30';
+import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=31';
 import { MP } from './multiplayer.js?v=7';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -757,7 +757,7 @@ function makeSail(fn, color, size, kind, sx = 10, sy = 8) {
     const u = uv.getX(i), v = uv.getY(i); us[i] = u; vs[i] = v;
     const [x,y] = fn(u,v); p.setXYZ(i,x,y,0);
   }
-  const sailMat = new THREE.MeshStandardMaterial({ color, roughness:0.9, side:THREE.DoubleSide });
+  const sailMat = new THREE.MeshStandardMaterial({ color, roughness:0.82, side:THREE.DoubleSide });
   applyPBR(sailMat, 'canvas', 1, 1);                   // yelken: dokuma kumaş + normal haritası
   const mesh = new THREE.Mesh(geo, sailMat);
   mesh.material.userData = { part:'sail', base:new THREE.Color(color) };      // boya: yelken tonu
@@ -2778,6 +2778,7 @@ function selectShip(i) {
   ship.thr = 0; ship.v *= 0.3;
   const nm = $('menuShipName'); if (nm) nm.textContent = ship.model.name;
   applyUpgrades();
+  try { refreshMaterialFX(); } catch (_) {}   // yelken/gövde PBR çevre-yansıması hemen uygulansın (parlama tutarlı)
 }
 function cycleOwnedShip(dir) {
   const list = builders.map((_, i) => i).filter(i => owned.has(i));
@@ -3329,16 +3330,6 @@ function collectTreasure(tr, h) {
   for (let i = 0; i < 40; i++) { const a = rnd(0,6.28), sp = rnd(2,7); goldPS.spawn(tr.x,h+1,tr.z,Math.cos(a)*sp,rnd(3,9),Math.sin(a)*sp,rnd(0.8,1.6),0.5,1.4,1); }
   inv.push({ t:'treasure', name:'Hazine Sandığı', value: 0, q: tr.q || 0 });
   stats.treasure = (stats.treasure || 0) + 1;
-  if (stats.treasure % 3 === 0) noteMapPiece();           // B2: harita parçası zinciri
-  if (tr.lost) {
-    lostShipPos = null;
-    // Kayıp gemi alındı → haritadaki X işareti de kalksın
-    for (let mi = mapMarks.length - 1; mi >= 0; mi--) {
-      if (Math.hypot(mapMarks[mi].x - tr.x, mapMarks[mi].z - tr.z) < 12) mapMarks.splice(mi, 1);
-    }
-    const rel = addRelic();
-    if (rel) toast('🏺 Galeri eseri bulundu: ' + rel.name + ' — limanda sergilenecek', 'success', 'sistem');
-  }
   addSideXp(8 + (tr.q || 0) * 7);                             // XP kazandır (görev dışı: azaltıldı)
   if (hunt.on) hunt.got++;
   if (tr.map) {
@@ -4381,9 +4372,6 @@ let tourneyFinal = null;          // { day, name, count, me, prize }
 let contracts = null;             // aktif günlük sözleşme
 let contractDone = {};            // key -> gün (aynı gün tekrar alınmasın)
 let harborEvent = null;           // limandaki acil iş
-let museum = [];                  // sergilenen define parçaları
-let mapPieces = 0;                // define haritası parçaları (3 → kayıp gemi)
-let lostShipPos = null;           // kayıp gemi işareti (kayıtta saklanır)
 let career = { stage: 0 };        // kariyer aşaması
 let collSets = {};                // tamamlanan koleksiyon setleri
 
@@ -4572,51 +4560,7 @@ function claimHarborEvent(I) {
   renderHarbor();
 }
 
-/* ---------- B2) DEFINE HARİTASI ZİNCİRİ + GALERİ ----------
-   Her 3 hazinede bir harita parçası düşer. 3 parça birleşince "Kayıp Gemi"
-   haritada işaretlenir; oradan çıkan eser limanda GALERİDE sergilenir ve
-   her gün pasif gelir getirir. */
-const RELICS = [
-  { id: 'r1', name: 'Kayıp Pusula', value: 5000 },
-  { id: 'r2', name: 'Kaptanın Mührü', value: 7000 },
-  { id: 'r3', name: 'Altın Çapa', value: 9000 },
-  { id: 'r4', name: 'Fener Camı', value: 6500 },
-  { id: 'r5', name: 'Tuzlu Harita', value: 5500 },
-  { id: 'r6', name: 'Gümüş Dümen', value: 8000 }
-];
-function museumIncome() {
-  let s = 0;
-  for (const r of museum) s += (r.value | 0) * 0.012;
-  return Math.round(museum.length * 180 + s);
-}
-function addRelic() {
-  const owned = new Set(museum.map(r => r.id));
-  const pool = RELICS.filter(r => !owned.has(r.id));
-  if (!pool.length) return null;
-  const r = pool[(Math.random() * pool.length) | 0];
-  museum.push({ id: r.id, name: r.name, value: r.value });
-  return r;
-}
-function noteMapPiece() {
-  mapPieces++;
-  if (mapPieces >= 3) {
-    mapPieces = 0;
-    spawnLostShip();
-  } else {
-    toast('🧩 Define haritası parçası (' + mapPieces + '/3) — 3 parça birleşince kayıp gemi işaretlenir', 'info', 'sistem');
-  }
-}
-function spawnLostShip() {
-  const a = rnd(0, 6.283), r = rnd(150, 330);
-  const x = ship.x + Math.cos(a) * r, z = ship.z + Math.sin(a) * r;
-  const tr = makeTreasure(x, z, 3, false);
-  tr.lost = true;
-  treasures.push(tr);
-  lostShipPos = { x, z };
-  mapMarks.push({ x, z });
-  toast('🗺️ Harita birleşti! Kayıp gemi işaretlendi — X işaretine git, kaz ve galeriye eser kazandır', 'success', 'sistem');
-  saveGame();
-}
+/* (Define galerisi / harita parçası / kayıp gemi sistemi kaldırıldı) */
 
 /* ---------- C1) KARİYER AŞAMALARI ----------
    Para kasmak bir amaç değil, araç: her aşama yeni bir hedef verir. */
@@ -4627,8 +4571,8 @@ const CAREER = [
     ok: () => (cargoDelivered | 0) >= 10 && money >= 25000 },
   { id: 'c3', name: 'Kaptan', desc: '3 gemi + bir limanda İtibar Lv2', money: 25000, xp: 800,
     ok: () => owned.size >= 3 && Object.keys(harborRep).some(k => (harborRep[k] | 0) >= 25) },
-  { id: 'c4', name: 'Filo Sahibi', desc: '3 işçi kaptan + galeride 1 eser', money: 60000, xp: 1200,
-    ok: () => workers.length >= 3 && museum.length >= 1 },
+  { id: 'c4', name: 'Filo Sahibi', desc: '3 işçi kaptan', money: 60000, xp: 1200,
+    ok: () => workers.length >= 3 },
   { id: 'c5', name: 'Amiral', desc: '1.000.000 ₺ + 15 farklı balık türü', money: 200000, xp: 2000,
     ok: () => money >= 1000000 && Object.keys(caught).length >= 15 }
 ];
@@ -4711,15 +4655,9 @@ function finalizeTourney() {
   saveGame();
 }
 
-/* Gün değişimi: turnuva sonuçlanır, galeri geliri + maaşlar ödenir */
+/* Gün değişimi: turnuva sonuçlanır + maaşlar ödenir (galeri kaldırıldı) */
 function onNewDay() {
   finalizeTourney();
-  if (museum.length) {
-    const inc = museumIncome();
-    money += inc;
-    updateMoney();
-    toast('🏛️ Galeri ziyaretçi geliri: +' + fmt(inc) + ' ₺', 'info', 'para');
-  }
   if (harborEvent && gameHours() > harborEvent.deadline) harborEvent = null;
   payWorkerSalaries();
   resetTourney();
@@ -4830,9 +4768,6 @@ function collectSave() {
     contracts: contracts ? { ...contracts } : null,
     contractDone: { ...contractDone },
     harborEvent: harborEvent ? { ...harborEvent } : null,
-    museum: museum.map(r => ({ id: r.id, name: r.name, value: r.value | 0 })),
-    mapPieces: mapPieces | 0,
-    lostShipPos: lostShipPos ? { x: +lostShipPos.x.toFixed(1), z: +lostShipPos.z.toFixed(1) } : null,
     career: { stage: career.stage | 0 },
     collSets: { ...collSets },
     level, xp, ach: { ...ach },
@@ -4971,19 +4906,6 @@ function loadFrom(d) {
   contractDone = {};
   if (d.contractDone && typeof d.contractDone === 'object') for (const k in d.contractDone) contractDone[k] = d.contractDone[k] | 0;
   harborEvent = (d.harborEvent && typeof d.harborEvent === 'object') ? { ...d.harborEvent } : null;
-  museum = Array.isArray(d.museum)
-    ? d.museum.filter(r => r && r.id).map(r => ({ id: String(r.id), name: String(r.name || ''), value: Math.max(0, r.value | 0) }))
-    : [];
-  mapPieces = clamp(d.mapPieces | 0, 0, 2);
-  lostShipPos = (d.lostShipPos && isFinite(d.lostShipPos.x) && isFinite(d.lostShipPos.z))
-    ? { x: +d.lostShipPos.x, z: +d.lostShipPos.z } : null;
-  if (lostShipPos && !treasures.some(t => t.lost && !t.got)) {
-    try {
-      const tr = makeTreasure(lostShipPos.x, lostShipPos.z, 3, false);
-      tr.lost = true;
-      treasures.push(tr);
-    } catch (_) {}
-  }
   career = { stage: clamp((d.career && d.career.stage) | 0, 0, CAREER.length) };
   collSets = {};
   if (d.collSets && typeof d.collSets === 'object') for (const k in d.collSets) if (d.collSets[k]) collSets[k] = true;
@@ -8250,39 +8172,11 @@ function renderBoardTab(host) {
   host.appendChild(last);
 }
 
-function renderMuseumTab(host) {
-  const head = document.createElement('div'); head.className = 'shop-head';
-  head.innerHTML = '<span>🏛️ Define Galerisi</span><span>+ ' + fmt(museumIncome()) + ' ₺ / gün</span>';
-  host.appendChild(head);
-  const hint = document.createElement('div'); hint.className = 'q-hint';
-  hint.textContent = 'Her 3 hazinede bir harita parçası düşer. 3 parça birleşince kayıp gemi haritada işaretlenir; '
-    + 'oradan çıkan eser burada sergilenir ve her gün ziyaretçi geliri getirir.';
-  host.appendChild(hint);
-  const rows = document.createElement('div'); rows.className = 'cap-rows';
-  if (!museum.length) {
-    const e = document.createElement('div'); e.className = 'invx-empty';
-    e.textContent = 'Galeri henüz boş — hazine topla, harita parçalarını birleştir.';
-    rows.appendChild(e);
-  } else {
-    museum.forEach(r => {
-      const el = document.createElement('div'); el.className = 'cap-row ok';
-      el.innerHTML = `<span class="cr-lv">🏺</span><span class="cr-n">${esc(r.name)}`
-        + `<div class="cr-d">Günlük katkı ~${fmt(Math.round(r.value * 0.012 + 180))} ₺</div></span>`
-        + `<span class="cr-lv">${fmt(r.value)} ₺</span>`;
-      rows.appendChild(el);
-    });
-  }
-  host.appendChild(rows);
-  const p = document.createElement('div'); p.className = 'q-hint';
-  p.textContent = 'Harita parçaları: ' + mapPieces + ' / 3';
-  host.appendChild(p);
-}
-
 function renderCaptain(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const tabs = document.createElement('div'); tabs.className = 'cap-tabs';
   [['level','⭐ Seviye'], ['ach','🏅 Başarımlar'], ['quests','📋 Görevler'],
-   ['career','🎖️ Kariyer'], ['board','🏆 Liderlik'], ['museum','🏛️ Galeri']].forEach(([id, label]) => {
+   ['career','🎖️ Kariyer'], ['board','🏆 Liderlik']].forEach(([id, label]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'cap-tab' + (captainTab === id ? ' sel' : '');
     b.textContent = label;
@@ -8297,7 +8191,6 @@ function renderCaptain(body) {
   if (captainTab === 'quests') { renderQuests(host); return; }   // görevler artık bu sekmelerin içinde
   if (captainTab === 'career') { renderCareerTab(host); return; }
   if (captainTab === 'board') { renderBoardTab(host); return; }
-  if (captainTab === 'museum') { renderMuseumTab(host); return; }
 
   const need = xpNeeded(level);
   const hero = document.createElement('div'); hero.className = 'cap-hero';
@@ -13594,15 +13487,16 @@ function applyEnvIntensity() {
   const on = SETTINGS.envRefl !== false && SETTINGS.advLight !== false;
   const tier = SETTINGS.ssr || 'off';
   const ultra = on && tier === 'ultra';
-  const base = !on ? 0 : (tier === 'ultra' ? 1.7 : tier === 'high' ? 0.85 : tier === 'low' ? 0.42 : 0);
+  const base = !on ? 0 : (tier === 'ultra' ? 1.6 : tier === 'high' ? 0.95 : tier === 'low' ? 0.42 : 0);
   for (const e of MFX.wet) {
     const m = e.m; if (!m || !('envMapIntensity' in m)) continue;
     if (!on) { m.envMapIntensity = 0; continue; }
     if (ultra) {
       const metal = (typeof m.metalness === 'number') ? clamp(m.metalness, 0, 1) : 0;
       const rough = (typeof m.roughness === 'number') ? clamp(m.roughness, 0, 1) : 1;
-      // TEXTURE TABANLI PBR: metalik + düz yüzeyler güçlü, pürüzlü/mat yüzeyler hafif yansıtır
-      m.envMapIntensity = clamp(base * (0.35 + 1.0 * metal) * (0.45 + 0.65 * (1 - rough)), 0.15, 2.2);
+      // Metal ↑ ve pürüzsüz ↑ yansıtır; ama MAT/bez (yelken), ahşap da belirgin yansısın (eski parlaklık)
+      const sh = clamp(0.85 + 0.5 * metal - 0.15 * rough, 0.62, 1.35);
+      m.envMapIntensity = clamp(base * sh, 0.30, 2.2);
     } else {
       m.envMapIntensity = base;
     }
