@@ -85,6 +85,8 @@
 #menuShop .menu-btn:nth-of-type(6){animation-delay:.325s}
 #menuShop .menu-btn:nth-of-type(7){animation-delay:.38s}
 #menuShop .menu-btn:nth-of-type(8){animation-delay:.435s}
+#menuShop .menu-btn:nth-of-type(9){animation-delay:.49s}
+#menuShop .menu-btn:nth-of-type(n+10){animation-delay:.545s}
 #menuSub .menu-logo{animation:fxDrop .4s var(--fx-e2) backwards}
 #menuSub #subBack{animation:fxDrop .4s var(--fx-e2) .04s backwards}
 
@@ -120,6 +122,9 @@
 #menuSub.fx-enter #subBody > *:nth-child(9){animation-delay:.39s}
 #menuSub.fx-enter #subBody > *:nth-child(10){animation-delay:.435s}
 #menuSub.fx-enter #subBody > *:nth-child(n+11){animation-delay:.47s}
+/* Eşyalar/Olta/Kürek/Fısfıs/Fırın/Yükseltme listeleri de sırayla belirsin */
+#menuSub.fx-enter #subBody .shop-row{animation:fxPop .46s var(--fx-e2) backwards}
+#menuSub.fx-enter #subBody .shop-row:nth-child(n+11){animation-delay:.47s}
 #menuSub.fx-enter #subBack{animation:fxDrop .4s var(--fx-e2) backwards}
 
 /* Gemi mağazası: kategori kutuları yükselir, içindeki gemi kartları sırayla belirir */

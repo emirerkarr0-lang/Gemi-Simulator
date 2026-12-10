@@ -1995,3 +1995,13 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
 canvas.main{transition:filter .12s ease}
 canvas.main.cine-whip{filter:blur(2.2px) brightness(1.06)}
 @media (prefers-reduced-motion: reduce){#cineLetterbox.on .cine-bar{transition:none}}
+
+/* ---- SANDIK AÇILIŞI: içinden çıkan SARI IŞIK / parıltı ---- */
+#csGlow{position:absolute;left:50%;top:52%;width:min(72vw,640px);height:min(72vw,640px);
+  transform:translate(-50%,-50%) scale(.55);border-radius:50%;pointer-events:none;z-index:0;
+  background:radial-gradient(circle, rgba(255,244,180,.98) 0%, rgba(255,206,80,.62) 20%, rgba(255,168,32,.22) 42%, rgba(255,150,20,0) 70%);
+  opacity:0;filter:blur(6px);mix-blend-mode:screen;
+  transition:opacity .55s ease, transform .9s cubic-bezier(.22,.9,.35,1)}
+#cutscene.chest-open #csGlow{opacity:1;transform:translate(-50%,-50%) scale(1);animation:csGlowPulse 1.9s ease-in-out infinite}
+@keyframes csGlowPulse{0%,100%{filter:blur(6px) brightness(1)}50%{filter:blur(10px) brightness(1.4)}}
+@media (prefers-reduced-motion: reduce){#cutscene.chest-open #csGlow{animation:none}}
