@@ -3552,28 +3552,90 @@ function _applyCamBlend(dt) {
   if (CAMBLEND.t >= CAMBLEND.dur) CAMBLEND.active = false;
 }
 
-/* ---- SİNEMATİK MENÜ KAMERASI ----
-   Gemiye göre YEREL keyframe'ler + Catmull-Rom yumuşatma. Akış:
-   ön (yaklaşma) → sancak yan → kıça yay → kıç/düşük gövde → iskele yan →
-   tepeden süzülme → güverte/direk/yelken → baş/gövde detay → 3/4 final hero,
-   ardından final açıdan yavaş bir yörüngede sonsuz süzülme. */
-const CINE = { active: false, t: 0, baseY: 0, keys: null, tEnd: 0, L: 20, B: 5, dY: 1,
-  halfL: 10, halfB: 2.5, side: 4, wide: 20, lk: 1, mastTop: 3, sail: false,
-  exp: 1, vig: 0, phase: 'tour', _m: null, darkEl: null, rim: null, rimI: 0 };
-const _cinePos = { x: 0, y: 0, z: 0 }, _cineLook = { x: 0, y: 0, z: 0 };
+/* ---- SİNEMATİK MENÜ KAMERASI (YÖNETMEN) ----
+   Referans "araba edit" tarzı: statik tek yörünge yerine PLAN (shot) tabanlı,
+   ritmik kesmelerle ilerleyen bir sinematik sistem.
+   • Her plan gemiye göre YEREL konum + bakış noktası + FOV taşır.
+   • Planlar arasında 'cut' (sert kesme), 'whip' (hızlı pan + FOV punch) veya
+     'blend' (yumuşak dolly) geçiş yapılır — ritim SETTINGS.cineTempo ile ölçeklenir.
+   • Plan İÇİNDE kamera asla durmaz: orbit/dolly süzülme + hafif el kamerası.
+   • Dark reveal, rim ışığı, vinyet, renk geçişi ve letterbox sinematik atmosferi kurar.
+   • Ana menü (cineMode='menu') ve ESC (cineMode='esc') aynı yönetmeni kullanır; ESC'de
+     giriş karartması atlanır ve oyuna dönüş CAMBLEND ile yumuşakça harmanlanır. */
+
+let cineMode = 'menu';   // 'menu' = ana menü sinematiği, 'esc' = duraklatma sinematiği
+
+const CINE = {
+  active: false, t: 0, baseY: 0, _m: null, mode: 'menu',
+  // plan (shot) durumu
+  shots: null, shotIdx: 0, shotT: 0, shotDur: 0,
+  transT: 1, transDur: 0, transMode: 'cut',   // 0..1 geçiş ilerlemesi
+  intro: true, introT: 0, cutFlash: 0,          // giriş karartması + kesme flaşı
+  _rollImpulse: 0, _blurOn: false,
+  // geçici pozlar (her karede yeniden kullanılır → tahsis yok)
+  _pA: { x: 0, y: 0, z: 0 }, _lA: { x: 0, y: 0, z: 0 },
+  _pB: { x: 0, y: 0, z: 0 }, _lB: { x: 0, y: 0, z: 0 },
+  // gemi ölçüleri (plan üretiminde hesaplanır)
+  L: 20, B: 5, dY: 1, halfL: 10, halfB: 2.5, side: 4, wide: 20, lk: 1, mastTop: 3, sail: false,
+  // post-processing sürücüleri (atmosfer zinciri bunları okur)
+  exp: 1, vig: 0, sat: 1.06, warm: 0.010,
+  // sahne / DOM kaynakları
+  rim: null, rimI: 0, darkEl: null, lbEl: null, whipBlur: 0
+};
 const _cineF = new THREE.Vector3(), _cineR = new THREE.Vector3(), _cineTmp = new THREE.Vector3();
 const _cineDir = new THREE.Vector3(), _cineRgt = new THREE.Vector3();
+
+/* Plan sürelerine uygulanan ritim çarpanı (Ayarlar > Kontroller > Sinematik Ritim). */
+function _cineTempoFactor() {
+  const t = SETTINGS.cineTempo || 'normal';
+  return t === 'relaxed' ? 1.35 : (t === 'fast' ? 0.72 : 1.0);
+}
 function _cineApplyDark(v) { if (CINE.darkEl) CINE.darkEl.style.opacity = String(clamp(v, 0, 1)); }
-/* Sinematik seansı başlatır: hafif karartma katmanı + tek (gölgesiz) rim ışığı oluşturur.
-   Işık sitewide yalnız seans boyunca görünür; çıkışta gizlenir (sızıntı yok). */
-function _cineActivate() {
-  CINE.active = true; CINE.t = 0; CINE.exp = 0.5; CINE.vig = 0.24; _cineBuildFull(true);
-  startCamBlend(1.05);                          // oyun kamerasından sinematiğe YUMUŞAK giriş
+
+/* Sinematik DOM katmanları: hafif karartma + letterbox çubukları (yalnız bir kez kurulur).
+   Tümü pointer-events:none → menü tıklamalarını asla engellemez. */
+function _cineEnsureDom() {
   if (!CINE.darkEl) {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:49;background:#04060a;opacity:0;transition:none';
     document.body.appendChild(d); CINE.darkEl = d;
   }
+  if (!CINE.lbEl) {
+    const lb = document.createElement('div');
+    lb.id = 'cineLetterbox';
+    lb.innerHTML = '<div class="cine-bar top"></div><div class="cine-bar bot"></div>';
+    document.body.appendChild(lb); CINE.lbEl = lb;
+  }
+}
+function _cineSetLetterbox(on) {
+  _cineEnsureDom();
+  if (CINE.lbEl) CINE.lbEl.classList.toggle('on', !!on && SETTINGS.cineLetterbox !== false);
+}
+/* Whip/kesme anında canvas'a çok hafif, geçici hız bulanıklığı (yalnız durum değişince DOM yazılır). */
+function _cineWhipBlur(v) {
+  CINE.whipBlur = v || 0;
+  const c = renderer && renderer.domElement;
+  if (!c) return;
+  const on = (CINE.whipBlur > 0.35) && !GFX.low && SETTINGS.cineWhip !== false;
+  if (on !== CINE._blurOn) { CINE._blurOn = on; c.classList.toggle('cine-whip', on); }
+}
+
+/* Sinematik seansı başlatır: DOM katmanları + letterbox + (gölgesiz) rim ışığı. */
+function _cineActivate() {
+  CINE.mode = cineMode;
+  CINE.active = true; CINE.t = 0; CINE.introT = 0;
+  CINE.intro = (CINE.mode === 'menu');          // yalnız ana menüde dark-reveal
+  CINE.exp = CINE.intro ? 0.5 : 0.92; CINE.vig = 0.22;
+  CINE.sat = 1.12; CINE.warm = 0.020;           // hafif sıcak + kontrastlı film görünümü
+  CINE.transT = 1; CINE.transDur = 0; CINE.transMode = 'cut'; CINE.cutFlash = 0;
+  CINE._rollImpulse = 0; _cineWhipBlur(0);
+  _cineBuildFull(true);
+  // ESC'de her seferinde aynı açıdan başlamasın: güçlü bir yan planından gir
+  CINE.shotIdx = (CINE.mode === 'esc') ? Math.min(2, CINE.shots.length - 1) : 0;
+  CINE.shotT = 0; CINE.shotDur = CINE.shots[CINE.shotIdx].dur;
+  startCamBlend(1.05);                          // oyun kamerasından sinematiğe YUMUŞAK giriş
+  _cineEnsureDom();
+  _cineSetLetterbox(true);
   if (!CINE.rim) {
     const rl = new THREE.DirectionalLight(0xfff0dd, 0);
     rl.castShadow = false; rl.position.set(0, 1, 0);
@@ -3582,22 +3644,57 @@ function _cineActivate() {
     CINE.rim = rl;
   }
   CINE.rim.visible = true;
+  _cineApplyDark(CINE.intro ? 0.16 : 0);
 }
 function _cineExit() {
-  CINE.active = false; CINE.exp = 1; CINE.vig = 0;
+  CINE.active = false; CINE.exp = 1; CINE.vig = 0; CINE.sat = 1.06; CINE.warm = 0.010;
+  CINE.cutFlash = 0; CINE._rollImpulse = 0;
+  _cineWhipBlur(0);
   if (CINE.rim) CINE.rim.visible = false;
   _cineApplyDark(0);
+  _cineSetLetterbox(false);
 }
-function _cineSampleK(arr, g, out) {
-  const N = arr.length;
-  let i = Math.floor(g); if (i < 0) i = 0; if (i > N - 2) i = N - 2;
-  const t = clamp(g - i, 0, 1);
-  const p0 = arr[Math.max(0, i - 1)], p1 = arr[i], p2 = arr[i + 1], p3 = arr[Math.min(N - 1, i + 2)];
-  const t2 = t * t, t3 = t2 * t;
-  out.x = 0.5 * ((2*p1.x) + (-p0.x + p2.x)*t + (2*p0.x - 5*p1.x + 4*p2.x - p3.x)*t2 + (-p0.x + 3*p1.x - 3*p2.x + p3.x)*t3);
-  out.y = 0.5 * ((2*p1.y) + (-p0.y + p2.y)*t + (2*p0.y - 5*p1.y + 4*p2.y - p3.y)*t2 + (-p0.y + 3*p1.y - 3*p2.y + p3.y)*t3);
-  out.z = 0.5 * ((2*p1.z) + (-p0.z + p2.z)*t + (2*p0.z - 5*p1.z + 4*p2.z - p3.z)*t2 + (-p0.z + 3*p1.z - 3*p2.z + p3.z)*t3);
-  return out;
+
+/* Planın içindeki kamerayı değerlendirir (yerel uzayda). outPos/outLook doldurulur,
+   dönen değer o andaki FOV'dur. u ∈ [0,1] planın ilerlemesidir. */
+function _cinePoseAt(shot, u, outPos, outLook) {
+  let px = shot.pos.x + shot.move.x * u;
+  let py = shot.pos.y + shot.move.y * u;
+  let pz = shot.pos.z + shot.move.z * u;
+  let lx = shot.look.x + shot.lookMove.x * u;
+  let ly = shot.look.y + shot.lookMove.y * u;
+  let lz = shot.look.z + shot.lookMove.z * u;
+  if (shot.orbit) {                              // bakış noktası etrafında kademeli orbit
+    const a = shot.orbit * u, ca = Math.cos(a), sa = Math.sin(a);
+    const dx = px - lx, dz = pz - lz;
+    px = lx + dx * ca + dz * sa;
+    pz = lz - dx * sa + dz * ca;
+  }
+  outPos.x = px; outPos.y = py; outPos.z = pz;
+  outLook.x = lx; outLook.y = ly; outLook.z = lz;
+  return shot.fov + (shot.fovTo - shot.fov) * u;
+}
+
+/* Plan zaman çizelgesini ilerletir ve geçiş türünü (cut/whip/blend) seçer. */
+function _cineAdvance() {
+  const shots = CINE.shots;
+  if (!shots || !shots.length) return;
+  if (CINE.transT < 1) return;                   // geçiş sürüyorsa bekle
+  if (CINE.shotT < CINE.shotDur) return;         // plan bitmedi
+  const n = shots.length;
+  CINE.shotIdx = (CINE.shotIdx + 1) % n;
+  const nx = shots[CINE.shotIdx];
+  CINE.shotT = 0; CINE.shotDur = nx.dur;
+  const soft = (SETTINGS.cineWhip === false);    // ayar kapalı → her şey yumuşak harman
+  if (nx.trans === 'cut' && !soft) {
+    CINE.transT = 1; CINE.transDur = 0; CINE.transMode = 'cut';
+    CINE.cutFlash = 1;                            // kısa karartma → kesme vurgusu
+  } else if (nx.trans === 'whip' && !soft) {
+    CINE.transT = 0; CINE.transDur = 0.16; CINE.transMode = 'whip';
+  } else {
+    CINE.transT = 0; CINE.transDur = 0.70; CINE.transMode = 'blend';
+  }
+  CINE._rollImpulse = 0; CINE.whipBlur = 0;
 }
 function updateMenuCamera(dt) {
   // ESC menüsünde sinematik sekans (ayar AÇIKsa); kapalıysa kamera gemi etrafında 360° döner.
@@ -3680,139 +3777,213 @@ function updateOrbitMenuCamera(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
 }
 
-/* ---- 8 SAHNELİ SİNEMATİK KAMERA YÖNETMENİ (~33 sn) ----
-   Tek bir Catmull-Rom spline üzerinde ZAMAN-ÇİZELGESİ tabanlı akış:
-   Dark Reveal → Rear Hero → Low Side Tracking → Bow → Detail Macro →
-   Mast/Top-down Crane → Dynamic 3/4 Orbit → Final Hero (+ sonsuz hafif süzülme).
-   Tüm pozlar geminin GERÇEK L/B/dY ölçülerine ve ship.th yönüne göre üretilir. */
+/* ---- SİNEMATİK PLAN LİSTESİ (SHOT LIST) ----
+   Tüm pozlar gemiye göre YEREL: x = sancak(+)/iskele(−), y = tabandan yukarı,
+   z = pruva(+) / kıç(−). Ölçüler geminin GERÇEK L/B/dY değerlerinden türetilir.
+   Kameranın gövdeye GİRMEMESİ için tüm mesafeler geniş tutulur ("side"/"wide"/"far").
+   Her plan: süre, başlangıç pozu, bakış noktası, FOV + plan içi hareket (move/orbit),
+   roll (eğim) ve bu plana GİRİŞ geçişi (trans: 'cut' | 'whip' | 'blend'). */
+
 function _cineBuildFull(setBase) {
   const m = ship.model; if (!m) return;
   const L = m.L || 20, B = m.B || 5, dY = m.dY || 1;
   const halfL = L * 0.5, halfB = B * 0.5;
-  const side = halfB + clamp(B * 0.5, 1.6, 3.6);        // gövdenin hemen dışı (yakın yan çekim)
-  const wide = Math.max(L * 1.02, 12);                   // geniş kadraj ölçeği
+  const side = halfB + clamp(B * 0.75, 3.0, 5.5);       // yan mesafe (gövdenin epey dışı)
+  const wide = Math.max(L * 1.30, 16);                  // geniş kadraj ölçeği (uzak)
+  const far  = Math.max(L * 1.65, 24);                  // çok uzak kadraj (genel planlar)
   const sail = m.kind === 'sail' && !!(m.sails && m.sails.length);
   const mastTop = dY + (sail ? Math.min(L * 0.5, 22) : Math.min(L * 0.16, 6));
-  const lk = dY * 0.55 + L * 0.05;                       // gövde merkezi bakış yüksekliği
-  const low = 0.7;                                       // su üstü alçak seviye
-  const pos = [], look = [], fovA = [], tk = [];
-  const add = (t, x, y, z, lx, ly, lz, f) => { tk.push(t); pos.push({ x, y, z }); look.push({ x: lx, y: ly, z: lz }); fovA.push(f); };
-  // SAHNE 1 — DARK REVEAL (0-4): alçak, arka-çaprazdan yavaş yaklaşma
-  add(0.0, -B * 0.7, low + 0.3, -wide * 0.98, 0, lk * 0.7, -halfL * 0.2, 38);
-  add(2.0, -B * 0.45, low + 1.1, -wide * 0.82, 0, lk * 0.8, 0, 40);
-  add(4.0, -B * 0.1, dY + 0.6, -wide * 0.9, 0, lk * 1.0, 0, 44);
-  // SAHNE 2 — REAR HERO (4-7): kıç, hafif yaklaş + yüksel
-  add(5.5, B * 0.18, dY + 0.9, -wide * 0.84, 0, lk * 1.05, -halfL * 0.05, 50);
-  add(7.0, -B * 0.12, dY + L * 0.16, -wide * 0.76, 0, lk * 1.1, 0, 48);
-  // SAHNE 3 — LOW SIDE TRACKING (7-11): sancak yan, alçak, kıç→baş kayma
-  add(8.3, side * 1.05, dY * 0.45 + low, -halfL * 1.16, 0, lk * 0.7, -halfL * 0.2, 46);
-  add(9.7, side * 1.1, dY * 0.5 + low, 0, 0, lk * 0.75, 0, 44);
-  add(11.0, side * 1.05, dY * 0.55 + low, halfL * 1.12, 0, lk * 0.85, halfL * 0.3, 46);
-  // SAHNE 4 — BOW / ÖN CEPHE (11-14): alçak ön, sonra çapraz
-  add(12.3, B * 0.25, dY * 0.5 + low + 0.2, wide * 0.9, 0, lk * 0.8, halfL * 0.1, 50);
-  add(14.0, side, dY * 0.6 + 1.1, wide * 0.74, 0, lk * 0.85, halfL * 0.15, 47);
-  // SAHNE 5 — DETAIL MACRO (14-19): hızlı, sancak yan boyunca yakın geçişler
-  add(15.1, side, dY + 0.5, halfL * 0.72, 0, dY + 0.15, halfL * 0.55, 38);          // baş korkuluk/ahşap
-  add(16.2, side * 1.05, dY + 0.3, halfL * 0.12, 0, dY + 0.02, halfL * 0.05, 34);   // yan kaplama (yakın)
-  if (sail) add(17.2, side * 0.9, dY + 1.0, -halfL * 0.02, 0, mastTop * 0.62, -halfL * 0.02, 46);   // direk/yelken (yukarı)
-  else add(17.2, side * 0.92, dY + 0.75, -halfL * 0.35, 0, dY + 0.2, -halfL * 0.3, 42);             // güverte/korkuluk
-  if (sail) add(18.4, side * 0.9, dY + 0.6, -halfL * 0.28, 0, lk * 1.5, -halfL * 0.2, 44);          // halat/direk dibi
-  else add(18.4, side * 1.05, dY * 0.4 + low, -halfL * 1.12, 0, dY * 0.35, -halfL * 0.7, 40);       // kıç/motor/pervane
-  // SAHNE 6 — MAST / TOP-DOWN CRANE (19-23)
-  add(19.5, side * 0.9, dY + 0.8, halfL * 0.05, 0, dY + 0.4, 0, 46);                 // güverteye yakın
-  add(20.6, B * 0.25, dY + (sail ? mastTop * 0.9 : L * 0.28), halfL * 0.05, 0, mastTop, 0, 56);       // yukarı bakarak yüksel
-  add(22.0, halfB * 0.2, dY + (sail ? mastTop * 1.2 : L * 0.42), halfL * 0.35, 0, lk * 0.6, 0, 60);  // tepeden geniş
-  // SAHNE 7 — DYNAMIC THREE-QUARTER ORBIT (23-27): hızlı ön yay (sancak→iskele)
-  add(24.2, wide * 0.78, dY + L * 0.2, wide * 0.5, 0, lk, 0, 52);
-  add(25.6, wide * 0.28, dY + L * 0.18, wide * 0.92, 0, lk, 0, 50);
-  add(27.0, -wide * 0.6, dY + L * 0.2, wide * 0.78, 0, lk, 0, 49);
-  // SAHNE 8 — FINAL HERO (27-33): iskele-ön geniş, yavaş geri + yukarı
-  add(28.6, -wide * 0.72, dY + L * 0.24, wide * 0.72, 0, lk, 0, 50);
-  add(31.0, -wide * 0.82, dY + L * 0.3, wide * 0.82, 0, lk, 0, 52);
-  add(33.0, -wide * 0.9, dY + L * 0.36, wide * 0.9, 0, lk, 0, 54);
-  CINE.keys = { pos, look, fov: fovA, tk };
-  CINE.tEnd = tk[tk.length - 1];
+  const lk = dY * 0.55 + L * 0.05;                      // gövde merkezi bakış yüksekliği
+  const low = 0.7, T0 = _cineTempoFactor();
+  const shots = [];
+  // yardımcı: tempo çarpanı uygulanmış plan üret
+  const S = (dur, pos, look, fov, opt) => {
+    opt = opt || {};
+    shots.push({
+      dur: dur * T0, pos, look, fov,
+      move: opt.move || { x: 0, y: 0, z: 0 },
+      lookMove: opt.lookMove || { x: 0, y: 0, z: 0 },
+      fovTo: (typeof opt.fovTo === 'number') ? opt.fovTo : fov,
+      orbit: opt.orbit || 0, roll: opt.roll || 0,
+      trans: opt.trans || 'cut',
+      whip: (typeof opt.whip === 'number') ? opt.whip : 1.0,
+      sway: (typeof opt.sway === 'number') ? opt.sway : 1.0
+    });
+  };
+
+  // 1) SKYLINE / DARK REVEAL — çok geniş, kıç-çapraz, su hizası, yavaş yaklaşma (siluet)
+  S(6.5, { x: -B*1.10, y: low+0.25, z: -far }, { x: 0, y: lk*0.7, z: -halfL*0.10 }, 36,
+    { move:{ x:-B*0.15, y:1.4, z: far*0.30 }, lookMove:{ x:0, y:lk*0.35, z:halfL*0.1 }, fovTo:42, sway:1.3, trans:'blend' });
+  // 2) REAR THREE-QUARTER WIDE — kıç-sancak çapraz, orta-yüksek geniş
+  S(5.5, { x: wide*0.55, y: dY + L*0.16, z: -wide*0.90 }, { x: 0, y: lk*1.0, z: -halfL*0.05 }, 48,
+    { move:{ x:-wide*0.12, y:0.6, z: wide*0.25 }, lookMove:{ x:0, y:lk*0.15, z:0 }, fovTo:52, sway:0.8, trans:'whip', whip:0.9 });
+  // 3) LOW BOW PUSH — pruva karşısı, çok alçak (su sıçraması), geniş; yükselerek geri çekilir
+  S(6.0, { x: wide*0.22, y: low+0.15, z: wide*1.05 }, { x: 0, y: lk*0.85, z: halfL*0.25 }, 44,
+    { move:{ x:0, y:1.6, z:-wide*0.22 }, lookMove:{ x:0, y:lk*0.25, z:0 }, fovTo:40, sway:1.0, trans:'cut' });
+  // 4) BROADSIDE TRACKING — sancak yan (uzak), alçak-orta, kıçtan başa tam kayma
+  S(6.5, { x: side*1.50, y: dY*0.60+low, z: -halfL*1.25 }, { x: 0, y: lk*0.80, z: -halfL*0.15 }, 44,
+    { move:{ x: side*0.05, y:0.5, z: halfL*2.5 }, lookMove:{ x:0, y:lk*0.1, z:halfL*0.5 }, fovTo:46, sway:0.7, trans:'cut' });
+  // 5) BOW THREE-QUARTER HERO — pruva-sancak çapraz geniş, hafif yüksek
+  S(5.0, { x: wide*0.55, y: dY + L*0.22, z: wide*0.85 }, { x: 0, y: lk, z: halfL*0.05 }, 50,
+    { move:{ x:-wide*0.12, y:0.4, z:-wide*0.12 }, lookMove:{ x:0, y:lk*0.1, z:0 }, fovTo:52, sway:0.8, trans:'whip', whip:0.85 });
+  // 6) HIGH CRANE / OVERVIEW — tepeden geniş, yavaş orbit (genel görünüm)
+  S(5.5, { x: halfB*0.30, y: dY + (sail ? mastTop*1.25 : L*0.55), z: halfL*0.35 }, { x: 0, y: lk*0.5, z: 0 }, 60,
+    { orbit:0.45, fovTo:56, sway:0.4, trans:'blend' });
+  // 7) STERN LOW HERO — kıç arkası alçak, geniş; öne doğru itiş
+  S(5.2, { x: -B*0.30, y: dY+0.8, z: -wide*1.05 }, { x: 0, y: lk*1.0, z: 0 }, 50,
+    { move:{ x:B*0.20, y:0.8, z: wide*0.18 }, lookMove:{ x:0, y:lk*0.15, z:0 }, fovTo:46, sway:0.9, trans:'whip', whip:0.8 });
+  // 8) PORT QUARTER ORBIT — iskele-ön çapraz, orta-yüksek, yavaş yay
+  S(6.0, { x: -wide*0.60, y: dY + L*0.20, z: wide*0.70 }, { x: 0, y: lk, z: 0 }, 50,
+    { orbit:-0.70, fovTo:54, sway:0.5, trans:'blend' });
+  // 9) DECK SWEEP — güverteye çapraz yüksekten yaklaşım, öne süzülme
+  S(5.0, { x: side*0.60, y: dY+1.9, z: -halfL*1.00 }, { x: 0, y: dY+0.10, z: halfL*0.40 }, 52,
+    { move:{ x:0.30, y:0.2, z: halfL*1.6 }, lookMove:{ x:0, y:0, z:halfL*0.2 }, fovTo:48, sway:0.6, trans:'cut' });
+  // 10) BRIDGE / KÖPRÜÜSTÜ — kıç-üst, DIŞTAN orta-yakın çekim (gövdeye girmez)
+  S(4.5, { x: side*1.15, y: dY+2.6, z: -halfL*0.50 }, { x: 0, y: dY+1.4, z: -halfL*0.25 }, 42,
+    { move:{ x:-side*0.15, y:0.2, z: halfL*0.5 }, lookMove:{ x:0, y:0.05, z:halfL*0.15 }, orbit:0.20, fovTo:38, roll:-1.0, sway:0.8, trans:'cut' });
+  // 11) FUNNEL / EXHAUST — aşağıdan yukarı bakış (yelkenlide direk dibi); dıştan
+  if (sail) {
+    S(4.2, { x: side*1.10, y: dY+1.2, z: -halfL*0.10 }, { x: 0, y: mastTop*0.60, z: -halfL*0.05 }, 40,
+      { move:{ x:-side*0.12, y:1.2, z:0 }, lookMove:{ x:0, y:mastTop*0.2, z:0 }, fovTo:34, roll:1.0, sway:0.9, trans:'whip', whip:0.9 });
+  } else {
+    S(4.2, { x: side*1.05, y: dY+0.8, z: -halfL*0.15 }, { x: 0, y: dY+2.0, z: -halfL*0.25 }, 40,
+      { move:{ x:-side*0.12, y:1.2, z:0.2 }, lookMove:{ x:0, y:0.3, z:0.1 }, fovTo:34, roll:1.1, sway:0.9, trans:'whip', whip:0.9 });
+  }
+  // 12) HULL MACRO — yan kaplama detay (artık GÜVENLİ mesafede), hızlı kayma
+  S(4.2, { x: halfB*2.2+1.6, y: dY*0.8, z: halfL*0.60 }, { x: 0, y: dY*0.3, z: halfL*0.10 }, 38,
+    { move:{ x:0.05, y:0.1, z:-halfL*1.0 }, lookMove:{ x:0, y:0, z:-halfL*0.3 }, fovTo:34, sway:0.7, trans:'cut' });
+  // 13) WINCH / ROPE / HALAT-VİNÇ — kıç-yan detay (dıştan), hızlı whip giriş
+  S(4.0, { x: side*1.25, y: dY+0.7, z: -halfL*0.70 }, { x: 0, y: dY+0.3, z: -halfL*0.45 }, 40,
+    { move:{ x:-side*0.10, y:0.2, z:-halfL*0.4 }, lookMove:{ x:0, y:0, z:-halfL*0.2 }, fovTo:38, roll:-0.8, sway:1.0, trans:'whip', whip:1.0 });
+  // 14) TOP-DOWN SPIN — tam tepeden, dönerek geniş (kuşbakışı)
+  S(5.0, { x: 0, y: dY + (sail ? mastTop*1.5 : L*0.62), z: halfL*0.15 }, { x: 0, y: lk*0.4, z: 0 }, 62,
+    { orbit:0.85, fovTo:58, sway:0.4, trans:'blend' });
+  // 15) DYNAMIC 3/4 FRONT ORBIT — ön-çapraz geniş, hızlı yay (sancak→iskele)
+  S(6.0, { x: wide*0.85, y: dY + L*0.24, z: wide*0.62 }, { x: 0, y: lk, z: 0 }, 52,
+    { orbit:-1.35, fovTo:56, sway:0.5, trans:'cut' });
+  // 16) SIDE SILHOUETTE TRACK — tam yan (90°), alçak, uzun izleme (rim/siluet vurgusu)
+  S(6.5, { x: side*1.90, y: dY*0.70+low, z: -halfL*0.90 }, { x: 0, y: lk*0.85, z: 0 }, 42,
+    { move:{ x:0, y:0.4, z: halfL*1.9 }, lookMove:{ x:0, y:lk*0.1, z:halfL*0.4 }, fovTo:44, sway:0.6, trans:'cut' });
+  // 17) FINAL HERO WIDE — iskele-ön geniş, yavaş geri + yukarı (döngü başına 'blend')
+  S(7.0, { x: -wide*0.92, y: dY + L*0.34, z: wide*0.92 }, { x: 0, y: lk, z: 0 }, 50,
+    { move:{ x:-wide*0.14, y:L*0.06, z:wide*0.08 }, lookMove:{ x:0, y:lk*0.1, z:0 }, fovTo:56, sway:0.5, trans:'blend' });
+
+  CINE.shots = shots;
   CINE.L = L; CINE.B = B; CINE.dY = dY; CINE.halfL = halfL; CINE.halfB = halfB;
   CINE.side = side; CINE.wide = wide; CINE.lk = lk; CINE.mastTop = mastTop; CINE.sail = sail;
   CINE._m = m;
+  if (CINE.shotIdx >= shots.length) CINE.shotIdx = 0;
+  CINE.shotDur = shots[CINE.shotIdx] ? shots[CINE.shotIdx].dur : 3;
   if (setBase) CINE.baseY = ship.y;
 }
 
-/* ESC sinematik kamera — yukarıdaki zaman çizelgesini örnekler. Gemi hep kadrajda;
-   kamera gövdenin içine girmez ve deniz yüzeyinin altına inmez (güvenlik kısıtları). */
+/* ---- SİNEMATİK KAMERA GÜNCELLEMESİ ----
+   Plan zaman çizelgesini ilerletir, planlar arası cut/whip/blend geçişleri uygular,
+   hafif el kamerası + roll + FOV punch ile hız hissi verir; dark reveal / letterbox /
+   rim ışığı / post-processing sürücülerini günceller; gemi güvenlik kısıtlarını uygular. */
 function updateCinematicCamera(dt) {
   const m = ship.model;
   if (!m) { updateOrbitMenuCamera(dt); return; }
   if (!CINE.active) _cineActivate();
-  if (CINE._m !== m || !CINE.keys) _cineBuildFull(false);   // gemi değişince yeni ölçülere uyarla
+  if (CINE._m !== m || !CINE.shots) _cineBuildFull(false);   // gemi değişince ölçüleri güncelle
+
   if (!GFXW.lockCam) {
     // hafif gecikmeli dikey çapa: dalga/şamandıra salınımını yumuşatır (kamera titremez)
     CINE.baseY += (ship.y - CINE.baseY) * (1 - Math.exp(-dt * 2.5));
-    CINE.t += dt;
+    CINE.t += dt; CINE.introT += dt; CINE.shotT += dt;
+    if (CINE.transT < 1) CINE.transT = Math.min(1, CINE.transT + dt / Math.max(1e-3, CINE.transDur));
+    if (CINE.cutFlash > 0) CINE.cutFlash = Math.max(0, CINE.cutFlash - dt * 6.5);
   }
-  const t = CINE.t;
-  let px, py, pz, lx, ly, lz, fov;
-  if (t < CINE.tEnd) {
-    const tkA = CINE.keys.tk; let s = 0;
-    while (s < tkA.length - 2 && t >= tkA[s + 1]) s++;
-    const u = clamp((t - tkA[s]) / Math.max(1e-3, tkA[s + 1] - tkA[s]), 0, 1);
-    const e = lerp(u, u * u * (3 - 2 * u), 0.72);        // key'lerde hafifçe yavaşla (cinematic settle)
-    const g = s + e;
-    _cineSampleK(CINE.keys.pos, g, _cinePos);
-    _cineSampleK(CINE.keys.look, g, _cineLook);
-    fov = lerp(CINE.keys.fov[s], CINE.keys.fov[s + 1], e);
-    px = _cinePos.x; py = _cinePos.y; pz = _cinePos.z;
-    lx = _cineLook.x; ly = _cineLook.y; lz = _cineLook.z;
-    CINE.phase = 'tour';
+
+  _cineAdvance();
+
+  // ---- mevcut planı değerlendir ----
+  const shots = CINE.shots, n = shots.length;
+  const cur = shots[CINE.shotIdx];
+  const u = clamp(CINE.shotT / Math.max(1e-3, cur.dur), 0, 1);
+  const fovB = _cinePoseAt(cur, u, CINE._pB, CINE._lB);
+  const rollB = (cur.roll || 0) * u;
+
+  let px, py, pz, lx, ly, lz, fov, roll;
+  if (CINE.transT < 1) {
+    // önceki planın bitiş pozu ile harmanla
+    const prev = shots[(CINE.shotIdx - 1 + n) % n];
+    const fovA = _cinePoseAt(prev, 1, CINE._pA, CINE._lA);
+    const rollA = (prev.roll || 0);
+    let k;
+    if (CINE.transMode === 'whip') {
+      const r = CINE.transT;                       // easeInOutCubic → ortada hızlan
+      k = r < 0.5 ? 4*r*r*r : 1 - Math.pow(-2*r + 2, 3) / 2;
+    } else {
+      k = CINE.transT * CINE.transT * (3 - 2*CINE.transT);   // smootherstep
+    }
+    px = lerp(CINE._pA.x, CINE._pB.x, k); py = lerp(CINE._pA.y, CINE._pB.y, k); pz = lerp(CINE._pA.z, CINE._pB.z, k);
+    lx = lerp(CINE._lA.x, CINE._lB.x, k); ly = lerp(CINE._lA.y, CINE._lB.y, k); lz = lerp(CINE._lA.z, CINE._lB.z, k);
+    fov = lerp(fovA, fovB, k);
+    roll = lerp(rollA, rollB, k);
+    if (CINE.transMode === 'whip') {               // WHIP: FOV punch + roll impulsu
+      const pulse = Math.sin(Math.PI * CINE.transT);
+      fov += pulse * (7 + 5 * (cur.whip || 1));    // hızlı genişleyip oturan FOV → hız hissi
+      CINE._rollImpulse = pulse * 2.4 * (cur.roll >= 0 ? 1 : -1);
+      CINE.whipBlur = pulse;
+    } else { CINE._rollImpulse = 0; CINE.whipBlur = 0; }
   } else {
-    // FINAL HERO LINGER — asla başa ışınlanma; son açıdan çok yavaş, nefes alan süzülme
-    const K = CINE.keys, n = K.pos.length - 1;
-    const kp = K.pos[n], kl = K.look[n], o = t - CINE.tEnd;
-    px = kp.x + Math.sin(o * 0.12) * CINE.L * 0.03;
-    pz = kp.z + Math.cos(o * 0.10) * CINE.L * 0.03;
-    py = kp.y + Math.sin(o * 0.18) * (CINE.L * 0.02 + 0.4);
-    lx = kl.x; ly = kl.y; lz = kl.z;
-    fov = K.fov[n] + Math.sin(o * 0.2) * 1.2;
-    CINE.phase = 'hero';
+    px = CINE._pB.x; py = CINE._pB.y; pz = CINE._pB.z;
+    lx = CINE._lB.x; ly = CINE._lB.y; lz = CINE._lB.z;
+    fov = fovB; roll = rollB;
+    CINE._rollImpulse = 0; CINE.whipBlur = 0;
   }
-  // ---- SİNEMATİK POZLAMA + VİNYET + KISA KARARTMA "edit" dürtmeleri ----
-  const reveal = smooth(0, 3.8, t);                    // 0 → 1 (dark reveal → aydınlık)
-  CINE.exp = lerp(0.55, 1.0, reveal);
-  CINE.vig = 0.16 + 0.10 * (1 - reveal);
-  let dark = (1 - reveal) * 0.15;                      // hafif ek karartma (asıl karanlık pozlamadan gelir)
-  const beats = [4.0, 7.0, 11.0, 14.0, 15.1, 16.2, 17.2, 18.4, 19.5, 23.0, 27.0];
-  for (let i = 0; i < beats.length; i++) { const d = Math.abs(t - beats[i]); if (d < 0.22) dark = Math.max(dark, (1 - d / 0.22) * 0.30); }
+  roll += (CINE._rollImpulse || 0);
+  fov = clamp(fov, 24, 82);
+
+  // ---- hafif el kamerası (plan içinde bile canlı his) ----
+  const sway = (typeof cur.sway === 'number') ? cur.sway : 1;
+  const amp = 0.045 * (CINE.L * 0.03 + 0.5) * sway;
+  px += Math.sin(CINE.t * 0.90) * amp * 0.6;
+  py += Math.sin(CINE.t * 0.53 + 1.7) * amp * 0.35;
+  lx += Math.sin(CINE.t * 0.37 + 0.4) * amp * 0.25;
+  ly += Math.sin(CINE.t * 0.90 + 2.1) * amp * 0.18;
+
+  // ---- sinematik pozlama / vinyet / kesme flaşı ----
+  const introK = CINE.intro ? smooth(0, 2.8, CINE.introT) : 1;
+  CINE.exp = lerp(0.55, 1.0, introK);
+  CINE.vig = 0.16 + 0.12 * (1 - introK);
+  let dark = (1 - introK) * 0.16 + (CINE.cutFlash || 0) * 0.22;
+  if (CINE.transT < 1 && CINE.transMode === 'whip') dark = Math.max(dark, Math.sin(Math.PI * CINE.transT) * 0.22);
   _cineApplyDark(dark);
-  // ---- DÜNYA POZU (geminin gerçek konum/yönü) ----
+
+  // ---- dünya pozu (geminin gerçek konum/yönü) ----
   const sth = Math.sin(ship.th), cth = Math.cos(ship.th);
   _cineF.set(sth, 0, cth); _cineR.set(cth, 0, -sth);
   const by = CINE.baseY;
-  // güvenlik: alçakta gövdenin içine girmeyi engelle (yerel düzlemde dışa it)
   let ax = px, az = pz;
-  const clearX = CINE.halfB + 1.0, clearZ = CINE.halfL + 1.2;
+  // güvenlik: alçakta gövdenin içine girmeyi engelle (yerel düzlemde dışa it)
+  const clearX = CINE.halfB + 2.2, clearZ = CINE.halfL + 2.6;   // gövdeye girmeme payı (geniş)
   if (py < CINE.mastTop + 0.5 && Math.abs(ax) < clearX && Math.abs(az) < clearZ) {
     if (Math.abs(ax) * (1 / clearX) >= Math.abs(az) * (1 / clearZ)) ax = (ax >= 0 ? 1 : -1) * clearX;
     else az = (az >= 0 ? 1 : -1) * clearZ;
   }
-  let wx = ship.x + _cineR.x * ax + _cineF.x * az;
-  let wz = ship.z + _cineR.z * ax + _cineF.z * az;
+  const wx = ship.x + _cineR.x * ax + _cineF.x * az;
+  const wz = ship.z + _cineR.z * ax + _cineF.z * az;
   let wy = by + py;
   const tx = ship.x + _cineR.x * lx + _cineF.x * lz;
   const tz = ship.z + _cineR.z * lx + _cineF.z * lz;
   const ty = by + ly;
-  wy = Math.max(wy, waveH(wx, wz, T) + 1.5);           // deniz yüzeyinin altına inmez
+  wy = Math.max(wy, waveH(wx, wz, T) + 1.5);        // deniz yüzeyinin altına inmez
   camera.position.set(wx, wy, wz);
   // framing: gemi ekranın SAĞINDA kalsın (menü solu kaplar) — view merkezini sola kaydır
   _cineDir.set(tx - wx, ty - wy, tz - wz);
   const dlen = _cineDir.length() || 1; _cineDir.multiplyScalar(1 / dlen);
   _cineRgt.crossVectors(_cineDir, camera.up).normalize();
-  const k = clamp(dlen * 0.16, 0, CINE.L * 0.30);
-  _cineTmp.set(tx, ty, tz).addScaledVector(_cineRgt, -k);
+  const k2 = clamp(dlen * 0.16, 0, CINE.L * 0.30);
+  _cineTmp.set(tx, ty, tz).addScaledVector(_cineRgt, -k2);
   camera.lookAt(_cineTmp);
+  // roll (lookAt sonrası, görüş ekseninde) — sinematik yatış
+  if (Math.abs(roll) > 0.01) camera.rotateZ(roll * Math.PI / 180);
   // rim / kontra ışık: kameranın arkasından, GÖLGE ÜRETMEZ — gövde kenarlarını belirginleştirir
   if (CINE.rim) {
-    const fade = smooth(0.5, 3.5, t);
-    CINE.rimI = 0.12 + 0.42 * fade;
+    const fade = smooth(0.5, 3.5, CINE.introT);
+    CINE.rimI = 0.14 + 0.46 * (CINE.intro ? fade : 1);
     CINE.rim.intensity = CINE.rimI;
     CINE.rim.position.set(ship.x + _cineDir.x * 140, by + 70, ship.z + _cineDir.z * 140);
     CINE.rim.target.position.set(ship.x, by + CINE.dY, ship.z);
@@ -3820,6 +3991,7 @@ function updateCinematicCamera(dt) {
     CINE.rim.color.setHex(nightF > 0.4 ? 0x9fbaff : 0xfff0dd);
   }
   if (Math.abs(camera.fov - fov) > 0.03) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
+  _cineWhipBlur(CINE.whipBlur);
 }
 function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(camera.fov*Math.PI/360)); }
 
@@ -5316,6 +5488,7 @@ function applyUpgrades() {
 function pauseGame() {
   started = false; menuOpen = true;
   CINE.active = false;              // ESC sinematik sekansı bir sonraki karede baştan başlar
+  cineMode = 'esc';                 // ESC = duraklatma sinematiği (giriş karartması atlanır)
   document.body.classList.add('in-menu');
   hudHideDockPrompt();          // menüde bayat «yanaş» istemi kalmasın
   // Ses aniden kesilmesin: yumuşakça kısıp sonra askıya al
@@ -7509,6 +7682,10 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   // ---- Kontroller (Ayarlar > Kontroller) ----
   sens: 1, invY: false, autoCam: true, camDist: 36,
   cinematic: true,     // ESC menüsünde sinematik kamera. Kapalıysa kamera gemi etrafında 360° döner
+  // ---- Sinematik yönetmen (Ayarlar > Kontroller) ----
+  cineTempo: 'normal',   // ritim: 'relaxed' (sakin) | 'normal' | 'fast' (hızlı kesme temposu)
+  cineLetterbox: true,   // üst/alt sinema çubukları (letterbox)
+  cineWhip: true,        // 'cut' (kesme) + 'whip' (hızlı pan) geçişleri; kapalıysa yumuşak harman
   // ---- Atmosferik Işıklandırma (Ayarlar > Atmosfer) — hepsi varsayılan AÇIK ----
   atmoSunMoon: true, atmoLensFlare: true, atmoGodRays: true, atmoBloom: true,
   atmoEye: true, atmoOcean: true, atmoQuality: 'high',
@@ -8030,6 +8207,9 @@ function renderSettingsCtrl(body) {
   setOptRow(body, 'Ters Y Ekseni', [[true,'Açık'],[false,'Kapalı']], SETTINGS.invY, v => { SETTINGS.invY = v; }, () => renderSettingsCtrl(body));
   setOptRow(body, 'Kamerayı Otomatik Ortala', [[true,'Açık'],[false,'Kapalı']], SETTINGS.autoCam, v => { SETTINGS.autoCam = v; }, () => renderSettingsCtrl(body));
   setOptRow(body, 'Sinematik Kamera', [[true,'Açık'],[false,'Kapalı']], SETTINGS.cinematic !== false, v => { SETTINGS.cinematic = v; }, () => renderSettingsCtrl(body));
+  setOptRow(body, 'Sinematik Ritim', [['relaxed','Sakin'],['normal','Normal'],['fast','Hızlı']], SETTINGS.cineTempo || 'normal', v => { SETTINGS.cineTempo = v; }, () => renderSettingsCtrl(body));
+  setOptRow(body, 'Sinematik Letterbox', [[true,'Açık'],[false,'Kapalı']], SETTINGS.cineLetterbox !== false, v => { SETTINGS.cineLetterbox = v; }, () => renderSettingsCtrl(body));
+  setOptRow(body, 'Kesme & Whip Hareketi', [[true,'Açık'],[false,'Kapalı']], SETTINGS.cineWhip !== false, v => { SETTINGS.cineWhip = v; }, () => renderSettingsCtrl(body));
   setSliderRow(body, 'Kamera Mesafesi', 14, 110, 2, SETTINGS.camDist, v => { SETTINGS.camDist = v; camDist = v; }, v => Math.round(v) + ' m');
   const hint = document.createElement('div'); hint.className = 'shop-coming';
   hint.textContent = 'Kamera mesafesini oyun içinde fare tekerleğiyle de değiştirebilirsin. '
@@ -12788,6 +12968,7 @@ updateQuestTrack(true);
 settlePendingQuestReward();
 // Oyuna her girişte ANA MENÜ'den başlanır: oyun duraklatılmış, alt ekranlar kapalı.
 started = false; menuOpen = true;
+cineMode = 'menu';   // ana menü sinematiği (tam döngü + dark reveal)
 curSub = null; menuSel = null;
 $('menu').classList.remove('hide', 'shop', 'sub');
 document.body.classList.add('in-menu');
@@ -13226,7 +13407,16 @@ function updateAtmosphere(dt) {
     fl.uAberration.value = SETTINGS.atmoQuality === 'low' ? 0.0010 : 0.0016;
     fl.uGhost.value = SETTINGS.atmoQuality === 'low' ? 0.5 : 1.0;
     // Color grading: fırtına/yağmurda hafif dramatik karartma + sinematik vinyet
-    if (atmo.grade) { const gu = atmo.grade.material.uniforms; if (gu) { gu.uStorm.value = clamp(cur.storm * 0.6 + cur.rain * 0.15, 0, 1); gu.uVig.value = 0.26 + (CINE.active ? (CINE.vig || 0) : 0); } }
+    if (atmo.grade) {
+      const gu = atmo.grade.material.uniforms;
+      if (gu) {
+        gu.uStorm.value = clamp(cur.storm * 0.6 + cur.rain * 0.15, 0, 1);
+        gu.uVig.value = 0.26 + (CINE.active ? (CINE.vig || 0) : 0);
+        // Sinematik renk geçişi: menü sinematiğinde hafif sıcak/kontrastlı film görünümü
+        gu.uSat.value = CINE.active ? (CINE.sat || 1.06) : 1.06;
+        gu.uWarm.value = CINE.active ? (CINE.warm || 0.010) : 0.010;
+      }
+    }
   }
   // SİNEMATİK POZLAMA çarpanı (dark reveal → aydınlık): göz adaptasyonunun üzerine biner.
   const _cineExpMul = CINE.active ? (CINE.exp || 1) : 1;

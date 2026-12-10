@@ -1978,3 +1978,20 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
 @keyframes krWinFlash{0%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}45%{box-shadow:inset 0 0 170px rgba(60,220,160,.55)}100%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}}
 @keyframes krLoseFlash{0%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}45%{box-shadow:inset 0 0 170px rgba(255,80,80,.55)}100%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}}
 
+
+/* ==================================================================
+   SİNEMATİK LETTERBOX + WHIP BLUR (Ana menü / ESC sinematiği)
+   ------------------------------------------------------------------
+   script.js içindeki sinematik yönetmen (CINE) bu katmanları sürer.
+   Letterbox = üst/alt sinema çubukları; cine-whip = geçişte geçici hız bulanıklığı.
+   Tümü pointer-events:none → menü tıklamalarını engellemez.
+   ================================================================== */
+#cineLetterbox{position:fixed;inset:0;z-index:48;pointer-events:none;overflow:hidden}
+#cineLetterbox .cine-bar{position:absolute;left:0;width:100%;height:9vh;background:#000;transform:scaleY(0);
+  transition:transform .6s cubic-bezier(.22,.9,.35,1)}
+#cineLetterbox .cine-bar.top{top:0;transform-origin:top}
+#cineLetterbox .cine-bar.bot{bottom:0;transform-origin:bottom}
+#cineLetterbox.on .cine-bar{transform:scaleY(1)}
+canvas.main{transition:filter .12s ease}
+canvas.main.cine-whip{filter:blur(2.2px) brightness(1.06)}
+@media (prefers-reduced-motion: reduce){#cineLetterbox.on .cine-bar{transition:none}}
