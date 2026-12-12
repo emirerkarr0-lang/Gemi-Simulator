@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=31';
+import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=32';
+import { SHIP_BUILDERS } from './fleet-models.js?v=3';
 import { MP } from './multiplayer.js?v=7';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -963,834 +964,30 @@ const msph = (r,mat,x=0,y=0,z=0) => { const m = new THREE.Mesh(new THREE.SphereG
 const line = (pts, color=0x1a1410) => new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(...p))), new THREE.LineBasicMaterial({color}));
 
 /* ============================================================
-   GEMİ GÖVDESİ (procedural loft)
-============================================================ */
-function buildHull(o) {
-  const { L,B,D,top,bowP,sternTaper,sheerBow,sheerStern,keelRise=0.5,cBot,cTop,cTrim,deckColor=0x9b7a4b } = o;
-  const ST = 48, PT = 20, m = PT*2 + 1;
-  const pos = [], col = [], idx = [];
-  const cb = new THREE.Color(cBot), ct = new THREE.Color(cTop), cr = new THREE.Color(cTrim), tmp = new THREE.Color();
-  const hw = z => { const s = clamp(z/(L/2),-1,1), sp = Math.max(s,0), sn = Math.max(-s,0);
-    return (B/2)*(1-Math.pow(sp,bowP))*(1-sternTaper*sn*sn); };
-  let lastTop = 0;
-  for (let i = 0; i <= ST; i++) {
-    const s = i/ST*2-1, z = s*L/2, w = hw(z), sp = Math.max(s,0), sn = Math.max(-s,0);
-    const tY = top + sheerBow*Math.pow(sp,3) + sheerStern*sn*sn;
-    const dep = D*(1 - keelRise*sp*sp);
-    if (i === 0) lastTop = tY;
-    for (let j = -PT; j <= PT; j++) {
-      const t = j/PT, phi = Math.abs(t)*Math.PI/2;
-      const x = Math.sign(t)*w*Math.pow(Math.sin(phi),0.75);
-      const y = tY - dep*Math.cos(phi);
-      pos.push(x,y,z);
-      if (y < 0.05) tmp.copy(cb); else if (y > tY-0.42) tmp.copy(cr); else tmp.copy(ct);
-      col.push(tmp.r,tmp.g,tmp.b);
-    }
-  }
-  for (let i = 0; i < ST; i++) for (let j = 0; j < m-1; j++) {
-    const a = i*m+j, b = a+1, c = (i+1)*m+j, d = c+1;
-    idx.push(a,c,b,b,c,d);
-  }
-  // kıç kapağı
-  const ci = pos.length/3;
-  pos.push(0,lastTop,-L/2); col.push(ct.r,ct.g,ct.b);
-  for (let j = 0; j < m-1; j++) idx.push(ci,j,j+1);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
-  g.setIndex(idx); g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.6, side:THREE.DoubleSide }));
-  mesh.material.userData = { part:'hull', base:new THREE.Color(0xffffff) };   // boya: gövde tonu
-  // güverte
-  const deckY = top - 0.2;
-  const sh = new THREE.Shape(); const left = [], right = [];
-  for (let i = 0; i <= ST; i++) { const z = (i/ST*2-1)*L/2; const w = hw(z)*0.92; right.push([w,-z]); if (i < ST) left.push([-w,-z]); }
-  const all = right.concat(left.reverse());
-  sh.moveTo(all[0][0], all[0][1]); for (let i = 1; i < all.length; i++) sh.lineTo(all[i][0], all[i][1]);
-  const dg = new THREE.ShapeGeometry(sh); dg.rotateX(-Math.PI/2);
-  const deckMat = new THREE.MeshStandardMaterial({ color:deckColor, roughness:0.85, side:THREE.DoubleSide });
-  applyPBR(deckMat, 'deck', 0.3, 0.16);                 // güverte: ahşap albedo + normal + roughness
-  const deck = new THREE.Mesh(dg, deckMat);
-  deck.material.userData = { part:'deck', base:new THREE.Color(deckColor) };  // boya: güverte tonu
-  deck.position.y = deckY;
-  return { mesh, deck, deckY, hw };
-}
-
-/* ============================================================
-   YELKEN
-============================================================ */
-function makeSail(fn, color, size, kind, sx = 10, sy = 8) {
-  const geo = new THREE.PlaneGeometry(1,1,sx,sy);
-  const p = geo.attributes.position, uv = geo.attributes.uv;
-  const us = new Float32Array(p.count), vs = new Float32Array(p.count);
-  for (let i = 0; i < p.count; i++) {
-    const u = uv.getX(i), v = uv.getY(i); us[i] = u; vs[i] = v;
-    const [x,y] = fn(u,v); p.setXYZ(i,x,y,0);
-  }
-  const sailMat = new THREE.MeshStandardMaterial({ color, roughness:0.82, side:THREE.DoubleSide });
-  applyPBR(sailMat, 'canvas', 1, 1);                   // yelken: dokuma kumaş + normal haritası
-  const mesh = new THREE.Mesh(geo, sailMat);
-  mesh.material.userData = { part:'sail', base:new THREE.Color(color) };      // boya: yelken tonu
-  mesh.userData = { us, vs, size, kind };
-  mesh.castShadow = true;
-  return mesh;
-}
+   PROJECT FLEET REBORN — filo model motoru
+   ------------------------------------------------------------
+   Gemilerin TAMAMI artık fleet-models.js içinde BAĞIMSIZ olarak
+   modellenir: her gemi kendine özgü gövde profili, pruva/kıç biçimi,
+   üst yapı, köprü, pencere, korkuluk, güverte ekipmanı ve malzemeye sahiptir.
+   (Eski buildHull / builder'lar / variantShip KALDIRILDI.)
+   ============================================================ */
+// Türk/ticari bayrak dokusu — gemiler ve liman iskelesi ortak kullanır.
 function makeFlag(w, h, draw) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 72;
   const x = c.getContext('2d'); draw(x, 128, 72);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const geo = new THREE.PlaneGeometry(w,h,10,4); geo.translate(w/2,0,0);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map:tex, side:THREE.DoubleSide, roughness:0.9 }));
-  mesh.material.userData = { part:'flag', base:new THREE.Color(0xffffff) };    // boya: bayrak tonu
+  const geo = new THREE.PlaneGeometry(w, h, 10, 4); geo.translate(w / 2, 0, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9 }));
+  mesh.material.userData = { part:'flag', base:new THREE.Color(0xffffff) };
   mesh.userData = { base: geo.attributes.position.array.slice(), w };
   return mesh;
 }
-
-/* ============================================================
-   GEMİ MODELLERİ
-============================================================ */
-function buildGalleon() {
-  const L = 17, B = 5.2;
-  const H = buildHull({ L,B,D:3.4,top:1.7,bowP:2.0,sternTaper:0.28,sheerBow:1.0,sheerStern:0.9,cBot:0x5c1a12,cTop:0x5a3a1e,cTrim:0xc9a24a });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, wood = M(0x6b4423,0.8), dark = M(0x3d2614,0.8), sails = [], flags = [], lights = [];
-  // kıç kasara
-  g.add(mbox(4.2,2.0,4.6,wood,0,dY+1.0,-5.6), mbox(4.5,0.15,4.9,M(0x8a6a3c,0.8),0,dY+2.05,-5.6));
-  for (let i = 0; i < 4; i++) g.add(mbox(0.55,0.55,0.05,glowMat,-1.5+i,dY+1.2,-7.93));
-  g.add(mbox(4.3,0.18,0.1,M(0xc9a24a,0.5,0.4),0,dY+0.2,-7.92));
-  [-1.9,1.9].forEach(x => { g.add(mcyl(0.12,0.12,0.5,dark,x,dY+2.4,-7.6), msph(0.28,glowMat,x,dY+2.8,-7.6)); });
-  // baş kasara
-  g.add(mbox(2.4,1.1,2.6,wood,0,dY+0.55,4.8));
-  // direkler
-  const masts = [ {z:3.2,h:13,y0:dY,yards:[[6.0,6,4.2],[10.0,4.4,3.6]]}, {z:-0.8,h:16,y0:dY,yards:[[7.2,7.6,5],[12.0,5.6,4.2],[15.4,3.8,3]]}, {z:-4.5,h:9,y0:dY+2.1,yards:[]} ];
-  masts.forEach((ms,mi) => {
-    g.add(mcyl(0.13,0.21,ms.h,wood,0,ms.y0+ms.h/2,ms.z));
-    ms.yards.forEach(([yy,w,h]) => {
-      const yd = mcyl(0.07,0.07,w+0.8,dark,0,dY+yy,ms.z+0.1,6); yd.rotation.z = Math.PI/2; g.add(yd);
-      const s = makeSail((u,v)=>[(u-0.5)*w, -(1-v)*h], 0xefe5c8, w, 'sq'); s.position.set(0,dY+yy,ms.z+0.15); g.add(s); sails.push(s);
-    });
-  });
-  const miz = makeSail((u,v)=>[u*3.8*(1-0.55*v), v*5.6], 0xe8dcc0, 3.8, 'fa'); miz.position.set(0,dY+4.2,-4.5); miz.rotation.y = Math.PI/2; g.add(miz); sails.push(miz);
-  // gojen
-  const bs = mcyl(0.1,0.17,5,dark,0,dY+1.0,9.0,8); bs.rotation.x = Math.PI/2 - 0.22; g.add(bs);
-  const fs = makeSail((u,v)=>[u*2.4*(1-v), v*5.5], 0xe8dcc0, 2.4, 'fa'); fs.position.set(0,dY+1.0,10.4); fs.rotation.y = Math.PI/2; fs.scale.set(1,0.45,1); fs.userData.fixedScale = true; g.add(fs); sails.push(fs);
-  // toplar
-  const iron = M(0x1a1a1a,0.45,0.7);
-  for (let i = 0; i < 5; i++) { const z = -2.0 + i*1.7; [-1,1].forEach(sd => {
-    const c = mcyl(0.14,0.19,1.1,iron,sd*(H.hw(z)-0.55),dY+0.32,z,8); c.rotation.z = Math.PI/2; g.add(c);
-    g.add(mbox(0.5,0.3,0.55,dark,sd*(H.hw(z)-0.8),dY+0.15,z)); }); }
-  // halatlar
-  const mz = -0.8, top = dY+16;
-  g.add(line([[0,top,mz],[0,dY+1.4,10.6]]), line([[0,top,mz],[0,dY+2.2,-8.2]]), line([[0,dY+13,3.2],[0,dY+1.2,10.6]]));
-  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([sx,sz]) => g.add(line([[0,dY+11,mz+sz*0.2],[sx*(H.hw(mz)-0.2),dY+0.4,mz+sz*1.2]])));
-  // bayrak
-  const fl = makeFlag(2.2,1.3,(x,w,h)=>{ x.fillStyle='#0d0d10'; x.fillRect(0,0,w,h); x.fillStyle='#fff'; x.font='54px serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('☠',w/2,h/2+3); });
-  fl.position.set(0,dY+15.3,mz); g.add(fl); flags.push(fl);
-  const fl2 = makeFlag(1.4,0.8,(x,w,h)=>{ x.fillStyle='#b01818'; x.fillRect(0,0,w,h); }); fl2.position.set(0,dY+12.6,3.2); g.add(fl2); flags.push(fl2);
-  // ışıklar
-  const lamp = new THREE.PointLight(0xffaa55,0,38,2); lamp.position.set(0,dY+3,-6.5); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.12,navRed,2.4,dY+0.6,3.5), msph(0.12,navGreen,-2.4,dY+0.6,3.5));
-  return { name:'Korsan Kalyonu', group:g, L,B,dY, kind:'sail', maxSpeed:12, turn:0.5, minF:0.06, up0:0.5, up1:2.0, heel:0.2, minThr:0, sails, flags, lights, lampI:30, smoke:null, hullBase:120, accel:0.9, boost:1 };
-}
-
-function buildSloop() {
-  const L = 10.5, B = 3.1;
-  const H = buildHull({ L,B,D:2.3,top:0.95,bowP:1.5,sternTaper:0.35,sheerBow:0.55,sheerStern:0.15,keelRise:0.55,cBot:0x8a1c1c,cTop:0xf5f5f0,cTrim:0x1e3a8a,deckColor:0xb08850 });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xfafafa,0.35), alu = M(0xc8ccd0,0.3,0.8), sails = [], flags = [], lights = [];
-  g.add(mbox(1.9,0.7,3.6,white,0,dY+0.35,-0.7));
-  g.add(mbox(1.7,0.1,3.4,M(0x888d92,0.5),0,dY+0.72,-0.7));
-  [-1,1].forEach(sd => { for (let i = 0; i < 2; i++) g.add(mbox(0.05,0.25,0.6,glowMat,sd*0.96,dY+0.45,-1.5+i*1.5)); });
-  g.add(mbox(1.3,0.08,1.6,M(0xa07a40,0.9),0,dY+0.02,-3.8));
-  // keel
-  g.add(mbox(0.12,1.5,1.8,M(0x333a44,0.5),0,-2.9,0.3), msph(0.35,M(0x333a44,0.5,0.5),0,-3.7,0.4));
-  const mz = 1.3;
-  g.add(mcyl(0.07,0.1,13.6,alu,0,dY+6.8,mz,8));
-  const boom = mcyl(0.05,0.05,4.6,alu,0,dY+1.45,mz-2.3,6); boom.rotation.x = Math.PI/2; g.add(boom);
-  const main = makeSail((u,v)=>[u*4.6*(1-v*0.97), v*11.6], 0xffffff, 4.6, 'fa', 8, 12);
-  main.position.set(0,dY+1.5,mz+0.08); main.rotation.y = Math.PI/2; g.add(main); sails.push(main);
-  const jib = makeSail((u,v)=>[u*3.4*(1-v)+(4.6-mz)*v, v*11.4], 0xeaf2ff, 3.4, 'fa', 8, 12);
-  jib.position.set(0,dY+0.5,4.6); jib.rotation.y = Math.PI/2; g.add(jib); sails.push(jib);
-  g.add(line([[0,dY+12,mz],[0,dY+0.5,4.6]],0x888888), line([[0,dY+13,mz],[0,dY+0.8,-5.0]],0x888888));
-  const pen = makeFlag(0.9,0.35,(x,w,h)=>{ x.fillStyle='#e62020'; x.fillRect(0,0,w,h); }); pen.position.set(0,dY+13.4,mz); g.add(pen); flags.push(pen);
-  const lamp = new THREE.PointLight(0xffe0a0,0,26,2); lamp.position.set(0,dY+1.8,-4.2); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.09,navRed,1.2,dY+0.45,3.2), msph(0.09,navGreen,-1.2,dY+0.45,3.2));
-  return { name:'Yelkenli Yat', group:g, L,B,dY, kind:'sail', maxSpeed:16, turn:0.75, minF:0.18, up0:0.3, up1:1.3, heel:0.42, minThr:0, sails, flags, lights, lampI:14, smoke:null, hullBase:85, accel:1.1, boost:1 };
-}
-
-function buildFreighter() {
-  const L = 21, B = 5.6;
-  const H = buildHull({ L,B,D:3.6,top:2.4,bowP:3.2,sternTaper:0.3,sheerBow:0.7,sheerStern:0.1,keelRise:0.55,cBot:0x7a1313,cTop:0x1d3557,cTrim:0xe8e8e8,deckColor:0x56606a });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xf2f2f2,0.5), grey = M(0x70777e,0.6), flags = [], lights = [];
-  g.add(mbox(4.2,2.8,3.2,white,0,dY+1.4,-6.4), mbox(4.4,0.2,3.4,grey,0,dY+2.9,-6.4));
-  for (let i = 0; i < 2; i++) { g.add(mbox(3.9,0.35,0.05,glowMat,0,dY+0.9+i*1.0,-4.78)); }
-  g.add(mbox(3.6,1.3,2.2,white,0,dY+3.65,-5.8), mbox(3.8,0.15,2.4,grey,0,dY+4.35,-5.8));
-  g.add(mbox(3.4,0.45,0.05,glowMat,0,dY+3.85,-4.68));
-  [-1,1].forEach(sd => g.add(mbox(0.05,0.45,1.8,glowMat,sd*1.81,dY+3.85,-5.8)));
-  // baca
-  g.add(mcyl(0.8,1.0,3.2,M(0xb3201b,0.5),0,dY+4.5,-7.6,16), mcyl(0.82,0.82,0.5,M(0x151515,0.6),0,dY+6.3,-7.6,16), mcyl(0.97,0.97,0.25,M(0xeeeeee,0.5),0,dY+5.45,-7.6,16));
-  // konteynerler
-  const pal = [0xc0392b,0x2980b9,0xe67e22,0x27ae60,0x7f8c8d,0xf1c40f,0x8e44ad];
-  [-2.6,0.2,3.0,5.8].forEach(z => [-1.2,0,1.2].forEach(x => {
-    const n = 1 + (Math.random() < 0.5 ? 1 : 0);
-    for (let k = 0; k < n; k++) g.add(mbox(1.1,1.15,2.6,M(pal[Math.floor(Math.random()*pal.length)],0.6,0.1),x,dY+0.6+k*1.17,z));
-  }));
-  // direk + radar
-  g.add(mcyl(0.08,0.12,5,M(0x888888,0.4,0.6),0,dY+2.5,8.2,6), msph(0.12,glowMat,0,dY+5.1,8.2));
-  const radar = new THREE.Group(); radar.position.set(0,dY+4.7,-5.8); radar.add(mcyl(0.05,0.05,0.5,grey,0,0.25,0,6), mbox(1.3,0.08,0.16,grey,0,0.55,0)); g.add(radar);
-  // bayrak (Türk bayrağı)
-  const pole = mcyl(0.04,0.04,2.6,M(0xcccccc),0,dY+1.3,-9.7,6); g.add(pole);
-  const tr = makeFlag(1.3,0.85,(x,w,h)=>{ x.fillStyle='#e30a17'; x.fillRect(0,0,w,h); x.fillStyle='#fff'; x.beginPath(); x.arc(w*0.38,h/2,h*0.27,0,7); x.fill();
-    x.fillStyle='#e30a17'; x.beginPath(); x.arc(w*0.44,h/2,h*0.215,0,7); x.fill();
-    x.fillStyle='#fff'; x.font='26px serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('★',w*0.58,h/2+2); });
-  tr.position.set(0,dY+2.3,-9.7); g.add(tr); flags.push(tr);
-  const lamp = new THREE.PointLight(0xffe8c0,0,40,2); lamp.position.set(0,dY+5,-3); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.12,navRed,2.5,dY+1.0,6), msph(0.12,navGreen,-2.5,dY+1.0,6));
-  return { name:'Yük Gemisi', group:g, L,B,dY, kind:'engine', maxSpeed:18, turn:0.33, minF:1, up0:0,up1:1, heel:0, minThr:-0.35, sails:[], flags, lights, lampI:26, smoke:new THREE.Vector3(0,dY+6.6,-7.6), radar, hullBase:150, accel:0.75, boost:1 };
-}
-function buildTugboat() {
-  const L = 12, B = 4.4;
-  const H = buildHull({ L,B,D:2.6,top:1.5,bowP:2.4,sternTaper:0.15,sheerBow:0.5,sheerStern:0.25,cBot:0x14202e,cTop:0xd9560f,cTrim:0x111417,deckColor:0x4a5560 });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xf0f2f4,0.5), red = M(0xb3201b,0.6), grey = M(0x70777e,0.6), dark = M(0x222831,0.6), flags = [], lights = [];
-  g.add(mbox(3.2,1.9,2.6, white, 0, dY+1.0, -1.2));
-  g.add(mbox(3.4,0.16,2.8, grey, 0, dY+1.98, -1.2));
-  g.add(mbox(2.6,0.9,1.9, white, 0, dY+2.5, -1.4));
-  g.add(mbox(2.8,0.12,2.1, red, 0, dY+2.98, -1.4));
-  [-0.8,0,0.8].forEach(x => g.add(mbox(0.5,0.4,0.05, glowMat, x, dY+2.55, -0.44)));
-  g.add(mcyl(0.45,0.55,2.0, red, 0, dY+3.6, -2.6, 14), mcyl(0.47,0.47,0.3, dark, 0, dY+4.6, -2.6, 14));
-  g.add(mcyl(0.07,0.1,3.4, grey, 0, dY+3.4, 1.2, 6));
-  const radar = new THREE.Group(); radar.position.set(0, dY+4.9, 1.2); radar.add(mbox(1.0,0.07,0.14, grey, 0,0,0)); g.add(radar);
-  for (let i = 0; i < 5; i++) { const z = -3.4 + i*1.7; [-1,1].forEach(sd => { const tt = new THREE.Mesh(new THREE.TorusGeometry(0.26,0.11,8,14), dark); tt.position.set(sd*(H.hw(z)+0.06), dY-0.5, z); tt.rotation.y = Math.PI/2; g.add(tt); }); }
-  g.add(mbox(1.4,0.5,1.0, grey, 0, dY+0.3, 3.6), mcyl(0.16,0.16,1.2, dark, 0, dY+0.7, 3.6, 10));
-  const fl = makeFlag(1.0,0.6,(x,w,h)=>{ x.fillStyle='#d9560f'; x.fillRect(0,0,w,h); }); fl.position.set(0, dY+4.2, 1.2); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffd9a0,0,30,2); lamp.position.set(0, dY+3.2, -1); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.11, navRed, 1.7, dY+0.7, 4), msph(0.11, navGreen, -1.7, dY+0.7, 4));
-  return { name:'Römorkör', group:g, L,B,dY, kind:'engine', maxSpeed:15, turn:0.85, minF:1, up0:0,up1:1, heel:0, minThr:-0.3, sails:[], flags, lights, lampI:22, smoke:new THREE.Vector3(0,dY+4.7,-2.6), radar, hullBase:140, accel:1.0, boost:1 };
-}
-function buildCatamaran() {
-  const L = 13, B = 6.0;
-  const g = new THREE.Group(); const hulls = [];
-  [-1.7, 1.7].forEach(x => {
-    const H = buildHull({ L,B:2.2,D:2.0,top:1.0,bowP:1.7,sternTaper:0.3,sheerBow:0.6,sheerStern:0.1,keelRise:0.5,cBot:0x0e2a3a,cTop:0xf6f8fa,cTrim:0x1fa2ff,deckColor:0xc8b088 });
-    H.mesh.position.x = x; H.deck.position.x = x; g.add(H.mesh, H.deck); hulls.push(H);
-  });
-  const dY = hulls[0].deckY;
-  g.add(mbox(3.9,0.18,8.5, M(0xf2f5f8,0.6), 0, dY+0.05, -1.0));
-  g.add(mbox(3.0,1.2,3.4, M(0xf8fafc,0.5), 0, dY+0.8, -3.2));
-  g.add(mbox(3.2,0.14,3.6, M(0x9fb3c8,0.5), 0, dY+1.46, -3.2));
-  [-1,1].forEach(sd => g.add(mbox(0.05,0.5,2.4, glowMat, sd*1.53, dY+0.85, -3.2)));
-  const tramp = new THREE.Mesh(new THREE.PlaneGeometry(3.2,3.0,10,10), new THREE.MeshStandardMaterial({ color:0x2b3640, roughness:0.9, wireframe:true }));
-  tramp.rotation.x = -Math.PI/2; tramp.position.set(0, dY+0.15, 3.2); g.add(tramp);
-  const sails = [], flags = [], lights = [];
-  const mz = 0.6, mh = 15;
-  g.add(mcyl(0.11,0.17,mh, M(0xcfd6dc,0.4,0.6), 0, dY+mh/2, mz, 10));
-  const main = makeSail((u,v)=>[(u-0.5)*5.2*(0.85+0.15*v), -(1-v)*9.5], 0xf7f9fb, 5.2, 'sq'); main.position.set(0, dY+9.4, mz+0.15); g.add(main); sails.push(main);
-  const jib = makeSail((u,v)=>[u*2.6*(1-v), v*7.0], 0xe8eef4, 2.6, 'fa'); jib.position.set(0, dY+1.2, 5.4); jib.rotation.y = Math.PI/2; g.add(jib); sails.push(jib);
-  g.add(line([[0,dY+mh,mz],[0,dY+1.0,6.6]],0x99a2aa), line([[0,dY+mh,mz],[0,dY+1.0,-5.2]],0x99a2aa));
-  const fl2 = makeFlag(1.0,0.6,(x,w,h)=>{ x.fillStyle='#1fa2ff'; x.fillRect(0,0,w,h); }); fl2.position.set(0, dY+mh-0.6, mz); g.add(fl2); flags.push(fl2);
-  const lamp = new THREE.PointLight(0xffe6c0,0,28,2); lamp.position.set(0, dY+1.6, -3.2); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.1, navRed, 1.7, dY+0.6, 5.4), msph(0.1, navGreen, -1.7, dY+0.6, 5.4));
-  return { name:'Katamaran', group:g, L,B,dY, kind:'sail', maxSpeed:20, turn:0.7, minF:0.16, up0:0.35, up1:1.4, heel:0.34, minThr:0, sails, flags, lights, lampI:16, smoke:null, hullBase:100, accel:1.2, boost:1 };
-}
-
-function buildYacht() {
-  const L = 17.5, B = 4.8;
-  const H = buildHull({ L,B,D:3.0,top:1.6,bowP:2.6,sternTaper:0.2,sheerBow:0.55,sheerStern:0.25,cBot:0x0d1c2b,cTop:0xf7f9fb,cTrim:0x2f7fc0,deckColor:0xd7c39a });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xf8fafc,0.45), glass = M(0x14202c,0.15,0.6), teak = M(0xb08a52,0.7), dark = M(0x1a222b,0.6), flags = [], lights = [];
-  g.add(mbox(4.0,1.6,7.4, white, 0, dY+0.9, -2.0));
-  [-1,1].forEach(sd => g.add(mbox(0.06,0.6,6.4, glass, sd*2.02, dY+1.15, -2.0)));
-  g.add(mbox(3.6,0.6,0.06, glass, 0, dY+1.15, 1.72));
-  g.add(mbox(3.2,0.14,4.6, teak, 0, dY+1.78, -2.6));
-  g.add(mbox(2.2,1.0,2.6, white, 0, dY+2.3, -3.6));
-  [-1,1].forEach(sd => g.add(mbox(0.05,0.45,2.2, glass, sd*1.12, dY+2.35, -3.6)));
-  g.add(mcyl(0.06,0.09,3.2, M(0xcfd6dc,0.4,0.6), 0, dY+3.4, -5.6, 6));
-  const fl = makeFlag(1.1,0.7,(x,w,h)=>{ x.fillStyle='#0b1a2a'; x.fillRect(0,0,w,h); x.fillStyle='#4fd1ff'; x.fillRect(0,h*0.28,w,h*0.32); }); fl.position.set(0, dY+4.6, -5.6); g.add(fl); flags.push(fl);
-  g.add(mbox(3.6,0.12,1.4, teak, 0, dY-0.1, -8.2));
-  [-1,1].forEach(sd => g.add(mbox(0.7,0.5,1.1, dark, sd*0.9, dY+0.1, -8.5)));
-  const lamp = new THREE.PointLight(0xfff0d0,0,34,2); lamp.position.set(0, dY+2.2, 1); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.11, navRed, 2.0, dY+0.8, 7), msph(0.11, navGreen, -2.0, dY+0.8, 7));
-  return { name:'Lüks Yat', group:g, L,B,dY, kind:'engine', maxSpeed:24, turn:0.5, minF:1, up0:0,up1:1, heel:0, minThr:-0.35, sails:[], flags, lights, lampI:24, smoke:new THREE.Vector3(0,dY+0.3,-8.5), hullBase:95, accel:1.35, boost:1 };
-}
-
-/* ============================================================
-   YENİ GEMİLER
-============================================================ */
-// Yan çark / vapur tekerleği: dönme ekseni X (userData.axisX → updateShip X ekseninde döndürür)
-function makePaddleWheel(r, blades) {
-  const w = new THREE.Group();
-  const steel = M(0x39424b,0.45,0.7), wood = M(0x9c6b33,0.72);
-  const hub = mcyl(r*0.2, r*0.2, 0.95, steel, 0,0,0,12); hub.rotation.z = Math.PI/2; w.add(hub);
-  [-0.46, 0.46].forEach(x => {
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, r*0.07, 8, 24), steel);
-    rim.rotation.y = Math.PI/2; rim.position.x = x; w.add(rim);
-  });
-  for (let i = 0; i < blades; i++) {
-    const a = i / blades * Math.PI * 2;
-    [-0.42, 0.42].forEach(x => {
-      const b = mbox(0.85, r*0.44, 0.1, wood, x, Math.cos(a)*r*0.78, Math.sin(a)*r*0.78);
-      b.rotation.x = a; w.add(b);
-    });
-    const sp = mbox(0.07, r*0.8, 0.07, steel, 0, Math.cos(a)*r*0.45, Math.sin(a)*r*0.45);
-    sp.rotation.x = a; w.add(sp);
-  }
-  w.userData.axisX = true;
-  return w;
-}
-function buildPaddleSteamer() {
-  const L = 26, B = 6.4;
-  const H = buildHull({ L,B,D:3.2,top:2.0,bowP:2.2,sternTaper:0.2,sheerBow:0.6,sheerStern:0.4,cBot:0x191a1e,cTop:0xd9d3c6,cTrim:0xb01515,deckColor:0xb98f52 });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xf6f4ef,0.5), dark = M(0x24282d,0.6), brass = M(0xc9a24a,0.3,0.85),
-        steel = M(0x8d99a6,0.4,0.6), flags = [], lights = [];
-  // iki katlı yolcu kamarası
-  g.add(mbox(4.6,1.6,12, white, 0, dY+0.8, -1.5), mbox(4.9,0.16,12.3, steel, 0, dY+1.68, -1.5));
-  g.add(mbox(3.4,1.4,7, white, 0, dY+2.4, -1.5), mbox(3.7,0.14,7.3, steel, 0, dY+3.16, -1.5));
-  for (let i = 0; i < 7; i++) [-1,1].forEach(sd => g.add(mbox(0.06,0.55,0.85, glowMat, sd*2.32, dY+0.85, -5.6 + i*1.35)));
-  for (let i = 0; i < 5; i++) [-1,1].forEach(sd => g.add(mbox(0.06,0.5,0.8, glowMat, sd*1.72, dY+2.45, -3.6 + i*1.4)));
-  // köprü
-  g.add(mbox(3.0,1.1,2.4, white, 0, dY+3.7, 2.6), mbox(3.3,0.14,2.6, steel, 0, dY+4.32, 2.6));
-  g.add(mbox(2.6,0.5,0.06, glowMat, 0, dY+3.95, 3.82));
-  // baca + düdük
-  g.add(mcyl(0.42,0.52,3.4, dark, 0, dY+5.1, -1.2, 14), mcyl(0.54,0.54,0.3, brass, 0, dY+6.92, -1.2, 14));
-  g.add(mcyl(0.07,0.07,0.8, brass, 0, dY+4.6, 0.9, 8), msph(0.11, brass, 0, dY+5.05, 0.9));
-  // yan çarklar (döner) + muhafaza
-  const wheels = [];
-  [-1,1].forEach(sd => {
-    const w = makePaddleWheel(2.0, 8);
-    w.position.set(sd*(B/2 + 0.3), dY - 0.3, 0.5);
-    g.add(w); wheels.push(w);
-    g.add(mbox(0.4,0.5,3.2, white, sd*(B/2 + 0.35), dY+1.35, 0.5));
-    const axle = mcyl(0.13,0.13,0.9, steel, sd*(B/2 - 0.1), dY-0.3, 0.5, 10); axle.rotation.z = Math.PI/2; g.add(axle);
-  });
-  // baş kasara + halat ırgatı
-  g.add(mbox(2.6,0.9,2.4, white, 0, dY+2.05, 9.0), mbox(2.9,0.12,2.6, steel, 0, dY+2.55, 9.0));
-  const cap = mcyl(0.22,0.22,1.6, steel, 0, dY+0.7, 6.4, 12); cap.rotation.z = Math.PI/2; g.add(cap);
-  // bayrak + ışıklar
-  g.add(mcyl(0.05,0.05,3, steel, 0, dY+2.2, -7.4, 6));
-  const fl = makeFlag(1.3,0.85,(x,w,h)=>{ x.fillStyle='#b01515'; x.fillRect(0,0,w,h); x.fillStyle='#fff';
-    x.beginPath(); x.arc(w*0.38,h/2,h*0.26,0,7); x.fill(); x.fillStyle='#b01515'; x.beginPath(); x.arc(w*0.44,h/2,h*0.205,0,7); x.fill(); });
-  fl.position.set(0, dY+3.5, -7.4); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffe2b0,0,40,2); lamp.position.set(0, dY+4.6, 1.5); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.13, navRed, B*0.44, dY+0.6, 10.5), msph(0.13, navGreen, -B*0.44, dY+0.6, 10.5));
-  return { name:'Buharlı Vapur', group:g, L,B,dY, kind:'engine', maxSpeed:16, turn:0.38, minF:1, up0:0,up1:1, heel:0, minThr:-0.3,
-           sails:[], flags, lights, lampI:26, smoke:new THREE.Vector3(0, dY+7.0, -1.2), hullBase:145, accel:0.8, baseProps:wheels, boost:1 };
-}
-function buildSpeedboat() {
-  const L = 11, B = 2.9;
-  const H = buildHull({ L,B,D:1.5,top:0.75,bowP:1.3,sternTaper:0.45,sheerBow:0.3,sheerStern:0.05,keelRise:0.72,cBot:0x101a26,cTop:0xf2f4f6,cTrim:0xe23b2e,deckColor:0x9c7a46 });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xf7f9fb,0.32), red = M(0xe23b2e,0.35), dark = M(0x1c242c,0.5),
-        steel = M(0xb9c2c8,0.28,0.8), flags = [], lights = [];
-  // kaporta + şerit
-  g.add(mbox(2.2,0.55,5.0, white, 0, dY+0.28, -1.2), mbox(2.3,0.1,5.1, red, 0, dY+0.52, -1.2));
-  // ön cam
-  const ws = mbox(1.9,0.62,0.08, new THREE.MeshStandardMaterial({ color:0x9fd8ff, transparent:true, opacity:0.42, roughness:0.06, metalness:0.4 }), 0, dY+0.82, -0.1);
-  ws.rotation.x = -0.42; g.add(ws);
-  // koltuklar + dümen
-  [-0.55,0.55].forEach(x => g.add(mbox(0.5,0.35,0.5, dark, x, dY+0.62, -1.1), mbox(0.5,0.55,0.12, dark, x, dY+0.95, -1.42)));
-  g.add(mcyl(0.05,0.05,0.7, steel, 0, dY+0.75, -0.5, 8));
-  const wheelSt = new THREE.Mesh(new THREE.TorusGeometry(0.2,0.035,8,18), dark);
-  wheelSt.position.set(0, dY+1.05, -0.5); wheelSt.rotation.x = -0.5; g.add(wheelSt);
-  // arka motor kapağı + egzoz
-  g.add(mbox(0.5,0.35,0.5, dark, 0, dY+0.5, -3.8));
-  [-0.3,0.3].forEach(x => g.add(mcyl(0.07,0.09,0.3, steel, x, dY+0.45, -4.3, 8)));
-  // şerit çizgileri
-  for (let i = 0; i < 3; i++) g.add(mbox(2.34,0.05,0.12, M(0x2b3540,0.5), 0, dY+0.3, -2.6 + i*1.1));
-  // kısa radar + bayrak
-  const radar = new THREE.Group(); radar.position.set(0, dY+0.6, -3.8);
-  radar.add(mcyl(0.035,0.035,0.5, steel, 0,0.25,0,6), mbox(0.55,0.05,0.1, steel, 0,0.5,0));
-  g.add(radar);
-  const fl = makeFlag(0.9,0.55,(x,w,h)=>{ x.fillStyle='#e23b2e'; x.fillRect(0,0,w,h); x.fillStyle='#fff'; x.font='26px serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('★',w/2,h/2+1); });
-  fl.position.set(0, dY+1.2, -4.5); g.add(fl); flags.push(fl);
-  g.add(msph(0.09, navRed, 1.3, dY+0.4, 4.2), msph(0.09, navGreen, -1.3, dY+0.4, 4.2));
-  const lamp = new THREE.PointLight(0xfff0c0,0,22,2); lamp.position.set(0, dY+0.6, -1.6); g.add(lamp); lights.push(lamp);
-  return { name:'Yarış Teknesi', group:g, L,B,dY, kind:'engine', maxSpeed:30, turn:0.95, minF:1, up0:0,up1:1, heel:0, minThr:-0.3,
-           sails:[], flags, lights, lampI:12, smoke:new THREE.Vector3(0, dY+0.6, -4.3), radar, hullBase:70, accel:1.5, boost:1 };
-}
-function buildFrigate() {
-  const L = 28, B = 7.4;
-  const H = buildHull({ L,B,D:4.4,top:2.2,bowP:2.8,sternTaper:0.26,sheerBow:0.9,sheerStern:0.75,cBot:0x16233c,cTop:0x2c4a6e,cTrim:0xe8dcb8,deckColor:0xb08a52 });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, wood = M(0x6b4423,0.78), dark = M(0x33240f,0.8), gold = M(0xc9a24a,0.35,0.6),
-        white = M(0xf2efe4,0.5), sails = [], flags = [], lights = [];
-  // kıç kasara (altın süslemeli) + baş kasara
-  g.add(mbox(5.0,2.2,5.4, wood, 0, dY+1.1, -9.0), mbox(5.3,0.16,5.7, dark, 0, dY+2.28, -9.0));
-  g.add(mbox(5.05,0.14,5.45, gold, 0, dY+0.65, -9.0), mbox(5.05,0.14,5.45, gold, 0, dY+1.55, -9.0));
-  for (let i = 0; i < 5; i++) g.add(mbox(0.6,0.6,0.05, glowMat, -2.0+i, dY+1.3, -11.76));
-  g.add(mbox(3.0,1.2,3.0, wood, 0, dY+0.6, 8.6), mbox(3.2,0.14,3.2, white, 0, dY+1.24, 8.6));
-  // üç direk + kare yelkenler
-  const masts = [
-    { z: 7.0, h: 12, y0: dY, yards: [[6.2, 5.2, 3.4]] },
-    { z: 0.6, h: 17, y0: dY, yards: [[7.0, 7.4, 4.2], [12.2, 6.0, 3.6]] },
-    { z: -6.2, h: 14, y0: dY+1.9, yards: [[6.6, 5.6, 3.8], [11.0, 4.2, 3.0]] }
-  ];
-  masts.forEach(ms => {
-    g.add(mcyl(0.12,0.2,ms.h, wood, 0, ms.y0+ms.h/2, ms.z, 10));
-    ms.yards.forEach(([yy, w, h]) => {
-      const yd = mcyl(0.07,0.07,w+0.9,dark,0,dY+yy,ms.z+0.1,6); yd.rotation.z = Math.PI/2; g.add(yd);
-      const s1 = makeSail((u,v)=>[(u-0.5)*w, -(1-v)*h], 0xf4efe0, w, 'sq');
-      s1.position.set(0, dY+yy, ms.z+0.16); g.add(s1); sails.push(s1);
-    });
-  });
-  // bowsprit + flok yelkeni
-  const bs = mcyl(0.1,0.16,5.4, dark, 0, dY+1.1, 14.4, 8); bs.rotation.x = Math.PI/2 - 0.2; g.add(bs);
-  const jib = makeSail((u,v)=>[u*3.2*(1-v), v*7.2], 0xf6f2e6, 3.2, 'fa', 8, 10);
-  jib.position.set(0, dY+1.3, 10.2); jib.rotation.y = Math.PI/2; jib.scale.set(1,0.55,1); jib.userData.fixedScale = true; g.add(jib); sails.push(jib);
-  // toplar
-  const iron = M(0x1a1a1a,0.45,0.7);
-  for (let i = 0; i < 7; i++) { const z = -4.2 + i*2.0; [-1,1].forEach(sd => {
-    const c = mcyl(0.13,0.18,1.1,iron,sd*(H.hw(z)-0.5),dY+0.3,z,8); c.rotation.z = Math.PI/2; g.add(c); }); }
-  // halatlar
-  g.add(line([[0,dY+17,0.6],[0,dY+1.4,15.4]]), line([[0,dY+17,0.6],[0,dY+3.0,-11.6]]), line([[0,dY+12,7.0],[0,dY+1.3,15.4]]));
-  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([sx,sz]) => g.add(line([[0,dY+12,0.6+sz*0.2],[sx*(H.hw(0.6)-0.2),dY+0.4,0.6+sz*1.4]])));
-  // bayraklar
-  const fl = makeFlag(2.4,1.4,(x,w,h)=>{ x.fillStyle='#e30a17'; x.fillRect(0,0,w,h); x.fillStyle='#fff';
-    x.beginPath(); x.arc(w*0.38,h/2,h*0.26,0,7); x.fill(); x.fillStyle='#e30a17'; x.beginPath(); x.arc(w*0.44,h/2,h*0.205,0,7); x.fill();
-    x.fillStyle='#fff'; x.font='28px serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('★',w*0.58,h/2+2); });
-  fl.position.set(0, dY+16.4, 0.6); g.add(fl); flags.push(fl);
-  const fl2 = makeFlag(1.5,0.9,(x,w,h)=>{ x.fillStyle='#16233c'; x.fillRect(0,0,w,h); x.fillStyle='#e8dcb8'; x.fillRect(0,h*0.42,w,h*0.16); });
-  fl2.position.set(0, dY+11.4, 7.0); g.add(fl2); flags.push(fl2);
-  // ışıklar
-  const lamp = new THREE.PointLight(0xffd9a0,0,44,2); lamp.position.set(0, dY+3.2, -9.0); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.13, navRed, B*0.44, dY+0.7, 10.5), msph(0.13, navGreen, -B*0.44, dY+0.7, 10.5));
-  return { name:'Yelkenli Firkateyn', group:g, L,B,dY, kind:'sail', maxSpeed:20, turn:0.32, minF:0.1, up0:0.4, up1:1.7, heel:0.3,
-           minThr:0, sails, flags, lights, lampI:32, smoke:null, hullBase:155, accel:0.85, boost:1 };
-}
-function buildFishingBoat() {
-  const L = 12.5, B = 3.9;
-  const H = buildHull({ L,B,D:2.2,top:1.15,bowP:1.9,sternTaper:0.3,sheerBow:0.55,sheerStern:0.4,keelRise:0.5,cBot:0x123c4a,cTop:0x2f7d8c,cTrim:0xe9e3d2,deckColor:0xb08a52 });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xf2f5f7,0.5), teal = M(0x2f7d8c,0.55),
-        steel = M(0xb9c2c8,0.35,0.7), wood = M(0x8a5a2b,0.75), flags = [], lights = [];
-  // kamara
-  g.add(mbox(2.3,1.25,2.6, white, 0, dY+0.62, -2.3), mbox(2.5,0.14,2.8, teal, 0, dY+1.32, -2.3));
-  [-0.62, 0.62].forEach(x => g.add(mbox(0.52,0.5,0.05, glowMat, x, dY+0.82, -0.98)));
-  g.add(mbox(2.2,0.5,0.06, glowMat, 0, dY+0.75, -3.62));
-  // direk + gözcü projektörü
-  g.add(mcyl(0.06,0.09,5.4, steel, 0, dY+2.7, -3.4, 8), msph(0.2, glowMat, 0, dY+5.5, -3.2));
-  // ırgat + ağ makarası (döner)
-  const drum = new THREE.Group(); drum.position.set(0, dY+0.55, 2.5);
-  const core = mcyl(0.4, 0.4, 1.3, wood, 0,0,0, 14); core.rotation.x = Math.PI/2; drum.add(core);
-  [-0.68, 0.68].forEach(z => { const rg = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 20), steel); rg.position.z = z; drum.add(rg); });
-  for (let i = 0; i < 8; i++) {
-    const a = i/8*6.283;
-    const b = mbox(0.09, 0.55, 1.2, M(0x6d7b6a,0.85), Math.cos(a)*0.34, Math.sin(a)*0.34, 0);
-    b.rotation.z = a - Math.PI/2; drum.add(b);
-  }
-  g.add(drum);
-  // güverte kasaları + can simidi
-  for (let i = 0; i < 4; i++) g.add(mbox(0.75,0.6,0.75, M(0x9c6b33,0.7), (i%2?1:-1)*0.85, dY+0.32, 0.5+i*0.9));
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 8, 20), M(0xe9e3d2,0.6));
-  ring.position.set(0, dY+1.5, -2.3); ring.rotation.x = 1.2; g.add(ring);
-  // küçük radar
-  const radar = new THREE.Group(); radar.position.set(0, dY+1.55, -2.3);
-  radar.add(mcyl(0.04,0.04,0.4, steel, 0,0.2,0,6), mbox(0.7,0.06,0.12, steel, 0,0.42,0));
-  g.add(radar);
-  g.add(msph(0.1, navRed, B*0.42, dY+0.5, 4.4), msph(0.1, navGreen, -B*0.42, dY+0.5, 4.4));
-  const lamp = new THREE.PointLight(0xffe0a8,0,26,2); lamp.position.set(0, dY+2.3, -2.3); g.add(lamp); lights.push(lamp);
-  const fl = makeFlag(1.15,0.72,(x,w,h)=>{ x.fillStyle='#0f7a8a'; x.fillRect(0,0,w,h); x.fillStyle='#eafcff';
-    x.beginPath(); x.ellipse(w*0.5,h*0.55,w*0.2,h*0.28,0,0,7); x.fill(); });
-  fl.position.set(0, dY+5.3, -3.4); g.add(fl); flags.push(fl);
-  return { name:'Balıkçı Teknesi', group:g, L,B,dY, kind:'engine', maxSpeed:14, turn:0.72, minF:1, up0:0,up1:1, heel:0, minThr:-0.3,
-           sails:[], flags, lights, lampI:16, smoke:new THREE.Vector3(0,dY+1.15,-4.4), radar, hullBase:95, accel:1.25, baseProps:[drum], boost:1 };
-}
-/* ---- YENİ GEMİLER (10) — her biri farklı model + farklı istatistik ---- */
-function buildPatrolBoat() {
-  const L = 14, B = 3.6;
-  const H = buildHull({ L,B,D:1.9,top:1.0,bowP:1.4,sternTaper:0.34,sheerBow:0.55,sheerStern:0.12,keelRise:0.7,cBot:0x12171f,cTop:0x9aa4ad,cTrim:0xff6a1a,deckColor:0x77837f });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, grey = M(0x8d99a6,0.45,0.4), dark = M(0x1c2630,0.5,0.3),
-        glass = new THREE.MeshStandardMaterial({ color:0x8fd0ff, transparent:true, opacity:0.4, roughness:0.1, metalness:0.3 }),
-        steel = M(0xb9c2c8,0.3,0.85), orange = M(0xff6a1a,0.5), flags = [], lights = [];
-  // köprü/kabin + ön cam
-  g.add(mbox(2.4,1.0,4.0, grey, 0, dY+0.5, -1.0), mbox(2.5,0.1,4.1, dark, 0, dY+1.02, -1.0));
-  const ws = mbox(2.2,0.6,0.08, glass, 0, dY+0.8, 1.05); ws.rotation.x = -0.4; g.add(ws);
-  [-1,1].forEach(sd => g.add(mbox(0.06,0.5,2.2, glass, sd*1.22, dY+0.7, -1.0)));
-  [-1,1].forEach(sd => g.add(mbox(0.05,0.16, L*0.7, orange, sd*B*0.5, dY+0.05, 0)));   // turuncu şerit
-  // baş top kulesi
-  g.add(mcyl(0.55,0.7,0.4, grey, 0, dY+0.25, L*0.32, 12));
-  const tur = new THREE.Group(); tur.position.set(0, dY+0.5, L*0.32); tur.add(mbox(0.9,0.5,1.0, grey,0,0,0));
-  const barrel = mcyl(0.07,0.07,1.5, dark, 0,0.05, 0.9, 10); barrel.rotation.x = Math.PI/2; tur.add(barrel); g.add(tur);
-  // radar direği
-  g.add(mcyl(0.05,0.07,3.0, steel, 0, dY+1.9, -1.6, 8));
-  const radar = new THREE.Group(); radar.position.set(0, dY+3.3, -1.6); radar.add(mbox(1.1,0.08,0.14, steel,0,0,0)); g.add(radar);
-  [-0.5,0.5].forEach(x => g.add(mcyl(0.1,0.12,0.5, dark, x, dY+0.2, -3.2, 8)));         // ikiz egzoz
-  const fl = makeFlag(0.9,0.55,(x,w,h)=>{ x.fillStyle='#1f2a33'; x.fillRect(0,0,w,h); x.fillStyle='#ff6a1a'; x.fillRect(0,h*0.34,w,h*0.32); });
-  fl.position.set(0, dY+3.0, -1.6); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffe6b0,0,30,2); lamp.position.set(0, dY+1.2, -0.4); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.1, navRed, B*0.45, dY+0.5, 5.2), msph(0.1, navGreen, -B*0.45, dY+0.5, 5.2));
-  return { name:'Hücumbot', group:g, L,B,dY, kind:'engine', maxSpeed:32, turn:0.9, minF:1, up0:0,up1:1, heel:0, minThr:-0.32,
-           sails:[], flags, lights, lampI:16, smoke:new THREE.Vector3(0,dY+0.4,-3.2), radar, hullBase:80, accel:1.45, boost:1 };
-}
-function buildSpeedCatamaran() {
-  const L = 15, B = 5.6;
-  const g = new THREE.Group(); const hulls = [];
-  [-1.5,1.5].forEach(x => {
-    const H = buildHull({ L,B:2.0,D:1.5,top:0.8,bowP:1.35,sternTaper:0.4,sheerBow:0.45,sheerStern:0.08,keelRise:0.72,cBot:0x0f1620,cTop:0xe8edf2,cTrim:0x16d0ff,deckColor:0x2b3540 });
-    H.mesh.position.x = x; H.deck.position.x = x; g.add(H.mesh, H.deck); hulls.push(H);
-  });
-  const dY = hulls[0].deckY, white = M(0xf4f7fa,0.35), dark = M(0x1c242c,0.5),
-        glass = new THREE.MeshStandardMaterial({ color:0x8fd0ff, transparent:true, opacity:0.4, roughness:0.1, metalness:0.3 }),
-        steel = M(0xb9c2c8,0.3,0.85), flags = [], lights = [];
-  g.add(mbox(3.6,0.16,9.0, white, 0, dY+0.08, -0.6));           // bağlantı güvertesi
-  g.add(mbox(2.6,0.8,4.0, white, 0, dY+0.55, -1.4), mbox(2.7,0.1,4.1, dark, 0, dY+0.98, -1.4));  // kabin
-  const ws = mbox(2.4,0.55,0.08, glass, 0, dY+0.85, 0.62); ws.rotation.x = -0.42; g.add(ws);
-  [-1,1].forEach(sd => g.add(mbox(0.06,0.5,2.0, glass, sd*1.32, dY+0.7, -1.4)));
-  [-1,1].forEach(sd => { g.add(mbox(0.4,0.5,0.6, dark, sd*0.6, dY+0.3, -3.6)); g.add(mcyl(0.09,0.11,0.4, steel, sd*0.6, dY+0.2,-4.0, 8)); });
-  const fl = makeFlag(0.9,0.55,(x,w,h)=>{ x.fillStyle='#0e1a24'; x.fillRect(0,0,w,h); x.fillStyle='#16d0ff'; x.fillRect(0,h*0.34,w,h*0.32); });
-  fl.position.set(0, dY+1.3, -3.4); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xdff2ff,0,28,2); lamp.position.set(0, dY+0.7, -1.4); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.09, navRed, 1.8, dY+0.5, 5.4), msph(0.09, navGreen, -1.8, dY+0.5, 5.4));
-  // ek detay: krom korkuluk + arka güneşlenme minderleri
-  [-1,1].forEach(sd => g.add(mbox(0.05,0.05,8.0, steel, sd*1.7, dY+0.92, -0.6)));
-  [-0.7,0.7].forEach(x => g.add(mbox(0.55,0.16,1.5, M(0xf2f5f8,0.6), x, dY+0.2, -3.0)));
-  return { name:'Sürat Katamaranı', group:g, L,B,dY, kind:'engine', maxSpeed:34, turn:0.7, minF:1, up0:0,up1:1, heel:0, minThr:-0.32,
-           sails:[], flags, lights, lampI:14, smoke:new THREE.Vector3(0,dY+0.4,-4.0), hullBase:85, accel:1.4, boost:1 };
-}
-function buildContainerShip() {
-  const L = 30, B = 8.0;
-  const H = buildHull({ L,B,D:4.2,top:2.6,bowP:3.0,sternTaper:0.26,sheerBow:0.7,sheerStern:0.08,keelRise:0.55,cBot:0x5a1210,cTop:0x22384f,cTrim:0xdfe6ec,deckColor:0x3a4650 });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xeef2f4,0.5), grey = M(0x6b747c,0.6), steel = M(0x9aa4ad,0.35,0.7), flags = [], lights = [];
-  // kıç köprü + baca
-  g.add(mbox(6.0,3.2,4.2, white, 0, dY+1.6, -L*0.34), mbox(6.2,0.2,4.4, grey, 0, dY+3.3, -L*0.34));
-  for (let i = 0; i < 2; i++) g.add(mbox(5.6,0.4,0.05, glowMat, 0, dY+1.2+i*1.1, -L*0.34+2.2));
-  g.add(mcyl(0.9,1.1,3.4, M(0x1a1a1a,0.5), 0, dY+4.2, -L*0.42, 16), mcyl(0.92,0.92,0.4, M(0x0c0c0c,0.6), 0, dY+6.0, -L*0.42, 16));
-  // konteyner istifleri
-  const pal = [0xc0392b,0x2980b9,0xe67e22,0x27ae60,0x8e44ad,0xf1c40f,0x16a085];
-  for (let z = 0; z < 5; z++) for (let x = -1; x <= 1; x++) {
-    const rows = 2 + (z % 2);
-    for (let k = 0; k < rows; k++) g.add(mbox(2.2,1.3,2.9, M(pal[(z*3 + (x+1) + k) % pal.length],0.6,0.1), x*2.5, dY+0.7+k*1.34, -L*0.18 + z*3.1));
-  }
-  // baş ambar kapağı + direk
-  g.add(mbox(5.5,0.5,4, grey, 0, dY+0.3, L*0.28), mcyl(0.08,0.12,5, steel, 0, dY+2.5, L*0.34, 6));
-  const radar = new THREE.Group(); radar.position.set(0, dY+3.6, -L*0.34); radar.add(mbox(1.4,0.08,0.18, grey,0,0,0)); g.add(radar);
-  const fl = makeFlag(1.4,0.9,(x,w,h)=>{ x.fillStyle='#22384f'; x.fillRect(0,0,w,h); x.fillStyle='#dfe6ec'; x.fillRect(0,h*0.42,w,h*0.16); });
-  fl.position.set(0, dY+7.0, L*0.34); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffe8c0,0,46,2); lamp.position.set(0, dY+4, -L*0.2); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.14, navRed, B*0.44, dY+0.9, L*0.36), msph(0.14, navGreen, -B*0.44, dY+0.9, L*0.36));
-  // ek detay: 2 portal vinç + filikalar + baş dalgakıranı
-  const yel = M(0xd9a01a,0.5,0.3), st2 = M(0xb0b8be,0.35,0.7);
-  [0.6, 4.2].forEach(cz => {
-    [-1,1].forEach(sd => g.add(mbox(0.25,4.2,0.25, yel, sd*(B*0.42), dY+2.1, cz)));
-    g.add(mbox(B*0.9,0.3,0.4, yel, 0, dY+4.25, cz));
-    g.add(mbox(0.2,0.2,4.2, yel, 0, dY+4.1, cz+1.6));
-    g.add(mcyl(0.03,0.03,1.4, st2, 0, dY+3.3, cz+3.2, 6));
-    g.add(mbox(0.35,0.4,0.35, st2, 0, dY+2.6, cz+3.2));
-  });
-  [-1,1].forEach(sd => { const lb = mcyl(0.3,0.3,1.8, M(0xff8c1a,0.6), sd*2.4, dY+3.9, -L*0.34, 12); lb.rotation.x = Math.PI/2; g.add(lb); });
-  const bwC = mbox(5.6,0.9,0.28, grey, 0, dY+0.55, L*0.30); bwC.rotation.x = -0.5; g.add(bwC);
-  return { name:'Konteyner Gemisi', group:g, L,B,dY, kind:'engine', maxSpeed:16, turn:0.28, minF:1, up0:0,up1:1, heel:0, minThr:-0.35,
-           sails:[], flags, lights, lampI:28, smoke:new THREE.Vector3(0,dY+6.2,-L*0.42), radar, hullBase:210, accel:0.6, boost:1 };
-}
-function buildOilTanker() {
-  const L = 32, B = 8.4;
-  const H = buildHull({ L,B,D:4.4,top:2.6,bowP:2.6,sternTaper:0.20,sheerBow:0.55,sheerStern:0.20,keelRise:0.55,cBot:0x5a1212,cTop:0x242c33,cTrim:0xd9a01a,deckColor:0x6d757c });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xece6d6,0.5), grey = M(0x6b747c,0.6), steel = M(0x9aa4ad,0.35,0.7),
-        dark = M(0x1c2329,0.55,0.3), pipe = withTexture(M(0x8f9aa2,0.4,0.7),'metal',2,2),
-        red = M(0xb3201b,0.5), orange = M(0xff8c1a,0.6),
-        glass = new THREE.MeshStandardMaterial({ color:0x9fd8ff, transparent:true, opacity:0.4, roughness:0.1, metalness:0.3 }),
-        flags = [], lights = [];
-  const zS = -L*0.34;                              // kıç süper yapı merkezi
-  // ---- Kıç: kademeli beyaz süper yapı (yaşam mahalli + köprü kanatları) ----
-  g.add(mbox(6.6,2.6,4.6, white, 0, dY+1.3, zS), mbox(6.8,0.18,4.8, grey, 0, dY+2.68, zS));
-  g.add(mbox(5.4,1.5,3.4, white, 0, dY+3.55, zS-0.4), mbox(5.6,0.14,3.6, grey, 0, dY+4.36, zS-0.4));
-  for (let i = 0; i < 4; i++) [-1,1].forEach(sd => g.add(mbox(0.06,0.5,0.7, glass, sd*3.31, dY+1.4, zS-1.5+i*1.0)));
-  g.add(mbox(5.0,0.5,0.06, glass, 0, dY+3.75, zS+1.32));                          // köprü ön camı
-  [-1,1].forEach(sd => { g.add(mbox(1.2,0.12,1.6, grey, sd*(B*0.42), dY+3.75, zS+0.6)); g.add(mbox(0.05,0.5,0.05, steel, sd*(B*0.42+0.55), dY+3.95, zS+1.3)); });
-  // baca (sarı bant + siyah üst) + radar direği
-  g.add(mcyl(0.95,1.1,3.4, white, 0, dY+5.6, zS-1.6, 18), mcyl(0.97,0.97,0.32, M(0xd9a01a,0.5), 0, dY+7.0, zS-1.6, 18), mcyl(0.8,0.8,0.3, dark, 0, dY+7.35, zS-1.6, 18));
-  g.add(mcyl(0.07,0.09,3.2, steel, 0, dY+6.0, zS+0.9, 8));
-  const radar = new THREE.Group(); radar.position.set(0, dY+7.7, zS+0.9); radar.add(mbox(1.6,0.09,0.18, steel,0,0,0)); g.add(radar);
-  [-1,1].forEach(sd => { const lb = mcyl(0.3,0.3,1.8, orange, sd*2.4, dY+2.0, zS-1.6, 12); lb.rotation.x = Math.PI/2; g.add(lb); });   // filikalar
-  // ---- Ana güverte: yükseltilmiş tank kapakları ----
-  const hatZ = [-4.5,-0.7,3.1,6.9,10.7];
-  hatZ.forEach(zz => {
-    g.add(mbox(4.6,0.35,3.2, grey, 0, dY+0.18, zz));
-    g.add(mcyl(1.7,1.9,0.35, white, 0, dY+0.5, zz, 20));
-    g.add(mcyl(0.18,0.18,0.5, steel, 0, dY+0.7, zz, 10));
-  });
-  // ---- Manifold (yük boru hattı) + vana çarkları ----
-  [-1.5,1.5].forEach(x => g.add(mcyl(0.16,0.16,L*0.5, pipe, x, dY+0.55, 2, 10).rotateX(Math.PI/2)));
-  hatZ.forEach(zz => {
-    g.add(mcyl(0.1,0.1,3.0, pipe, 0, dY+0.55, zz, 8).rotateZ(Math.PI/2));
-    [-1.5,1.5].forEach(x => { const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.22,0.05,8,16), red); wheel.rotation.x = Math.PI/2; wheel.position.set(x, dY+0.82, zz); g.add(wheel); });
-  });
-  g.add(mbox(3.2,0.8,2.4, white, 0, dY+0.5, -7.6), mbox(3.4,0.1,2.6, grey, 0, dY+0.94, -7.6));   // pompa odası
-  // ---- Yürüyüş yolu (catwalk) + korkuluklar ----
-  g.add(mbox(1.0,0.08,14.4, steel, 0, dY+1.15, 1.5));
-  [-0.6,0.6].forEach(x => g.add(mbox(0.05,0.6,14.4, steel, x, dY+1.45, 1.5)));
-  for (let k = 0; k < 5; k++) [-0.6,0.6].forEach(x => g.add(mbox(0.06,0.7,0.06, steel, x, dY+1.4, -5.5+k*3)));
-  // ---- Baş kasara + dalgakıran + ırgat ----
-  g.add(mbox(6.0,0.6,4.4, white, 0, dY+0.3, 11.5), mbox(6.2,0.1,4.6, grey, 0, dY+0.62, 11.5));
-  const bw = mbox(5.6,0.9,0.3, steel, 0, dY+0.55, 8.3); bw.rotation.x = -0.5; g.add(bw);
-  g.add(mcyl(0.9,0.9,0.5, dark, 0, dY+0.55, 13.4, 14));
-  g.add(mcyl(0.08,0.12,6, steel, 0, dY+3.2, 12.8, 6));
-  const fl = makeFlag(1.3,0.85,(x,w,h)=>{ x.fillStyle='#242c33'; x.fillRect(0,0,w,h); x.fillStyle='#d9a01a'; x.fillRect(0,h*0.42,w,h*0.16); });
-  fl.position.set(0, dY+6.4, 12.8); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffe8c0,0,48,2); lamp.position.set(0, dY+4, -4); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.15, navRed, B*0.44, dY+0.9, 13), msph(0.15, navGreen, -B*0.44, dY+0.9, 13));
-  return { name:'Petrol Tankeri', group:g, L,B,dY, kind:'engine', maxSpeed:14, turn:0.24, minF:1, up0:0,up1:1, heel:0, minThr:-0.35,
-           sails:[], flags, lights, lampI:30, smoke:new THREE.Vector3(0, dY+7.5, zS-1.6), radar, hullBase:240, accel:0.5, boost:1 };
-}
-function buildFerry() {
-  const L = 24, B = 6.6;
-  const H = buildHull({ L,B,D:3.0,top:1.9,bowP:2.6,sternTaper:0.12,sheerBow:0.4,sheerStern:0.4,keelRise:0.5,cBot:0x1a2430,cTop:0xf2f4f6,cTrim:0x1f6fd0,deckColor:0x59636b });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xf2f5f8,0.5), grey = M(0x6b747c,0.6),
-        glass = new THREE.MeshStandardMaterial({ color:0x9fd8ff, transparent:true, opacity:0.4, roughness:0.1, metalness:0.3 }), flags = [], lights = [];
-  [-1,1].forEach(sd => g.add(mbox(0.15,1.1,L*0.62, white, sd*(B*0.47), dY+0.55, 0)));   // araç güvertesi yanları
-  g.add(mbox(4.8,1.6,11, white, 0, dY+1.8, -1.0), mbox(5.0,0.16,11.3, grey, 0, dY+2.66, -1.0));  // üst salon
-  for (let i = 0; i < 9; i++) [-1,1].forEach(sd => g.add(mbox(0.06,0.6,0.9, glass, sd*2.42, dY+1.9, -5.8+i*1.3)));
-  g.add(mbox(3.6,1.2,3.0, white, 0, dY+3.6, 3.6), mbox(3.9,0.14,3.2, grey, 0, dY+4.26, 3.6));      // köprü
-  g.add(mbox(3.0,0.5,0.06, glass, 0, dY+3.8, 5.12));
-  [-2.0,2.0].forEach(x => g.add(mcyl(0.5,0.6,2.4, M(0x1a3a6b,0.5), x, dY+4.0, -4.5, 14), mcyl(0.52,0.52,0.25, M(0x0c0c0c,0.6), x, dY+5.2, -4.5, 14)));
-  g.add(mbox(3.0,0.3,2.2, grey, 0, dY+0.15, L*0.46), mbox(3.0,0.3,2.2, grey, 0, dY+0.15, -L*0.46)); // baş/kıç rampa
-  const radar = new THREE.Group(); radar.position.set(0, dY+4.3, 3.6); radar.add(mbox(1.1,0.07,0.15, grey,0,0,0)); g.add(radar);
-  const fl = makeFlag(1.3,0.85,(x,w,h)=>{ x.fillStyle='#1f6fd0'; x.fillRect(0,0,w,h); x.fillStyle='#fff'; x.fillRect(0,h*0.42,w,h*0.16); });
-  fl.position.set(0, dY+5.0, -4.5); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffe8c0,0,44,2); lamp.position.set(0, dY+3, 1); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.13, navRed, B*0.44, dY+0.8, L*0.42), msph(0.13, navGreen, -B*0.44, dY+0.8, L*0.42));
-  // ek detay: filikalar (turuncu can salları)
-  [-1,1].forEach(sd => { const lb = mcyl(0.34,0.34,2.2, M(0xff8c1a,0.6), sd*2.0, dY+2.95, -2.5, 12); lb.rotation.x = Math.PI/2; g.add(lb); });
-  // ek detay: araç güvertesi karanlık açıklıkları + baş vizör + baş itici işaretleri
-  [-1,1].forEach(sd => g.add(mbox(0.05,0.7,L*0.5, M(0x0a1018,0.5), sd*(B*0.48), dY+0.7, -1)));
-  const visor = mbox(3.6,1.2,0.3, grey, 0, dY+0.8, L*0.46); visor.rotation.x = -0.35; g.add(visor);
-  [-1.4,1.4].forEach(x => g.add(mbox(0.45,0.45,0.06, glowMat, x, dY+0.4, L*0.47)));
-  return { name:'Yolcu Feribotu', group:g, L,B,dY, kind:'engine', maxSpeed:20, turn:0.4, minF:1, up0:0,up1:1, heel:0, minThr:-0.35,
-           sails:[], flags, lights, lampI:26, smoke:new THREE.Vector3(0,dY+5.3,-4.5), radar, hullBase:175, accel:0.7, boost:1 };
-}
-function buildTrawler() {
-  const L = 18, B = 5.0;
-  const H = buildHull({ L,B,D:2.6,top:1.4,bowP:2.0,sternTaper:0.2,sheerBow:0.5,sheerStern:0.5,keelRise:0.5,cBot:0x12332e,cTop:0x2e6b5a,cTrim:0xdad2be,deckColor:0x8a6a3c });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xece7da,0.5), teal = M(0x2e6b5a,0.55), steel = M(0xb9c2c8,0.35,0.7), dark = M(0x20262c,0.6),
-        ropeM = withTexture(M(0x8a6a3a,0.85),'rope',3,3), flags = [], lights = [];
-  g.add(mbox(3.0,2.0,3.2, white, 0, dY+1.0, L*0.16), mbox(3.2,0.16,3.4, teal, 0, dY+2.08, L*0.16));  // yüksek köprü
-  g.add(mbox(2.6,0.7,0.06, glowMat, 0, dY+1.5, L*0.16+1.62));
-  [-1,1].forEach(sd => { const leg = mcyl(0.1,0.14,4.2, steel, sd*1.6, dY+2.1, -L*0.34, 8); leg.rotation.x = 0.35; g.add(leg); });
-  g.add(mbox(3.4,0.18,0.18, steel, 0, dY+4.2, -L*0.42));                                   // kıç A-gantri üst barı
-  const drum = new THREE.Group(); drum.position.set(0, dY+0.7, -L*0.28);                     // ağ makarası (döner)
-  const core = mcyl(0.5,0.5,2.2, dark, 0,0,0, 14); core.rotation.z = Math.PI/2; drum.add(core);
-  for (let i = 0; i < 10; i++) { const a = i/10*6.283; drum.add(mbox(0.08,0.5,0.5, ropeM, 0, Math.sin(a)*0.45, Math.cos(a)*0.45)); }
-  drum.userData.axisX = true; g.add(drum);
-  [-1.2,1.2].forEach(x => g.add(mbox(0.8,0.6,0.8, M(0x9c6b33,0.7), x, dY+0.32, L*0.02)));   // balık kasaları
-  g.add(mcyl(0.04,0.09,6, steel, 0, dY+3.2, -L*0.04, 8));                                    // direk
-  g.add(mcyl(0.35,0.45,1.8, dark, 0, dY+2.2, -0.3, 12));                                     // baca
-  const radar = new THREE.Group(); radar.position.set(0, dY+3.0, L*0.16); radar.add(mbox(0.8,0.06,0.12, steel,0,0,0)); g.add(radar);
-  const fl = makeFlag(1.1,0.72,(x,w,h)=>{ x.fillStyle='#2e6b5a'; x.fillRect(0,0,w,h); x.fillStyle='#eafcff'; x.beginPath(); x.ellipse(w*0.5,h*0.55,w*0.22,h*0.28,0,0,7); x.fill(); });
-  fl.position.set(0, dY+5.4, -L*0.04); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffe0a8,0,30,2); lamp.position.set(0, dY+2.2, L*0.16); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.11, navRed, B*0.42, dY+0.6, L*0.4), msph(0.11, navGreen, -B*0.42, dY+0.6, L*0.4));
-  // ek detay: güverte ağı + can simidi
-  const netR = new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.6,6,6), new THREE.MeshStandardMaterial({ color:0x2b4a3a, roughness:0.9, wireframe:true }));
-  netR.rotation.x = -Math.PI/2; netR.position.set(0, dY+0.16, -L*0.16); g.add(netR);
-  const ringT = new THREE.Mesh(new THREE.TorusGeometry(0.26,0.07,8,18), M(0xe9e3d2,0.6)); ringT.position.set(1.3, dY+1.4, -1.2); ringT.rotation.y = Math.PI/2; g.add(ringT);
-  return { name:'Trol Teknesi', group:g, L,B,dY, kind:'engine', maxSpeed:15, turn:0.55, minF:1, up0:0,up1:1, heel:0, minThr:-0.3,
-           sails:[], flags, lights, lampI:20, smoke:new THREE.Vector3(0,dY+3.2,-0.3), radar, hullBase:140, accel:0.85, baseProps:[drum], boost:1 };
-}
-function buildGulet() {
-  const L = 18, B = 4.6;
-  const H = buildHull({ L,B,D:2.4,top:1.3,bowP:1.8,sternTaper:0.18,sheerBow:0.9,sheerStern:0.5,keelRise:0.5,cBot:0x5a3418,cTop:0x8a5a2b,cTrim:0xd9b877,deckColor:0xcaa06a });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, wood = withTexture(M(0x8a5a2b,0.7,0.12),'plank',1,3), wood2 = M(0x6b4423,0.75),
-        brass = M(0xc9a24a,0.3,0.9), sails = [], flags = [], lights = [];
-  g.add(mbox(3.6,0.25,5.5, wood, 0, dY+0.15, -L*0.28), mbox(3.8,0.12,5.7, brass, 0, dY+0.3, -L*0.28));   // güneş güvertesi
-  g.add(mbox(3.0,1.1,4.0, wood, 0, dY+0.55, -L*0.05), mbox(3.2,0.14,4.2, wood2, 0, dY+1.14, -L*0.05));    // ahşap kamara
-  for (let i = 0; i < 3; i++) [-1,1].forEach(sd => g.add(mbox(0.05,0.4,0.6, glowMat, sd*1.52, dY+0.7, -L*0.05-1.2+i*1.2)));
-  // ana direk + gaff/boom + büyük randa yelkeni
-  const mz = -0.5, mh = 14;
-  g.add(mcyl(0.11,0.17,mh, wood2, 0, dY+mh/2, mz, 10));
-  const gaff = mcyl(0.06,0.06,6.2, wood2, 0, dY+10.4, mz-2.7, 6); gaff.rotation.z = Math.PI/2; g.add(gaff);
-  const boom = mcyl(0.06,0.06,5.6, wood2, 0, dY+1.6, mz-2.5, 6); boom.rotation.z = Math.PI/2; g.add(boom);
-  const main = makeSail((u,v)=>[(u-0.5)*5.6*(0.7+0.3*v), (v-1)*8.4], 0xf3ead2, 5.6, 'sq'); main.position.set(0, dY+10.0, mz-2.4); g.add(main); sails.push(main);
-  const jib = makeSail((u,v)=>[u*3.2*(1-v), v*9.5], 0xf6f0dd, 3.2, 'fa'); jib.position.set(0, dY+0.8, 5.0); jib.rotation.y = Math.PI/2; g.add(jib); sails.push(jib);
-  g.add(line([[0,dY+mh,mz],[0,dY+0.6,7.2]],0x6b4423), line([[0,dY+mh,mz],[0,dY+0.8,-L*0.5]],0x6b4423));
-  const fl = makeFlag(1.1,0.72,(x,w,h)=>{ x.fillStyle='#8a5a2b'; x.fillRect(0,0,w,h); x.fillStyle='#d9b877'; x.fillRect(0,h*0.4,w,h*0.2); });
-  fl.position.set(0, dY+mh-0.4, mz); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xffdcae,0,30,2); lamp.position.set(0, dY+1.4, -L*0.05); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.1, navRed, 1.3, dY+0.6, 5.0), msph(0.1, navGreen, -1.3, dY+0.6, 5.0));
-  return { name:'Ahşap Gulet', group:g, L,B,dY, kind:'sail', maxSpeed:18, turn:0.55, minF:0.14, up0:0.35, up1:1.5, heel:0.3,
-           minThr:0, sails, flags, lights, lampI:18, smoke:null, hullBase:110, accel:0.95, boost:1 };
-}
-function buildTrimaran() {
-  const L = 16, B = 6.0;
-  const g = new THREE.Group();
-  const Hm = buildHull({ L,B:2.6,D:2.0,top:1.0,bowP:1.6,sternTaper:0.32,sheerBow:0.5,sheerStern:0.1,keelRise:0.6,cBot:0x0c1a26,cTop:0xf6f8fa,cTrim:0xff3d6e,deckColor:0x2b3540 });
-  g.add(Hm.mesh, Hm.deck);
-  [-2.3,2.3].forEach(x => {
-    const H = buildHull({ L:L*0.7,B:1.1,D:1.3,top:0.7,bowP:1.5,sternTaper:0.4,sheerBow:0.35,sheerStern:0.1,keelRise:0.7,cBot:0x0c1a26,cTop:0xf6f8fa,cTrim:0xff3d6e,deckColor:0x2b3540 });
-    H.mesh.position.set(x,-0.1,0); H.deck.position.set(x,-0.1,0); g.add(H.mesh, H.deck);
-  });
-  const dY = Hm.deckY, white = M(0xf6f8fa,0.35), dark = M(0x1c242c,0.5),
-        net = new THREE.MeshStandardMaterial({ color:0x2b3640, roughness:0.9, wireframe:true }), sails = [], flags = [], lights = [];
-  [-1,1].forEach(sd => { const tp = new THREE.Mesh(new THREE.PlaneGeometry(2.2, L*0.7, 8,8), net); tp.rotation.x = -Math.PI/2; tp.position.set(sd*2.1, dY+0.12, 0); g.add(tp); });
-  g.add(mbox(2.6,0.1,L*0.5, white, 0, dY+0.14, -0.2));           // ana güverte
-  const mz = -0.3, mh = 17;
-  g.add(mcyl(0.1,0.16,mh, dark, 0, dY+mh/2, mz, 10));
-  const main = makeSail((u,v)=>[(u-0.5)*5.4*(0.8+0.2*v), -(1-v)*10.5], 0xf7f9fb, 5.4, 'sq'); main.position.set(0, dY+10.2, mz+0.12); g.add(main); sails.push(main);
-  const jib = makeSail((u,v)=>[u*2.8*(1-v), v*8.5], 0xeaf2ff, 2.8, 'fa'); jib.position.set(0, dY+1.0, 5.6); jib.rotation.y = Math.PI/2; g.add(jib); sails.push(jib);
-  g.add(line([[0,dY+mh,mz],[0,dY+0.8,6.8]],0x99a2aa), line([[0,dY+mh,mz],[0,dY+0.8,-5.4]],0x99a2aa));
-  [-1,1].forEach(sd => { const arm = mcyl(0.06,0.06,2.6, dark, sd*1.2, dY+0.1, 0, 6); arm.rotation.z = Math.PI/2; g.add(arm); });
-  const fl = makeFlag(1.0,0.6,(x,w,h)=>{ x.fillStyle='#ff3d6e'; x.fillRect(0,0,w,h); });
-  fl.position.set(0, dY+mh-0.5, mz); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xe6f2ff,0,28,2); lamp.position.set(0, dY+1.4, -0.3); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.1, navRed, 2.3, dY+0.5, 5.4), msph(0.1, navGreen, -2.3, dY+0.5, 5.4));
-  return { name:'Trimaran', group:g, L,B,dY, kind:'sail', maxSpeed:28, turn:0.7, minF:0.15, up0:0.35, up1:1.5, heel:0.4,
-           minThr:0, sails, flags, lights, lampI:16, smoke:null, hullBase:90, accel:1.25, boost:1 };
-}
-function buildDestroyer() {
-  const L = 34, B = 8.6;
-  const H = buildHull({ L,B,D:4.4,top:2.4,bowP:3.0,sternTaper:0.28,sheerBow:0.8,sheerStern:0.45,keelRise:0.5,cBot:0x2a2f33,cTop:0x6b7a86,cTrim:0x2f3a44,deckColor:0x40484f });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, grey = M(0x76828c,0.5,0.35), dark = M(0x2a3036,0.6,0.3), steel = M(0xb0b8be,0.35,0.7),
-        glass = new THREE.MeshStandardMaterial({color:0x2a3a44,roughness:0.2,metalness:0.6}), flags = [], lights = [];
-  // kademeli üst yapı
-  g.add(mbox(5.4,1.4,L*0.32, grey, 0, dY+0.7, 0));
-  g.add(mbox(4.4,1.2,L*0.22, grey, 0, dY+1.9, -1.0));
-  g.add(mbox(3.4,1.0,3.4, grey, 0, dY+3.0, -1.6), mbox(3.6,0.12,3.6, dark, 0, dY+3.56, -1.6));
-  g.add(mbox(3.0,0.4,0.06, glass, 0, dY+3.2, 0.36));
-  g.add(mcyl(0.1,0.16,6, steel, 0, dY+4.5, -2.0, 8));                       // radar direği
-  const radar = new THREE.Group(); radar.position.set(0, dY+7.6, -2.0); radar.add(mbox(1.8,0.1,0.2, steel,0,0,0)); g.add(radar);
-  g.add(msph(0.5, grey, 0, dY+6.0, -2.0));
-  // iki top kulesi (baş)
-  [L*0.30, L*0.20].forEach(z => { g.add(mcyl(0.7,0.85,0.5, grey, 0, dY+0.35, z, 14)); const t = new THREE.Group(); t.position.set(0, dY+0.6, z); t.add(mbox(1.1,0.6,1.4, grey,0,0,0)); const b = mcyl(0.09,0.09,2.0,dark,0,0.05,1.3,10); b.rotation.x = Math.PI/2; t.add(b); g.add(t); });
-  // füze rampaları (orta)
-  g.add(mbox(2.4,0.5,3.0, dark, 0, dY+1.5, L*0.02));
-  for (let i = 0; i < 3; i++) [-1,1].forEach(sd => g.add(mbox(0.3,0.3,0.3, steel, sd*0.6, dY+1.85, L*0.02-0.9+i*0.9)));
-  // arka helikopter pisti + hangar
-  g.add(mbox(4.2,1.2,4.0, grey, 0, dY+0.7, -L*0.34), mbox(4.4,0.12,4.2, dark, 0, dY+1.32, -L*0.34));
-  const pad = new THREE.Mesh(new THREE.TorusGeometry(1.6,0.08,8,24), M(0xffd24a,0.5)); pad.rotation.x = -Math.PI/2; pad.position.set(0, dY+1.4, -L*0.34); g.add(pad);
-  [-1,1].forEach(sd => g.add(mbox(0.4,0.5,1.2, dark, sd*(B*0.42), dY+0.5, -L*0.1)));
-  const fl = makeFlag(1.4,0.9,(x,w,h)=>{ x.fillStyle='#2f3a44'; x.fillRect(0,0,w,h); x.fillStyle='#ffd24a'; x.fillRect(0,h*0.42,w,h*0.16); });
-  fl.position.set(0, dY+8.0, -L*0.34); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xfff0c0,0,50,2); lamp.position.set(0, dY+3.2, 0); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.15, navRed, B*0.45, dY+0.9, L*0.4), msph(0.15, navGreen, -B*0.45, dY+0.9, L*0.4));
-  return { name:'Savaş Firkateyni', group:g, L,B,dY, kind:'engine', maxSpeed:22, turn:0.3, minF:1, up0:0,up1:1, heel:0, minThr:-0.35,
-           sails:[], flags, lights, lampI:34, smoke:new THREE.Vector3(0,dY+2.4,-L*0.34), radar, hullBase:260, accel:0.75, boost:1 };
-}
-function buildMegaYacht() {
-  const L = 28, B = 6.4;
-  const H = buildHull({ L,B,D:3.4,top:1.8,bowP:2.8,sternTaper:0.16,sheerBow:0.55,sheerStern:0.2,keelRise:0.55,cBot:0x0b1622,cTop:0xf7f9fb,cTrim:0xcaa24a,deckColor:0xd7c39a });
-  const g = new THREE.Group(); g.add(H.mesh, H.deck);
-  const dY = H.deckY, white = M(0xfafcfe,0.4),
-        glass = new THREE.MeshStandardMaterial({color:0x0e1a24,transparent:true,opacity:0.7,roughness:0.1,metalness:0.5}),
-        teak = M(0xb08a52,0.7), gold = M(0xcaa24a,0.3,0.85), flags = [], lights = [];
-  g.add(mbox(4.8,1.5,16, white, 0, dY+0.85, -L*0.12));                      // alt salon
-  [-1,1].forEach(sd => g.add(mbox(0.06,0.7,14, glass, sd*2.42, dY+1.0, -L*0.12)));
-  g.add(mbox(4.6,0.14,16, teak, 0, dY+1.66, -L*0.12));
-  g.add(mbox(3.8,1.3,9, white, 0, dY+2.3, -L*0.18), mbox(3.6,0.12,9, gold, 0, dY+3.0, -L*0.18));       // 2. kat
-  [-1,1].forEach(sd => g.add(mbox(0.06,0.6,8, glass, sd*1.92, dY+2.35, -L*0.18)));
-  g.add(mbox(2.8,1.0,3.6, white, 0, dY+3.5, -1.0), mbox(3.0,0.1,3.8, gold, 0, dY+4.02, -1.0));         // 3. kat köprü
-  g.add(mbox(2.4,0.4,0.06, glass, 0, dY+3.7, 0.86));
-  const pool = new THREE.Mesh(new THREE.BoxGeometry(2.6,0.3,3.0), new THREE.MeshStandardMaterial({color:0x2f9fd8,transparent:true,opacity:0.6,roughness:0.1})); pool.position.set(0, dY+0.25, -L*0.38); g.add(pool);   // havuz
-  [-0.9,0.9].forEach(x => g.add(mbox(0.6,0.2,1.4, white, x, dY+0.25, -L*0.44)));
-  g.add(mcyl(0.07,0.1,3.0, gold, 0, dY+4.6, -2.4, 8));                      // radar kemeri
-  const radar = new THREE.Group(); radar.position.set(0, dY+6.2, -2.4); radar.add(mbox(1.2,0.07,0.16, gold,0,0,0)); g.add(radar);
-  g.add(msph(0.18, gold, 0, dY+0.5, L*0.47));                               // pruva yıldızı
-  const fl = makeFlag(1.2,0.8,(x,w,h)=>{ x.fillStyle='#0b1622'; x.fillRect(0,0,w,h); x.fillStyle='#caa24a'; x.fillRect(0,h*0.42,w,h*0.16); });
-  fl.position.set(0, dY+5.2, -2.4); g.add(fl); flags.push(fl);
-  const lamp = new THREE.PointLight(0xfff4e0,0,40,2); lamp.position.set(0, dY+2.2, 0); g.add(lamp); lights.push(lamp);
-  g.add(msph(0.12, navRed, 2.6, dY+0.9, L*0.42), msph(0.12, navGreen, -2.6, dY+0.9, L*0.42));
-  return { name:'Mega Yat', group:g, L,B,dY, kind:'engine', maxSpeed:27, turn:0.42, minF:1, up0:0,up1:1, heel:0, minThr:-0.35,
-           sails:[], flags, lights, lampI:30, smoke:new THREE.Vector3(0,dY+0.3,-L*0.42), radar, hullBase:150, accel:1.15, boost:1 };
-}
-/* ---- PARAMETRİK GEMİ VARYANTLARI (yeni gemiler) ----
-   Mevcut gövde inşacılarını temel alıp RENK + İMZA DETAYI (helikopter pisti,
-   ikinci baca, konteynerler, havuz, top kulesi, direk, vinç) ekleyerek ve
-   istatistik/ad vererek yeni gemiler üretir. 3D model kodu tekrar edilmez;
-   her varyant kendi karakteristik görünümünü ve istatistiklerini alır. */
-function _sigProps(cfg, dY, L) {
-  const s = new THREE.Group();
-  const steel = M(0xb9c2c8, 0.3, 0.85), dark = M(0x2a323a, 0.5, 0.4),
-        gold = M(0xc9a24a, 0.3, 0.9), red = M(0xc0271a, 0.5), white = M(0xeef2f6, 0.5);
-  const d = cfg.deco;
-  if (d === 'helipad') {
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.08, 32), dark);
-    pad.position.set(0, dY + 0.12, -L * 0.30); s.add(pad);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.05, 8, 32), gold);
-    ring.rotation.x = Math.PI / 2; ring.position.set(0, dY + 0.18, -L * 0.30); s.add(ring);
-    s.add(mbox(0.9, 0.02, 0.16, white, 0, dY + 0.19, -L * 0.30));
-    s.add(mbox(0.16, 0.02, 0.9, white, 0, dY + 0.19, -L * 0.30));
-  } else if (d === 'funnel2') {
-    [-0.8, 0.8].forEach(x => {
-      s.add(mcyl(0.32, 0.4, 1.3, red, x, dY + 0.9, -L * 0.12, 14));
-      s.add(mcyl(0.36, 0.36, 0.12, dark, x, dY + 1.6, -L * 0.12, 14));
-    });
-  } else if (d === 'containers') {
-    const cols = [0xd94f2a, 0x2a7fd9, 0x2fae57, 0xd9c02a, 0x8a4fd9];
-    for (let i = 0; i < 8; i++) {
-      s.add(mbox(0.9, 0.9, 2.0, M(cols[i % cols.length], 0.6, 0.1),
-        (i % 2 - 0.5) * 1.6, dY + 0.5 + Math.floor(i / 4) * 0.95, L * 0.05 - (i % 4) * 2.2));
-    }
-  } else if (d === 'pool') {
-    const pool = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.3, 2.6),
-      new THREE.MeshStandardMaterial({ color: 0x2f9fd8, transparent: true, opacity: 0.6, roughness: 0.1 }));
-    pool.position.set(0, dY + 0.25, -L * 0.34); s.add(pool);
-    [-0.9, 0.9].forEach(x => s.add(mbox(0.5, 0.18, 1.2, white, x, dY + 0.25, -L * 0.4)));
-  } else if (d === 'guns') {
-    s.add(mcyl(0.5, 0.62, 0.36, steel, 0, dY + 0.26, L * 0.32, 12));
-    const tur = new THREE.Group(); tur.position.set(0, dY + 0.52, L * 0.32);
-    tur.add(mbox(0.84, 0.46, 0.9, steel, 0, 0, 0));
-    const barrel = mcyl(0.07, 0.07, 1.5, dark, 0, 0.05, 0.85, 10); barrel.rotation.x = Math.PI / 2; tur.add(barrel);
-    s.add(tur);
-    s.add(mcyl(0.05, 0.05, 0.4, dark, 0, dY + 0.5, -L * 0.28, 8));
-  } else if (d === 'mast') {
-    s.add(mcyl(0.06, 0.09, L * 0.42, M(0x6b4423, 0.8), 0, dY + L * 0.21, L * 0.02, 8));
-    s.add(mbox(1.6, 0.08, 0.12, M(0x6b4423, 0.8), 0, dY + L * 0.30, L * 0.02));
-  } else if (d === 'crane') {
-    const yellow = M(0xd9a01a, 0.5, 0.3);
-    s.add(mcyl(0.12, 0.16, 1.6, yellow, 0, dY + 0.8, -L * 0.15, 10));
-    const boom = mbox(0.14, 0.14, 2.2, yellow, 0.8, dY + 1.3, -L * 0.1); boom.rotation.z = -0.5; s.add(boom);
-    s.add(mcyl(0.02, 0.02, 1.0, M(0x6b4423, 0.85), 1.6, dY + 0.8, -L * 0.05, 6));
-  }
-  return s;
-}
-function variantShip(baseFn, cfg) {
-  const m = baseFn();
-  const g = m.group, dY = m.dY || 1, L = m.L || 16;
-  if (cfg.tint != null) {
-    const tint = new THREE.Color(cfg.tint), seen = new Set();
-    g.traverse(o => {
-      if (!o.isMesh) return;
-      const mat = o.material;
-      if (!mat || Array.isArray(mat) || mat.transparent) return;
-      if (mat === glowMat || mat === navRed || mat === navGreen) return;   // ışık/cam korunur
-      if (!mat.color || seen.has(mat)) return;
-      seen.add(mat); mat.color.lerp(tint, 0.42);
-    });
-  }
-  if (cfg.deco) g.add(_sigProps(cfg, dY, L));
-  m.name = cfg.name;
-  if (cfg.speed != null) m.maxSpeed = cfg.speed;
-  if (cfg.turn != null) m.turn = cfg.turn;
-  if (cfg.accel != null) m.accel = cfg.accel;
-  if (cfg.hull != null) m.hullBase = cfg.hull;
-  return m;
-}
-
-/* ---- YENİ GEMİLER (her kategoriye 2 + Lüks flagship 300K) ----
-   Not: her varyant statlarını taban gemiden alır; flagship tümüyle en iyisidir. */
-// ⚡ Hız
-function buildJetSpeed()       { return variantShip(buildSpeedboat,      { name:'Jet Sürat 900',        tint:0x16d0ff, speed:37, turn:0.98, accel:1.55, hull:92,  deco:'helipad' }); }
-function buildStormCatamaran() { return variantShip(buildSpeedCatamaran, { name:'Fırtına Katamaranı',   tint:0x00e0b0, speed:38, turn:0.80, accel:1.50, hull:96,  deco:'guns' }); }
-// 🛥️ Lüks FLAGSHIP — 300.000 ₺, her şeyin en iyisi
-function buildRoyalPearl()     { return variantShip(buildMegaYacht,      { name:'Kraliyet İncisi',     tint:0xffd24a, speed:42, turn:1.12, accel:1.75, hull:340, deco:'helipad' }); }
-
-const builders = [buildGalleon, buildSloop, buildFreighter, buildTugboat, buildCatamaran, buildYacht,
-                  buildFishingBoat, buildPaddleSteamer, buildSpeedboat, buildFrigate,
-                  buildPatrolBoat, buildSpeedCatamaran, buildContainerShip, buildOilTanker, buildFerry,
-                  buildTrawler, buildGulet, buildTrimaran, buildDestroyer, buildMegaYacht,
-                  buildJetSpeed, buildStormCatamaran, buildRoyalPearl];
+const builders = SHIP_BUILDERS;
 const models = [];
 function getModel(i) {
   if (!models[i]) {
     const m = improveShip(builders[i](), i);
-    m.group.traverse(o => { if (o.isMesh && o.material !== glowMat) { o.castShadow = true; o.receiveShadow = true; } });
+    m.group.traverse(o => { if (o.isMesh && o.material !== glowMat && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } });
     // Süs detayları (korkuluk, halat, el yapımı parçalar) düşük grafikte gizlenir → model maliyeti ↓
     m.gfxDetail = m.group.getObjectByName('Denizcilik detayları') || null;
     if (m.gfxDetail) m.gfxDetail.visible = (typeof SETTINGS === 'undefined' || SETTINGS.modelDetail !== false) && !GFX.low;
@@ -1798,6 +995,18 @@ function getModel(i) {
   }
   return models[i];
 }
+/* Geliştirici tanılaması: model + detay grubu istatistikleri (konsoldan çağrılabilir).
+   Örn: __fleetDebug(13) → { detMeshes, detTris, ... } */
+window.__fleetDebug = (i) => {
+  const m = getModel(i), b = new THREE.Box3().setFromObject(m.group);
+  const det = m.group.getObjectByName('Denizcilik detayları');
+  let dm = 0, dt = 0;
+  if (det) det.traverse(o => { if (o.isMesh && o.geometry) { dm++; const g = o.geometry; dt += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+  let tm = 0, tt = 0;
+  m.group.traverse(o => { if (o.isMesh && o.geometry) { tm++; const g = o.geometry; tt += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+  return { name: m.name, L: m.L, B: m.B, dY: +m.dY.toFixed(2), minY: +b.min.y.toFixed(2), maxY: +b.max.y.toFixed(2),
+    detMeshes: dm, detTris: Math.round(dt), meshes: tm, tris: Math.round(tt) };
+};
 
 /* ============================================================
    ADALAR
@@ -9417,7 +8626,15 @@ try {
     .catch(() => {})
     .finally(() => { photoManifestReady = true; });
 } catch (e) { photoManifestReady = true; }
-function photoSrc(key) { return photoManifest[key] || null; }
+// Gemi görselleri YALNIZCA yeni model sürümüyle üretilmiş manifest'ten kullanılır;
+// eski (yanlış) gemi PNG'si gösterilmez → çalışma anında yeni modelden render edilir.
+const FLEET_PHOTO_VER = 2;
+function photoSrc(key) {
+  const p = photoManifest[key];
+  if (!p) return null;
+  if (/^ship\d/.test(key) && photoManifest.__fleet !== FLEET_PHOTO_VER) return null;
+  return p;
+}
 // Çalışma anında offscreen WebGL render (PNG yoksa yedek yol)
 function renderPhotoRT(buildFn) {
   const w = 340, h = 200;
@@ -9481,6 +8698,9 @@ function cloneNoLights(src) {
   const lights = [];
   c.traverse(o => { if (o.isLight) lights.push(o); });
   lights.forEach(l => { if (l.parent) l.parent.remove(l); });
+  // Fotoğraf / mağaza önizleme klonlarında model detayları HER ZAMAN görünür olsun
+  // (kalite ayarı "düşük" olsa bile kart görselleri eksik görünmesin).
+  c.traverse(o => { if (o.name === 'Denizcilik detayları' || o.name === 'Fleet static') o.visible = true; });
   return c;
 }
 
@@ -10468,7 +9688,7 @@ function spawnWorkerModel(w) {
   const det = workerDetailsOn();
   if (det) {                                       // bizim gemideki korkuluk/halat/borda detayları
     m = improveShip(m, idx);
-    m.group.traverse(o => { if (o.isMesh && o.material !== glowMat) { o.castShadow = true; o.receiveShadow = true; } });
+    m.group.traverse(o => { if (o.isMesh && o.material !== glowMat && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } });
   }
   const lights = [];
   m.group.traverse(o => { if (o.isLight) lights.push(o); });

@@ -109,5 +109,9 @@
   "chest1": "assets/photos/chest1.png",
   "chest2": "assets/photos/chest2.png",
   "chest3": "assets/photos/chest3.png",
-  "barrel": "assets/photos/barrel.png"
+  "barrel": "assets/photos/barrel.png",
+  "ship20": "assets/photos/ship20.png",
+  "ship21": "assets/photos/ship21.png",
+  "ship22": "assets/photos/ship22.png",
+  "__fleet": 2
 }
