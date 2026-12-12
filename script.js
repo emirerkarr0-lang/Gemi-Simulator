@@ -62,7 +62,7 @@ function makeRenderer(aa) {
 let renderer = makeRenderer(false);
 // Kalite ön ayarlarının türettiği çalışma zamanı limitleri (döngüde sıkça okunur).
 const GFX = { low: false, rain: 1200, wakeRate: 1, seaDet: 1,
-  waterGeo: '110x160' };
+  waterGeo: '114x168' };
 // Atmosferik ışıklandırma / post-processing zinciri (aşağıda kurulur; grafik ayarlarından denetlenir).
 let atmo = null;
 let atmoGodSamples = 36;   // god rays örnek sayısı (kalite ayarından; applyAtmosphereSettings günceller)
@@ -173,13 +173,51 @@ const CULL = (() => {
 /* ============================================================
    DALGALAR  (JS ve GLSL aynı fonksiyonu kullanır)
 ============================================================ */
-const WAVES = [[0.30,60,0.90],[0.90,31,0.45],[-0.20,18,0.25],[1.50,9,0.12],[-0.90,5,0.06],[2.20,2.8,0.03]]
-  .map(([a,l,A]) => { const k = 2*Math.PI/l; return { dx:Math.cos(a), dz:Math.sin(a), k, A, w:Math.sqrt(9.81*k), ph:a*3.1 }; });
+const GRAV = 9.81;
+/* GERÇEKÇİ OKYANUS DALGA SPEKTRUMU (Gerstner dalga toplamı)
+   [yön(açı), dalga boyu(m), genlik(m)] — uzundan kısaya sıralı.
+   Dalga boyları birbirinin tam katı DEĞİLDİR → kolay fark edilen tekrar eden
+   yapay desen oluşmaz; farklı yönler birleşerek doğal okyanus hareketi verir. */
+const OCEAN_WAVE_DEFS = [
+  [ 0.20, 142.0, 0.560],
+  [ 1.66,  89.0, 0.380],
+  [-0.61,  61.0, 0.268],
+  [ 2.79,  43.0, 0.188],
+  [ 1.02,  29.0, 0.130],
+  [-2.10,  19.5, 0.092],
+  [ 0.14,  13.0, 0.066],
+  [ 2.45,   8.6, 0.047],
+  [-1.22,   5.6, 0.032],
+  [ 0.52,   3.6, 0.022]
+];
+const WAVES = OCEAN_WAVE_DEFS.map(([a, L, A], i) => {
+  const k = 2 * Math.PI / L;
+  // derin su dispersiyonu: w = sqrt(g*k) → her dalga doğal hızında ilerler
+  return { dx: Math.cos(a), dz: Math.sin(a), k, L, A, w: Math.sqrt(GRAV * k), ph: a * 2.7 + i * 1.618 };
+});
+const WAVE_N = WAVES.length;
+const MAX_WAVE = 10;
+// Kaliteye göre aktif dalga katmanı (uzun dalgalar her zaman açık; kısa katmanlar kaliteyle eklenir).
+function waveCountForQuality(q) { return q === 'low' ? 5 : q === 'mid' ? 7 : q === 'ultra' ? MAX_WAVE : 9; }
 let waveAmp = 0.6;
+let waveCount = WAVE_N;   // su shader'ındaki uWaveN ile AYNI olmalı (gemi fiziği bu yüksekliği kullanır)
 function waveH(x, z, t) {
   let h = 0;
-  for (const w of WAVES) h += w.A * Math.sin(w.k*(w.dx*x + w.dz*z) - w.w*t + w.ph);
+  for (let i = 0; i < waveCount; i++) {
+    const w = WAVES[i];
+    h += w.A * Math.sin(w.k * (w.dx * x + w.dz * z) - w.w * t + w.ph);
+  }
   return h * waveAmp;
+}
+// Su shader uniform dizileri (sabit uzunluk MAX_WAVE = GLSL döngü sınırı).
+function waveUniforms() {
+  const a = [], b = [];
+  for (let i = 0; i < MAX_WAVE; i++) {
+    const w = WAVES[i] || { dx: 1, dz: 0, k: 0.1, A: 0, w: 0.1, ph: 0 };
+    a.push(new THREE.Vector4(w.dx, w.dz, w.k, w.A));
+    b.push(new THREE.Vector2(w.w, w.ph));
+  }
+  return { a, b };
 }
 
 /* ============================================================
@@ -431,130 +469,309 @@ function updateIslandUniform() {
   u.uIslN.value = ISLANDS.length;
 }
 
+/* ============================================================
+   NEXT-GEN OKYANUS MATERYALİ
+   - Gerstner dalga tepe noktaları (vertex) + analitik normal
+   - Fresnel (F0≈0.02) · PBR micro-facet güneş parlaması · ay yolu
+   - Çok ölçekli rüzgâr yönlü normal detayı (mikro dalgalar) + yağmur halkaları
+   - Derinliğe bağlı renk (shallow turkuaz → mid mavi → deep lacivert)
+   - Subsurface scatter (tepe ışığı) · kıyı caustic · dinamik köpük
+   - Gemi Kelvin iz (V şeklinde wake) + gövde/bow köpüğü
+   - Opsiyonel dinamik ortam küpü yansıması (fallback: analitik gökyüzü)
+============================================================ */
+// Ortam küpü yoksa kullanılan güvenli nötr küp (samplerCube null olmasın).
+const WAKE_MAX = 36, WAKE_LIFE = 6.5;
+let _wakeHead = 0, _wakeDistAcc = 0, _wakeLastT = -999;
+/* GEMİ İZİ DAMGALARI: kıçta bırakılır, DÜNYA uzayında sabit kalır; yaşlanıp söner.
+   Emisyon YALNIZ gemi hareket ederken olur → durunca iz zamanla kaybolur.
+   Hız ↑ → damgalar daha aralıklı → iz daha uzağa gider (hızla ölçekli). */
+function updateWakeTrail(dt) {
+  const wu = waterMat.uniforms;
+  if (SETTINGS.seaWake === false) { wu.uWakeAct.value = 0; return; }
+  const spd = Math.abs(ship.v);
+  if (spd > 0.8) {
+    _wakeDistAcc += spd * dt;
+    const spacing = 1.5 + spd * 0.28;
+    const c = Math.cos(ship.th), s = Math.sin(ship.th);
+    const m = ship.model;
+    const L = (m && m.L) ? m.L : 12, B = (m && m.B) ? m.B : 5;
+    const arr = wu.uWakePt.value;
+    const str = Math.min(1.6, spd / 7.5);
+    while (_wakeDistAcc >= spacing) {
+      _wakeDistAcc -= spacing;
+      for (let sd = -1; sd <= 1; sd += 2) {
+        const lx = sd * B * 0.34, lz = -L * 0.46;      // kıç köşeleri
+        arr[_wakeHead].set(ship.x + lx * c + lz * s, ship.z - lx * s + lz * c, T, str);
+        _wakeHead = (_wakeHead + 1) % WAKE_MAX;
+      }
+      _wakeLastT = T;
+    }
+  } else {
+    _wakeDistAcc = 0;
+  }
+  wu.uWakeAct.value = (T - _wakeLastT < WAKE_LIFE) ? 1 : 0;
+}
+const _blankCube = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const x = c.getContext('2d'); x.fillStyle = 'rgb(120,155,195)'; x.fillRect(0, 0, 1, 1);
+  const t = new THREE.CubeTexture([c, c, c, c, c, c]); t.needsUpdate = true;
+  return t;
+})();
+const _wv = waveUniforms();
 const waterMat = new THREE.ShaderMaterial({
   transparent: true, side: THREE.DoubleSide,
   uniforms: {
     ...U,
-    uWa:{value:WAVES.map(w=>new THREE.Vector4(w.dx,w.dz,w.k,w.A))},
-    uWb:{value:WAVES.map(w=>new THREE.Vector2(w.w,w.ph))},
-    uDeep:{value:new THREE.Color(0.015,0.1,0.17)}, uShallow:{value:new THREE.Color(0.04,0.3,0.36)},
-    uIsl:{value:Array.from({length:16}, (_, i) => { const I = ISLANDS[i % ISLANDS.length]; return new THREE.Vector4(I.x, I.z, I.R, 0); })}, uIslN:{value:ISLANDS.length},
-    uDetail:{value:1},  // 0 → deniz detay katmanı kapalı (düşük grafik)
-    // NEXT-GEN deniz: yağmur halkaları, köpük/kıyı/caustic anahtarları, dalga detayı
-    uRain:{value:0}, uFoam:{value:1}, uShore:{value:1}, uCaustic:{value:1}, uWaveQ:{value:1}
+    uWa: { value: _wv.a }, uWb: { value: _wv.b }, uWaveN: { value: WAVE_N }, uGerstner: { value: 1 },
+    uDeep: { value: new THREE.Color(0.006, 0.045, 0.105) },
+    uMid: { value: new THREE.Color(0.020, 0.160, 0.300) },
+    uShallow: { value: new THREE.Color(0.070, 0.440, 0.420) },
+    uSSS: { value: new THREE.Color(0.055, 0.320, 0.300) },
+    uIsl: { value: Array.from({ length: 16 }, (_, i) => { const I = ISLANDS[i % ISLANDS.length]; return new THREE.Vector4(I.x, I.z, I.R, 0); }) },
+    uIslN: { value: ISLANDS.length },
+    uDetail: { value: 1 },      // ana detay anahtarı (düşük grafikte 0)
+    uRain: { value: 0 }, uFoam: { value: 1 }, uShore: { value: 1 }, uCaustic: { value: 1 }, uWaveQ: { value: 1 },
+    uFoamAmt: { value: 1 }, uScatter: { value: 1 }, uWake: { value: 1 },
+    uFar: { value: 2200 }, uWind: { value: new THREE.Vector2(0.95, 0.3) }, uWindStr: { value: 0.2 },
+    uShip: { value: new THREE.Vector4(0, 0, 0, 0) }, uShipDim: { value: new THREE.Vector2(6, 2.5) },
+    uWakePt: { value: Array.from({ length: WAKE_MAX }, () => new THREE.Vector4(0, 0, -1e6, 0)) },
+    uWakeInvLife: { value: 1 / WAKE_LIFE }, uWakeAct: { value: 0 },
+    uEnvMap: { value: _blankCube }, uEnvOn: { value: 0 }, uEnvMix: { value: 0.42 }
   },
   vertexShader: `
-  uniform float uTime; uniform float uAmp; uniform float uWaveQ; uniform vec4 uWa[6]; uniform vec2 uWb[6];
-  varying vec3 vWorld; varying float vH; varying vec2 vSlope;
+  uniform float uTime; uniform float uAmp; uniform float uGerstner; uniform int uWaveN;
+  uniform vec4 uWa[10]; uniform vec2 uWb[10];
+  varying vec3 vWorld; varying float vH; varying vec3 vNrm; varying float vSteep; varying float vDist;
   void main(){
     vec4 wp=modelMatrix*vec4(position,1.0);
-    float h=0.0; vec2 s=vec2(0.0);
-    float cd=distance(wp.xz,cameraPosition.xz);
-    for(int i=0;i<6;i++){
-      float k=uWa[i].z; float wl=6.2831853/k;
-      float fade=1.0-smoothstep(wl*4.0,wl*24.0,cd);
-      float ph=k*(uWa[i].x*wp.x+uWa[i].y*wp.z)-uWb[i].x*uTime+uWb[i].y;
-      float A=uWa[i].w*uAmp*fade;
-      h+=A*sin(ph);
-      s+=A*k*cos(ph)*uWa[i].xy;
+    vec2 base=wp.xz;
+    float cd=distance(base,cameraPosition.xz);
+    float h=0.0; vec2 disp=vec2(0.0);
+    vec3 tangent=vec3(1.0,0.0,0.0);
+    vec3 binormal=vec3(0.0,0.0,1.0);
+    float steep=0.0;
+    for(int i=0;i<10;i++){
+      if(i>=uWaveN) break;
+      float k=uWa[i].z;
+      float L=6.28318530718/k;
+      float A=uWa[i].w*uAmp;
+      // LOD: kısa dalgalar (büyük k) uzakta söner → uzak deniz sakin görünür, alias yok
+      float fade=1.0-smoothstep(L*5.0,L*34.0,cd);
+      float ph=k*(uWa[i].x*base.x+uWa[i].y*base.y)-uWb[i].x*uTime+uWb[i].y;
+      float S=sin(ph); float C=cos(ph);
+      float Aa=A*fade;
+      h+=Aa*S;
+      // Gerstner yatay yer değiştirme (tepe keskinleştirme) — mesafeyle söner (kenar boşluğu yok)
+      float Q=uGerstner*1.9*fade;
+      disp+=vec2(uWa[i].x,uWa[i].y)*(Q*Aa*C);
+      // analitik normal (dP/dx, dP/dz türevleri)
+      float WA=k*Aa;
+      tangent  +=vec3(-uWa[i].x*uWa[i].x*Q*WA*S,  uWa[i].x*WA*C, -uWa[i].x*uWa[i].y*Q*WA*S);
+      binormal +=vec3(-uWa[i].x*uWa[i].y*Q*WA*S,  uWa[i].y*WA*C, -uWa[i].y*uWa[i].y*Q*WA*S);
+      steep+=Aa*k*max(S,0.0);
     }
-    // Yakın kamerada ek yüksek frekanslı dalgacıklar (uWaveQ) → daha zengin su yüzeyi.
-    if(uWaveQ>0.5){
-      float nearFade=1.0-smoothstep(60.0,340.0,cd);
-      float k7=6.2831853/4.0, k8=6.2831853/2.6;
-      float p7=k7*(0.6*wp.x-0.8*wp.z)-2.4*uTime, p8=k8*(-0.3*wp.x+0.95*wp.z)-3.1*uTime;
-      h += (0.020*sin(p7)+0.012*sin(p8))*uAmp*nearFade;
-      s += (0.020*k7*cos(p7)*vec2(0.6,-0.8))*uAmp*nearFade;
-    }
-    vWorld=vec3(wp.x,h,wp.z); vH=h; vSlope=s;
-    gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.0);
+    vec3 world=vec3(base.x+disp.x,h,base.y+disp.y);
+    vWorld=world; vH=h; vNrm=normalize(cross(binormal,tangent)); vSteep=steep; vDist=cd;
+    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.0);
   }`,
-  fragmentShader: `
-  uniform float uTime; uniform float uAmp; uniform float uFogDensity; uniform float uLight; uniform float uStorm;
-  uniform vec3 uSunDir2; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFogColor;
+fragmentShader: `
+  uniform float uTime; uniform float uAmp; uniform float uFogDensity; uniform float uLight;
+  uniform vec3 uDeep; uniform vec3 uMid; uniform vec3 uShallow; uniform vec3 uSSS; uniform vec3 uFogColor;
   uniform vec4 uIsl[16]; uniform int uIslN; uniform float uDetail; uniform float uOceanRefl;
-  uniform float uRain; uniform float uFoam; uniform float uShore; uniform float uCaustic;
-  varying vec3 vWorld; varying float vH; varying vec2 vSlope;
+  uniform float uRain; uniform float uFoam; uniform float uShore; uniform float uCaustic; uniform float uWaveQ;
+  uniform float uFoamAmt; uniform float uScatter; uniform float uWake; uniform float uFar;
+  uniform vec2 uWind; uniform float uWindStr;
+  uniform vec4 uShip; uniform vec2 uShipDim;
+  uniform vec4 uWakePt[36]; uniform float uWakeInvLife; uniform float uWakeAct;
+  uniform samplerCube uEnvMap; uniform float uEnvOn; uniform float uEnvMix;
+  varying vec3 vWorld; varying float vH; varying vec3 vNrm; varying float vSteep; varying float vDist;
   ${GL_NOISE}${GL_SKY}
   float ripple(vec2 p,float t){
-    return noise(p*0.9+vec2(t*0.25,t*0.15))+0.5*noise(p*2.3-vec2(t*0.3,-t*0.2))+0.25*noise(p*5.1+vec2(t*0.45,t*0.3));
+    return noise(p*0.85+vec2(t*0.22,t*0.16))
+         + 0.5 *noise(p*2.10-vec2(t*0.30,-t*0.20))
+         + 0.25*noise(p*5.30+vec2(t*0.45,t*0.34));
+  }
+  float sparkle(vec2 p,float t){
+    vec2 gp=p*6.0+vec2(t*0.55,-t*0.42);
+    vec2 id=floor(gp);
+    float hv=hash(id);
+    vec2 f=fract(gp)-0.5-(vec2(hash(id+3.1),hash(id+8.7))-0.5)*0.6;
+    return smoothstep(0.17,0.0,length(f))*hv;
   }
   void main(){
-    float dist=length(cameraPosition-vWorld);
-    if(dist>1900.0) discard;   // uzak deniz renderlanmaz — sis zaten örtüyor
+    if(vDist>uFar) discard;
     vec3 V=normalize(cameraPosition-vWorld);
     vec2 p=vWorld.xz; float t=uTime;
-    float e=0.18;
-    vec2 dn=vec2(0.0);
-    float dfade=1.0-smoothstep(40.0,260.0,dist);
-    if(uDetail>0.5){
-      float n0=ripple(p,t), nx=ripple(p+vec2(e,0.0),t), nz=ripple(p+vec2(0.0,e),t);
-      dn=vec2(nx-n0,nz-n0)/e*0.10*(0.5+uAmp*0.5);
+
+    /* ---- NORMAL: dalga analitik normali + rüzgâr yönlü mikro dalgacıklar ---- */
+    vec3 N=normalize(vNrm);
+    float detFade=1.0-smoothstep(45.0,480.0,vDist);
+    float detScale=uDetail*uWaveQ*detFade*(0.30+0.70*clamp(uAmp,0.0,1.8))*(0.55+0.45*clamp(uWindStr,0.0,1.0));
+    if(detScale>0.002){
+      vec2 wd=normalize(uWind+vec2(1e-4));
+      vec2 wpt=vec2(-wd.y,wd.x);
+      // rüzgâr yönünde uzayan anizotropik kırışıklıklar
+      vec2 pq=vec2(dot(p,wd)*0.55,dot(p,wpt)*1.55);
+      float e=0.14;
+      float n0=ripple(pq,t);
+      vec2 gr=vec2(ripple(pq+vec2(e,0.0),t)-n0, ripple(pq+vec2(0.0,e),t)-n0)/e;
+      vec2 grW=wd*gr.x+wpt*gr.y;
+      N=normalize(N+vec3(-grW.x,0.0,-grW.y)*detScale*0.16);
     }
-    // YAĞMUR HALKALARI: su yüzeyine düşen damlaların genişleyen halkaları
+    /* ---- YAĞMUR HALKALARI (yüzeye düşen damlalar) ---- */
     if(uRain>0.001){
-      vec2 gp=p*3.5+vec2(0.0,t*0.15);
+      vec2 gp=p*3.2+vec2(0.0,t*0.15);
       vec2 gc=floor(gp); vec2 gf=fract(gp)-0.5;
       float gh=hash(gc);
-      float ph=fract(t*1.4+gh*7.0);
+      float ph=fract(t*1.35+gh*7.0);
       float rl=length(gf);
-      float ring=smoothstep(0.06,0.0,abs(rl-ph*0.45))*ph;
-      dn += (gf/(rl+0.001))*ring*uRain*0.9;
+      float ring=smoothstep(0.07,0.0,abs(rl-ph*0.46))*(1.0-ph)*ph;
+      N=normalize(N+vec3(-gf.x/(rl+0.02),0.0,-gf.y/(rl+0.02))*ring*uRain*0.55);
     }
-    vec3 N=normalize(vec3(-vSlope.x-dn.x*dfade,1.0,-vSlope.y-dn.y*dfade));
-    N=normalize(mix(N,vec3(0.0,1.0,0.0),smoothstep(200.0,1500.0,dist)*0.7));
-    float cosv=max(dot(N,V),0.0);
-    float fr=clamp(0.02+0.98*pow(1.0-cosv,5.0),0.0,1.0);
-    vec3 R=reflect(-V,N); R.y=max(R.y,0.02);
+
+    float NdV=max(dot(N,V),0.0);
+    float F=0.02+0.98*pow(1.0-NdV,5.0);            // Schlick fresnel (su F0≈0.02)
+
+    /* ---- YANSIMA: gökyüzü (analitik, gök ile birebir) + güneş/ay + ortam küpü ---- */
+    vec3 R=reflect(-V,N);
+    R.y=abs(R.y)*0.985+0.015;
     vec3 refl=skyBase(R);
-    float hn=vH/(1.8*max(uAmp,0.3));
-    vec3 body=mix(uDeep,uShallow,clamp(0.35+hn*0.5,0.0,1.0));
-    float shore=0.0,foamL=0.0;
+    if(uEnvOn>0.5){
+      // Ortam küpü YALNIZ yakın suda ve yukarı bakan ışınlarda kullanılır:
+      // uzak suda paralaks hatası (adaların yanlış yerde yansıması) engellenir.
+      float envW=uEnvMix*(1.0-smoothstep(45.0,260.0,vDist))*smoothstep(0.02,0.28,R.y);
+      if(envW>0.01){
+        vec3 env=textureCube(uEnvMap,R).rgb;
+        refl=mix(refl,env,clamp(envW,0.0,1.0));
+      }
+    }
+
+    /* ---- DERİNLİK: kıyıdan uzaklık → sığ/orta/derin renk geçişi ---- */
+    float shore=0.0, foamL=0.0, depthNear=1.0;
     for(int i=0;i<16;i++){
       if(i>=uIslN) break;
       vec4 I=uIsl[i];
-      float d=length(p-I.xy)/I.z + (noise(p*0.06)-0.5)*0.06;
-      shore=max(shore,1.0-smoothstep(0.9,1.75,d));
-      foamL=max(foamL,smoothstep(0.86,0.97,d)*(1.0-smoothstep(0.97,1.07,d)));
+      float d=length(p-I.xy)/max(I.z,0.001)+(noise(p*0.06)-0.5)*0.06;
+      shore=max(shore,1.0-smoothstep(0.92,1.85,d));
+      foamL=max(foamL,smoothstep(0.85,0.97,d)*(1.0-smoothstep(0.98,1.12,d)));
+      depthNear=min(depthNear,smoothstep(0.92,2.6,d));
     }
-    body=mix(body,vec3(0.06,0.55,0.5),shore*0.75*uShore);
-    // SU ALTI IŞIK KIRILMALARI (caustics) — sığ kıyı bölgelerinde hafif örgü deseni
+    float hn=vH/(1.8*max(uAmp,0.3));
+    vec3 body=mix(uShallow,uMid,smoothstep(0.0,0.55,depthNear));
+    body=mix(body,uDeep,smoothstep(0.45,1.0,depthNear));
+    body=mix(body,uShallow*1.12,shore*0.55);        // kıyıda açık turkuaz
+    /* SU ALTI IŞIK KIRILMALARI (caustics) — yalnız sığ kıyı */
     if(uCaustic>0.5 && shore>0.01){
-      float cn=ripple(p*2.2+vec2(t*0.08,-t*0.06),t);
-      body+=vec3(0.08,0.36,0.36)*smoothstep(0.5,1.0,cn)*shore*0.35;
+      float cn=ripple(p*2.1+vec2(t*0.07,-t*0.05),t);
+      body+=vec3(0.06,0.30,0.30)*smoothstep(0.55,1.05,cn)*shore*0.4;
     }
-    body*=(0.12+0.88*uLight);
-    vec3 col=mix(body,refl,fr);
-    float sp=pow(max(dot(R,uSunDir),0.0),450.0)*4.4+pow(max(dot(R,uSunDir),0.0),35.0)*0.24;
-    col+=uSunColor*sp*(1.0-uCloud*0.85)*smoothstep(-0.02,0.1,uSunDir.y)*uOceanRefl;
-    // AY YOLU: gece su yüzeyinde ince, mavi-beyaz parıltı (güneş specular'ının ay karşılığı)
+    /* SUBSURFACE SCATTER: arkadan aydınlanan dalga tepeleri hafif yeşilimsi parlar */
+    body+=uSSS*pow(clamp(hn,0.0,1.0),1.5)*0.35*uScatter*(0.6+0.4*NdV)*(1.0-uCloud*0.55);
+    body*=(0.13+0.87*uLight);
+float Ff=clamp(F,0.0,1.0)*mix(0.13,1.0,uOceanRefl);
+    vec3 col=mix(body,refl,Ff);
+
+    /* ---- GÜNEŞ: micro-facet (GGX) parlaması + geniş parlama + kıvılcımlar ---- */
+    float sunUp=smoothstep(-0.02,0.10,uSunDir.y);
+    float specMask=sunUp*(1.0-uCloud*0.85)*uOceanRefl;
+    vec3 H=normalize(V+uSunDir);
+    float NdH=max(dot(N,H),0.0);
+    float rough=mix(0.055,0.11,clamp(uAmp*0.35,0.0,1.0));
+    float a2=max(rough*rough,0.0016);
+    float den=NdH*NdH*(a2-1.0)+1.0;
+    float D=a2/(3.14159265*den*den+1e-4);
+    col+=uSunColor*min(D,90.0)*F*specMask*1.7;
+    float broad=pow(max(dot(R,uSunDir),0.0),30.0);
+    col+=uSunColor*broad*0.20*specMask;
+    float glit=sparkle(p*0.6+vec2(N.x,N.z)*2.0,t);
+    float path=pow(max(dot(R,uSunDir),0.0),8.0);
+    col+=uSunColor*glit*path*specMask*(1.25+1.5*uAmp)*detFade;
+    /* ---- AY YOLU (gece) ---- */
     vec3 moonD=-uSunDir;
     float nightW=clamp(1.0-uLight*1.45,0.0,1.0);
     float mdp=max(dot(R,moonD),0.0);
-    float msp=pow(mdp,420.0)*3.0+pow(mdp,28.0)*0.12;
-    col+=vec3(0.96,0.98,1.0)*msp*nightW*smoothstep(0.0,0.14,moonD.y)*(1.0-uCloud*0.75)*uOceanRefl;
-    float fo=noise(p*1.5+t*0.3)*0.6+noise(p*4.0-t*0.2)*0.4;
-    float crest=smoothstep(0.36-0.1*uStorm,0.7,hn)*smoothstep(0.25,0.7,fo)*clamp(uAmp,0.0,1.6)*0.9*uFoam;
-    float foam=clamp(crest+foamL*smoothstep(0.2,0.6,fo+0.2*sin(t*1.4+p.x*0.1))*uShore,0.0,1.0);
-    foam *= clamp(uFoam+foamL*0.4,0.0,1.0);
-    col=mix(col,vec3(0.93,0.96,1.0)*(0.18+0.82*uLight),foam*0.85);
-    float alpha=mix(0.64,1.0,fr);
-    alpha=mix(alpha,1.0,uStorm*0.3);
-    alpha=mix(alpha,0.5,shore*(1.0-fr)*0.6);
-    alpha=max(alpha,foam);
-    float fogF=1.0-exp(-pow(dist*uFogDensity,2.0));
+    col+=vec3(0.90,0.94,1.0)*(pow(mdp,380.0)*2.6+pow(mdp,26.0)*0.10)
+        *nightW*smoothstep(0.0,0.14,moonD.y)*(1.0-uCloud*0.75)*uOceanRefl;
+
+    /* ---- GEMİ İZİ: gövde köpüğü (gemiye bağlı) + DÜNYADA KALAN yaşlanan iz ----
+       İz damgaları gemi hareket ettikçe kıçta bırakılır; dünyada sabit kalır,
+       büyür, dışa yayılan dalga halkaları üretir ve zamanla söner. Gemi durunca
+       yeni damga doğmaz → iz yavaşça kaybolur. Gemiye yapışık uzun desen YOKTUR. */
+    float wakeFoam=0.0;
+    if(uWake>0.5){
+      /* (a) Gövde su hattı + baş dalgası köpüğü — gemiye bağlı olması doğru olan kısım */
+      if(uShip.w>0.4){
+        vec2 rel=p-uShip.xy;
+        float sf=sin(uShip.z), cf=cos(uShip.z);
+        float along=rel.x*sf+rel.y*cf;    // + öne
+        float lat  =rel.x*cf-rel.y*sf;    // yan
+        float spd=uShip.w;
+        float hull=(1.0-smoothstep(0.70,1.45,length(vec2(lat/uShipDim.y,along/uShipDim.x))))
+                  *smoothstep(0.30,0.80,noise(p*0.6+vec2(t*0.7,-t*0.5)));
+        wakeFoam=max(wakeFoam,hull*0.50*clamp(spd/4.5,0.0,1.0));
+        float bow=(1.0-smoothstep(0.0,uShipDim.y*1.15,abs(abs(lat)-uShipDim.y*0.9)))
+                 *(1.0-smoothstep(0.0,uShipDim.x*0.5,abs(along-uShipDim.x*0.82)))
+                 *clamp(spd/6.0,0.0,1.0);
+        wakeFoam=max(wakeFoam,bow*0.55);
+        float rl2=length(rel)+0.001;
+        N=normalize(N+vec3(rel.x/rl2,0.0,rel.y/rl2)*wakeFoam*0.30);
+      }
+      /* (b) Arkada kalan iz damgaları (dünya uzayı) */
+      if(uWakeAct>0.5){
+        for(int i=0;i<36;i++){
+          vec4 W=uWakePt[i];
+          float ageT=t-W.z;
+          if(ageT<0.0) continue;
+          float age=ageT*uWakeInvLife;
+          if(age>=1.0||W.w<=0.0) continue;
+          float str=W.w*(1.0-age)*(1.0-age);      // zamanla yumuşak sönüm
+          float d=length(p-W.xy);
+          float rad=2.0+ageT*1.15;               // genişleyen türbülans çekirdeği
+          float blob=1.0-smoothstep(rad*0.45,rad,d);
+          float rr=ageT*3.0;                     // dışa yayılan dalga halkası
+          float ring=1.0-smoothstep(0.0,1.5,abs(d-rr));
+          wakeFoam=max(wakeFoam,(blob*0.85+ring*0.50)*str);
+        }
+        // Hareketli köpük dokusu: iz adeta geriye akar (donuk desen oluşmaz)
+        float wn=0.55*noise(p*0.55+vec2(t*0.55,-t*0.35))
+                +0.45*noise(p*1.15-vec2(t*0.85,t*0.55));
+        wakeFoam*=(0.30+1.00*wn);
+        float wn2=noise(p*0.8+vec2(t*0.12,-t*0.09))-0.5;
+        N=normalize(N+vec3(wn2,0.0,wn2*0.6)*wakeFoam*0.5);
+      }
+      wakeFoam=clamp(wakeFoam,0.0,1.0);
+    }
+
+    /* ---- KÖPÜK: tepe + kıyı + gemi izi (dalga hareketine bağlı) ---- */
+    float fo=noise(p*1.35+vec2(t*0.22,-t*0.16))*0.6+noise(p*3.7-vec2(t*0.3,t*0.21))*0.4;
+    float steepN=clamp(vSteep/(0.55+uAmp*0.9),0.0,1.0);
+    float crest=smoothstep(0.30,0.85,hn)*smoothstep(0.22,0.78,fo*0.55+steepN*0.75)*clamp(uAmp,0.0,2.2)*0.95;
+    float shoreFoam=foamL*smoothstep(0.25,0.65,fo+0.25*sin(t*1.3+p.x*0.12))*uShore;
+    float foam=crest+shoreFoam+wakeFoam*uWake;
+    foam*=uFoam*uFoamAmt;                          // "Deniz Köpükleri" anahtarı + kalite yoğunluğu
+    foam=clamp(foam,0.0,1.0);
+    vec3 foamCol=vec3(0.90,0.95,1.0)*(0.22+0.78*clamp(uLight,0.0,1.25));
+    foamCol=mix(foamCol,uSunColor*0.9,0.10);
+    col=mix(col,foamCol,foam*0.9);
+
+    /* ---- ALFA + ATMOSFERİK SİS (ufukta gök ile kesintisiz birleşim) ---- */
+    float alpha=mix(0.90,1.0,Ff);
+    alpha=mix(alpha,0.62,clamp(shore,0.0,1.0)*(1.0-Ff)*0.8);
+    alpha=max(alpha,foam*0.95);
+    alpha=clamp(alpha,0.0,1.0);
+    float fogF=1.0-exp(-pow(vDist*uFogDensity,2.0));
     col=mix(col,uFogColor,fogF); alpha=mix(alpha,1.0,fogF);
     gl_FragColor=vec4(col,alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
 });
-const water = new THREE.Mesh(polarGeo(110, 160, 2, 5500), waterMat);
+const water = new THREE.Mesh(polarGeo(114, 168, 2, 5500), waterMat);
 water.frustumCulled = false; water.renderOrder = 1;
 scene.add(water);
 /* (SABAH PUSU — su üstü sis katmanı KALDIRILDI: denizin üzerinde beliren sis istenmiyordu.) */
 /* Deniz örgüsü yoğunluğu kalite ayarına göre değiştirilebilir. Tepe noktası (vertex)
-   shader'ı her kare 6 dalga döngüsü çalıştırdığı için düşük kalitede daha az
+   shader'ı her kare 10'a kadar dalga katmanı çalıştırır → düşük kalitede daha az
    vertex = doğrudan GPU kazancı (görsel fark denizde neredeyse yok). */
 function setWaterGeo(rings, segs) {
   const key = rings + 'x' + segs;
@@ -563,6 +780,59 @@ function setWaterGeo(rings, segs) {
   const g = polarGeo(rings, segs, 2, 5500);
   water.geometry.dispose();
   water.geometry = g;
+}
+
+/* ---- DİNAMİK ORTAM YANSIMASI (küp harita) ----
+   Okyanus çevredeki adaları/gemileri/gökyüzünü gerçekten yansıtır. Düşük frekansta
+   (≈1.5 sn) ve düşük çözünürlükte güncellenir; renderer değişince kendini yeniler.
+   Herhangi bir hata → analitik gökyüzü yansımasına güvenle döner (uEnvOn=0). */
+let oceanEnv = null;
+function ensureOceanEnv(size) {
+  if (oceanEnv && oceanEnv.renderer === renderer && oceanEnv.size === size) return oceanEnv;
+  if (oceanEnv) { try { oceanEnv.rt.dispose(); } catch (_) {} oceanEnv = null; }
+  try {
+    // WebGL2'de yarım-float render destekleniyorsa HDR (parlak güneş korunur),
+    // desteklenmiyorsa RGBA8'e düşülür → her cihazda güvenle çalışır.
+    let cubeType = THREE.UnsignedByteType;
+    try {
+      const gl = renderer.getContext();
+      if (gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float')) cubeType = THREE.HalfFloatType;
+    } catch (_) {}
+    const rt = new THREE.WebGLCubeRenderTarget(size, {
+      type: cubeType, generateMipmaps: false,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+    });
+    const cam = new THREE.CubeCamera(0.5, 9000, rt);
+    oceanEnv = { rt, cam, t: 0, size, renderer };
+    waterMat.uniforms.uEnvMap.value = rt.texture;
+  } catch (e) {
+    oceanEnv = null;
+    waterMat.uniforms.uEnvMap.value = _blankCube;   // güvenli yedek
+  }
+  return oceanEnv;
+}
+function updateOceanEnv(dt) {
+  const wu = waterMat.uniforms;
+  const want = (SETTINGS.seaRefl !== false) && (SETTINGS.seaEnv !== false)
+            && (SETTINGS.seaQ === 'high' || SETTINGS.seaQ === 'ultra');
+  if (!want) { wu.uEnvOn.value = 0; return; }
+  const env = ensureOceanEnv(SETTINGS.seaQ === 'ultra' ? 192 : 128);
+  if (!env) { wu.uEnvOn.value = 0; return; }
+  wu.uEnvOn.value = 1;
+  env.t -= dt;
+  if (env.t > 0) return;
+  env.t = 1.5;
+  const wasVisible = water.visible;
+  water.visible = false;                            // kendi kendini yansıtmasın
+  try {
+    env.cam.position.set(
+      camera.position.x,
+      Math.max(waveH(camera.position.x, camera.position.z, T) + 3.0, 3.0),
+      camera.position.z
+    );
+    env.cam.update(renderer, scene);
+  } catch (e) { wu.uEnvOn.value = 0; }
+  water.visible = wasVisible;
 }
 
 /* ============================================================
@@ -2641,9 +2911,20 @@ function updateEnvironment(dt) {
   skyMat.uniforms.uCloudDark.value.setRGB(0.55,0.58,0.65).multiplyScalar((0.05+0.95*dayF)*lerp(0.7,0.22,cur.cloud));
   cloudOff.x += Math.cos(windAng)*(0.002+cur.wind*0.0004)*dt*10; cloudOff.y += Math.sin(windAng)*(0.002+cur.wind*0.0004)*dt*10;
   skyMat.uniforms.uCloudOff.value.copy(cloudOff);
-  // su rengi
-  waterMat.uniforms.uDeep.value.setRGB(0.015,0.1,0.17).lerp(cDeepStorm,cur.storm*0.8+cur.cloud*0.15);
-  waterMat.uniforms.uShallow.value.setRGB(0.04,0.3,0.36).lerp(cShallowStorm,cur.storm*0.7+cur.cloud*0.2);
+// ---- OKYANUS RENGİ: derinlik + hava durumu + gün batımı tonu ----
+  {
+    const wu = waterMat.uniforms;
+    const stormMix = clamp(cur.storm*0.8 + cur.cloud*0.15, 0, 1);
+    wu.uDeep.value.setRGB(0.006,0.045,0.105).lerp(cDeepStorm, stormMix);
+    wu.uMid.value.setRGB(0.020,0.160,0.300).lerp(cDeepStorm, stormMix*0.7);
+    wu.uShallow.value.setRGB(0.070,0.440,0.420).lerp(cShallowStorm, cur.storm*0.7+cur.cloud*0.2);
+    // gün batımı: yüzey renklerini turuncu/altın tonuna hafifçe çek
+    const sunsetW = sunsetF*0.16;
+    if (sunsetW > 0.001) { wu.uShallow.value.lerp(cSunset, sunsetW); wu.uMid.value.lerp(cSunset, sunsetW*0.55); }
+    // rüzgâr: mikro dalga yönü / şiddeti (su shader'ı)
+    wu.uWind.value.set(Math.cos(windAng), Math.sin(windAng));
+    wu.uWindStr.value = clamp(cur.wind/26, 0, 1);
+  }
   // Yağmur halkaları + ortam yansıması + dinamik ıslaklık (hava durumu → malzemeler)
   if (waterMat.uniforms.uRain) waterMat.uniforms.uRain.value = clamp(cur.rain*0.9, 0, 1);
   updateEnvReflection();
@@ -3279,6 +3560,7 @@ let _wkC = 1, _wkS = 0;
 const _wkP = [0, 0];
 function wakeLoc(lx, lz) { _wkP[0] = ship.x + lx*_wkC + lz*_wkS; _wkP[1] = ship.z - lx*_wkS + lz*_wkC; return _wkP; }
 function updateWake(dt) {
+  updateWakeTrail(dt);                              // dünya uzayında kalıcı gemi izi (damgalar)
   const m = ship.model, L = m.L, B = m.B, v = Math.abs(ship.v), c = Math.cos(ship.th), s = Math.sin(ship.th);
   _wkC = c; _wkS = s;
   const loc = wakeLoc;
@@ -7777,6 +8059,7 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   advShadow: true, shadow: 2048,
   texQuality: 'high', normalMaps: true, roughMaps: true, aniso: 8, pbr: true,
   seaQ: 'high', seaRefl: true, seaFoam: true, seaShore: true, seaCaustic: true, waveDetail: 'high',
+  seaWake: true, seaEnv: false,
   grade: true, wetFX: true, smaa: true,
   modelDetail: true };
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
@@ -7818,27 +8101,27 @@ const GFX_PROFILES = {
                  atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'ultra',
                  advLight:true, ao:'ultra', ssr:'ultra', envRefl:true, contact:true, advShadow:true, shadow:4096,
                  texQuality:'ultra', normalMaps:true, roughMaps:true, aniso:16, pbr:true,
-                 seaQ:'ultra', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'high', grade:true, wetFX:true, smaa:true },
+                 seaQ:'ultra', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'high', seaWake:true, seaEnv:false, grade:true, wetFX:true, smaa:true },
   high:        { quality:'high', scale:1,   aa:false, water:'high', dist:'far',    dynRes:true,
                  atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',
                  advLight:true, ao:'high', ssr:'high', envRefl:true, contact:true, advShadow:true, shadow:2048,
                  texQuality:'high', normalMaps:true, roughMaps:true, aniso:8, pbr:true,
-                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'high', grade:true, wetFX:true, smaa:true },
+                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'high', seaWake:true, seaEnv:false, grade:true, wetFX:true, smaa:true },
   balanced:    { quality:'high', scale:1,   aa:false, water:'high', dist:'normal', dynRes:true,
                  atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',
                  advLight:true, ao:'medium', ssr:'high', envRefl:true, contact:true, advShadow:true, shadow:2048,
                  texQuality:'high', normalMaps:true, roughMaps:true, aniso:4, pbr:true,
-                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'mid', grade:true, wetFX:true, smaa:true },
+                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:true, waveDetail:'mid', seaWake:true, seaEnv:false, grade:true, wetFX:true, smaa:true },
   performance: { quality:'high', scale:1,   aa:false, water:'high', dist:'normal', dynRes:true,
                  atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'high',
                  advLight:true, ao:'off', ssr:'off', envRefl:false, contact:false, advShadow:false, shadow:1024,
                  texQuality:'mid', normalMaps:false, roughMaps:false, aniso:2, pbr:false,
-                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:false, waveDetail:'mid', grade:true, wetFX:false, smaa:false },
+                 seaQ:'high', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:false, waveDetail:'mid', seaWake:true, seaEnv:false, grade:true, wetFX:false, smaa:false },
   integrated:  { quality:'mid',  scale:0.9, aa:false, water:'high', dist:'normal', dynRes:true,
                  atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'medium',
                  advLight:true, ao:'off', ssr:'off', envRefl:false, contact:false, advShadow:false, shadow:1024,
                  texQuality:'mid', normalMaps:false, roughMaps:false, aniso:2, pbr:false,
-                 seaQ:'mid', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:false, waveDetail:'mid', grade:true, wetFX:false, smaa:false }
+                 seaQ:'mid', seaRefl:true, seaFoam:true, seaShore:true, seaCaustic:false, waveDetail:'mid', seaWake:true, seaEnv:false, grade:true, wetFX:false, smaa:false }
 };
 function applyGfxProfile(key) {
   const real = key === 'auto' ? detectHardware().recommend : key;
@@ -8034,13 +8317,20 @@ function applySettings() {
   GFX.wakeRate = (perfMode || q === 'low') ? 0.45 : q === 'mid' ? 0.75 : 1;
   // (Yelken deformasyonu artık zaman tabanlı: 30 Hz, normaller ~10 Hz → updateShip)
   GFX.seaDet = SETTINGS.water === 'low' ? 0 : 1;
-  // Deniz örgüsü yoğunluğu: "Deniz Kalitesi" + genel kalite (tepe noktası shader'ı 6 dalga döngüsü çalıştırır)
+// ---- DENİZ KALİTESİ: örgü yoğunluğu + dalga katmanı + köpük yoğunluğu ----
   const sq = SETTINGS.seaQ || 'high';
-  if (q === 'low' || sq === 'low') setWaterGeo(70, 96);
-  else if (q === 'mid' || sq === 'mid') setWaterGeo(90, 128);
-  else if (sq === 'ultra') setWaterGeo(132, 200);
-  else setWaterGeo(110, 160);
-  if (perfMode) setWaterGeo(80, 112);   // performans/dahili: hafif deniz örgüsü
+  if (q === 'low' || sq === 'low') setWaterGeo(72, 100);
+  else if (q === 'mid' || sq === 'mid') setWaterGeo(94, 136);
+  else if (sq === 'ultra') setWaterGeo(140, 208);
+  else setWaterGeo(114, 168);
+  if (perfMode) setWaterGeo(84, 118);               // performans/dahili: hafif deniz örgüsü
+  // Dalga katmanı sayısı (JS fizik + shader uWaveN AYNI olmalı → gemi doğru sallanır)
+  const wq = (q === 'low') ? 'low' : sq;
+  waveCount = waveCountForQuality(wq);
+  if (waterMat && waterMat.uniforms) {
+    waterMat.uniforms.uWaveN.value = waveCount;
+    waterMat.uniforms.uFoamAmt.value = sq === 'low' ? 0.65 : sq === 'mid' ? 0.85 : sq === 'ultra' ? 1.18 : 1.0;
+  }
   // 4) Görüş mesafesi + sis
   RENDER_DIST = SETTINGS.dist === 'near' ? 900 : SETTINGS.dist === 'far' ? 2800 : 1700;
   RENDER_DIST += (upg.radar || 0) * 250;            // Radar yükseltmesi gerçekten menzil katar
@@ -8048,6 +8338,8 @@ function applySettings() {
   if (perfMode) RENDER_DIST = Math.min(RENDER_DIST, 1500 + (upg.radar || 0) * 250);
   scene.fog.density = SETTINGS.dist === 'near' ? 0.0018 : SETTINGS.dist === 'far' ? 0.0009 : 0.0012;
   if (q === 'low') scene.fog.density = Math.max(scene.fog.density, 0.0016);
+  // Okyanus yüzeyi, sisin tamamen örttüğü mesafeye kadar çizilir (görünür kenar yok).
+  if (waterMat && waterMat.uniforms) waterMat.uniforms.uFar.value = RENDER_DIST + 320;
   applyGfxSwitches();
   // 5) Ses kanalları: ana ses + deniz/hava, arayüz ve uyarı kanalları
   if (AC && audio.master) {
@@ -8233,14 +8525,16 @@ function renderSettingsGfx(body) {
   setOptRow(body, 'Normal Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.normalMaps !== false, v => { SETTINGS.normalMaps = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Roughness Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.roughMaps !== false, v => { SETTINGS.roughMaps = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Anisotropic Filtering', [[1,'1x'],[2,'2x'],[4,'4x'],[8,'8x'],[16,'16x']], (+SETTINGS.aniso) || 8, v => { SETTINGS.aniso = v; SETTINGS.profile = 'custom'; }, redraw);
-  // ---- DENİZ ----
+// ---- DENİZ ----
   setHead(body, '🌊 Deniz');
-  setOptRow(body, 'Deniz Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.seaQ || 'high', v => { SETTINGS.seaQ = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Deniz Kalitesi', [['low','Low (Düşük)'],['mid','Medium (Orta)'],['high','High (Yüksek)'],['ultra','Ultra']], SETTINGS.seaQ || 'high', v => { SETTINGS.seaQ = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Dalga Detayı', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.waveDetail || 'high', v => { SETTINGS.waveDetail = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Deniz Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaRefl !== false, v => { SETTINGS.seaRefl = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Dinamik Yansımalar (Ortam)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaEnv !== false, v => { SETTINGS.seaEnv = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Deniz Köpükleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaFoam !== false, v => { SETTINGS.seaFoam = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(body, 'Gemi İzi (Wake)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaWake !== false, v => { SETTINGS.seaWake = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Kıyı Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaShore !== false, v => { SETTINGS.seaShore = v; SETTINGS.profile = 'custom'; }, redraw);
   setOptRow(body, 'Su Altı Işık Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaCaustic !== false, v => { SETTINGS.seaCaustic = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Dalga Detayı', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.waveDetail || 'high', v => { SETTINGS.waveDetail = v; SETTINGS.profile = 'custom'; }, redraw);
   // ---- ATMOSFERİK IŞIKLANDIRMA (eski ayrı sekme → buraya taşındı) ----
   // Profil («Performans», «Dengeli», «Yüksek», «Ultra», «Dahili GPU», «Özel») seçildiğinde
   // bu ışık ayarlarının TAMAMI profille birlikte otomatik ayarlanır.
@@ -13467,13 +13761,16 @@ function applyAtmosphereSettings() {
   U.uAtmo.value = sunMoon ? 1 : 0;
   U.uOceanRefl.value = ocean ? 1 : 0;
   // Deniz shader anahtarları (anında etki)
-  if (waterMat && waterMat.uniforms) {
+if (waterMat && waterMat.uniforms) {
     const wu = waterMat.uniforms;
-    if (wu.uDetail)  wu.uDetail.value  = (SETTINGS.water === 'low' || !advLight) ? 0 : 1;
+    const adv = SETTINGS.advLight !== false;
+    if (wu.uDetail)  wu.uDetail.value  = (SETTINGS.water === 'low' || !adv) ? 0 : 1;
     if (wu.uFoam)    wu.uFoam.value    = (SETTINGS.seaFoam    !== false) ? 1 : 0;
     if (wu.uShore)   wu.uShore.value   = (SETTINGS.seaShore   !== false) ? 1 : 0;
-    if (wu.uCaustic) wu.uCaustic.value = (advLight && SETTINGS.seaCaustic !== false) ? 1 : 0;
-    if (wu.uWaveQ)   wu.uWaveQ.value   = (SETTINGS.waveDetail === 'low') ? 0 : 1;
+    if (wu.uCaustic) wu.uCaustic.value = (adv && SETTINGS.seaCaustic !== false) ? 1 : 0;
+    if (wu.uWaveQ)   wu.uWaveQ.value   = SETTINGS.waveDetail === 'low' ? 0.0 : SETTINGS.waveDetail === 'mid' ? 0.6 : 1.0;
+    if (wu.uWake)    wu.uWake.value    = (SETTINGS.seaWake !== false) ? 1 : 0;
+    if (wu.uScatter) wu.uScatter.value = adv ? 1 : 0.4;
   }
   // Ultra "ışın izleme" yansımaları: ortam haritası + material(texture) tabanlı yoğunluk (anında)
   try { updateEnvReflection(); applyEnvIntensity(); } catch (_) {}
@@ -13938,7 +14235,18 @@ function animate() {
   if (CAMBLEND.active && !GFXW.lockCam) _applyCamBlend(dt);
   // Grafik geçişi sürerken kamera dondurulur → eski/yeni kare birebir hizalı (gerçek karşılaştırma).
   if (GFXW.active && GFXW.lockCam) _gfxApplyFrozenPose();
-  water.position.set(camera.position.x, 0, camera.position.z);
+water.position.set(camera.position.x, 0, camera.position.z);
+  /* OKYANUS ↔ GEMİ: gemi izi (Kelvin V), rüzgâr yönü ve gövde ölçüsü su shader'ına beslenir. */
+  {
+    const wu = waterMat.uniforms;
+    wu.uShip.value.set(ship.x, ship.z, ship.th, Math.abs(ship.v));
+    const mL = (ship.model && ship.model.L) ? ship.model.L : 12;
+    const mB = (ship.model && ship.model.B) ? ship.model.B : 5;
+    wu.uShipDim.value.set(mL * 0.5, mB * 0.5);
+    wu.uWind.value.set(Math.cos(windAng), Math.sin(windAng));
+    wu.uWindStr.value = clamp(cur.wind / 26, 0, 1);
+  }
+  if (!paused) updateOceanEnv(dt);                    // dinamik okyanus yansıması (düşük frekans)
   sky.position.copy(camera.position);
   // güneş / ay ışık konumu
   // güneş / ay ışık konumu — GÖLGE TİTREMESİN diye güneş hedefi gölge-texel ızgarasına hizalanır (snap)
