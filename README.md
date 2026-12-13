@@ -63,6 +63,23 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 - Su shader'ı 16 ada slotunu destekler (`uIsl[16]`, `uIslN` ile sınırlanır) → kıyı köpüğü/sığ su tüm adalarda çalışır.
 - **Güvenli doğuş (deniz/ada kontrolü):** Gemi, ada yerleşimi rastgele olduğu için eskiden bazen adanın kara parçasının içinde/tepesinde doğabiliyordu (başlangıç noktası adaya denk geliyordu). Artık `seaClearance`/`isSeaAt`/`findSeaSpawn` yardımcıları konumu **gerçek kıyı hattına** (`shoreAt`) göre ölçer: dünya oluştururken/çok oyunculuya katılırken gemi **daima açık denize** yerleşir (kıyıdan `SPAWN_CLEAR`=26 birim uzak); kayıttan yüklerken yalnızca gerçekten karaya oturmuş konum kurtarılır, limana yanaşmış gemi (`dock` ≈ 30 açıklık) yerinde kalır.
 
+## PROJECT ARCHIPELAGO — Procedural Ada & Kıyı Motoru
+
+Ada/kıyı/kara sistemi sıfırdan yeniden tasarlandı. Artık her ada, tohumundan türeyen **bağımsız bir şekil tanımı** ile üretilir; hiçbir ada diğerinin kopyası değildir.
+
+- **Şekil motoru (`makeIslandShape`)**: Elips oranı + dönüş, kıyı harmonikleri (n=2…7), Gauss **koylar** ve **yarımadalar**, yerleştirilmiş **dağ zirveleri**, **krater çukuru**, kara içi **gölet havuzları**, **teraslar** (kızıl kaya/volkanik katmanları) ve **atol halkası/lagünü** üretir. Aynı seed aynı adayı birebir verir (deterministik).
+- **Yükseklik alanı (`islandH`)**: Ada tipine özel profil (plaj bandı + iç yükselim, `pow`), çok ölçekli fbm + sırt (ridged) gürültüsü, zirveler/krater/gölet/teras ve atol lagünü. Gürültü genliği yüksekliğe bağlıdır → kıyıda yapay su çukuru oluşmaz; kıyı hattı (h=0) daima `shoreR` çizgisiyle aynıdır.
+- **Kıyı LUT'u (`bakeShoreLUT`, 256 örnek)**: Kıyı yarıçapı hem **gemi çarpışmasına** (`shoreAt`) hem de **okyanus shader'ına** (256×16 `uShoreTex` dokusu) beslenir. Böylece sığ turkuaz su ve kıyı köpüğü gerçek düzensiz kıyıyı takip eder; koyların içi turkuaz, burunların ucu köpüklü olur. Köpük dalga genliğiyle genişler ve kıyıya akan bir nabızla canlanır.
+- **9 ada tipi (biyom + şekil profili)**: Tropikal Cennet · Volkanik · Kayalık · Orman · Dağlık · Mercan Atolü · Sisli Gizemli · Buzul · Kızıl Kaya. Tip; arazi paletini (kum/ıslak kum/çimen/orman/kaya/uçurum/kar/resif), yükseklik profilini, kıyı karakterini ve bitki örtüsünü birlikte belirler. Boyut, yükseklik, silüet ve kıyı geometrisi ada başına değişir.
+- **Arazi mesh'i**: Kaliteye bağlı örgü yoğunluğu; köşe renkleri yükseklik + eğim (uçurum kayası) + ıslak kum + kar + katmanlarla harmanlanır. PBR albedo/normal/roughness (`applyPBR`) uygulanır.
+- **Bitki örtüsü**: İki palmiye türü, geniş yapraklı ağaç, çam, çalı, eğrelti, çim kümesi, kuru ağaç, kristal ve buz kütleleri — hepsi ayrı `InstancedMesh` ve renk/boyut çeşitliliğiyle. Yerleşim **yükseklik + eğim** testinden geçer (havada duran/gömülü ağaç yok). Yapraklar/çimen rüzgârda hafifçe salınır (shader).
+- **Kaya & jeoloji**: Yuvarlak kıyı taşı, sivri volkanik, katmanlı tortul olmak üzere 3 prosedürel kaya stili + kıyı çakılları; normal map + roughness + renk tonu.
+- **Özel oluşumlar (her adaya değil)**: Deniz kaya sütunları (sea stack), doğal deniz kemeri, kara içi göletler, volkan bacası + krater, şelale (mevcut efekt). Kayalık/dağlık/volkanik tiplere özgüdür.
+- **Ada çevresi yaşamı**: Daire çizen kanat çırpan kuşlar ve sahilde gezinen yengeçler (instanced, LOD'lu). Ağaç/çim rüzgâr salınımı.
+- **Kalite entegrasyonu (`ISLAND_QUALITY`)**: LOW → düşük örgü + seyrek bitki + kapalı ince detay (kıyı dokusu daireye düşer); MEDIUM → orta; HIGH → yoğun bitki + gölge; ULTRA → en yüksek örgü/bitki. Küçük detaylar (çim, eğrelti, çalı, küçük kaya) kamera uzaklığına göre LOD ile kapanır; tüm ada `CULL` ile frustum/mesafe/kamera-arkası elemeye girer.
+- **Harita**: Mini harita ve büyük harita adaları artık daire değil, **gerçek kıyı poligonu** ile çizer (koylar ve burunlar görünür).
+- Mevcut okyanus shader'ı korunmuştur; yalnız kıyı dokusu + dalga nabızlı köpük eklendi. Gemi/liman/balıkçılık/kraken/kayıt sistemlerine dokunulmadı.
+
 ## Hazineler (nadirliğe göre modeller)
 
 - Toplam **20 hazine** (`TOTAL_TREASURE`); 12'si adaların çevresine, kalanı geniş haritaya dağıtılır. Haritadan gelen X işareti Mistik kalitede sandık verir.
@@ -83,7 +100,7 @@ Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın.
 
 Ayarlar ekranı Mağaza menüsüyle aynı görünümdeki (`menu-btn`) **dört kategoriye** ayrılmıştır (`renderSettingsMenu`); alt ekranların «Geri» düğmesi ana menüye değil Ayarlar kategorilerine döner.
 
-- **Grafikler** (`renderSettingsGfx`): grafik kalitesi, çözünürlük ölçeği, AA, deniz detayı, görüş mesafesi, FPS sayacı.
+- **Grafikler** (`renderSettingsGfx`): iki bölümlü düzen. **Solda genel ayarlar** (Kalite Profili, 🔍 Donanıma Göre Optimize Et, Grafik Kalitesi, Çözünürlük Ölçeği, AA). **Ayrıntılı ayarlar kategorilere** ayrılmıştır (Deniz & Dalga, Işık & Gölge, Doku & Malzeme, Atmosfer, Performans); bir kategoriye basınca **sağa doğru detay paneli açılır** (✦ kapat düğmesi). Seçili kategori hatırlanır; panel genişliği animasyonla açılır/kapanır. Dar ekranlarda (≤1000px) detay paneli alt alta gelir.
 - **Atmosferik Işıklandırma** (`renderSettingsAtmo`): güneş/ay ışıklandırması, lens flare, god rays, bloom, göz adaptasyonu, deniz yansımaları ve ışık kalitesi (aşağıya bakın).
 - **Kontroller** (`renderSettingsCtrl`): fare hassasiyeti (0.3–2.5×), ters Y ekseni, kamerayı otomatik ortalama, kamera mesafesi (14–110 m) + tuş listesi.
 - **Ses Ayarları** (`renderSettingsAudio`): dört bağımsız kanal —

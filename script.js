@@ -64,6 +64,8 @@ let renderer = makeRenderer(false);
 // Kalite ön ayarlarının türettiği çalışma zamanı limitleri (döngüde sıkça okunur).
 const GFX = { low: false, rain: 1200, wakeRate: 1, seaDet: 1,
   waterGeo: '114x168' };
+// Ada sistemi kalite seviyesi (0 düşük … 3 ultra). applySettings günceller.
+let ISLAND_QUALITY = 2;
 // Atmosferik ışıklandırma / post-processing zinciri (aşağıda kurulur; grafik ayarlarından denetlenir).
 let atmo = null;
 let atmoGodSamples = 36;   // god rays örnek sayısı (kalite ayarından; applyAtmosphereSettings günceller)
@@ -358,46 +360,85 @@ function rebuildHarborIndex() {
    Renkler [r,g,b] (0..1) vertex rengidir; arazi dokusu bununla çarpılır.
    veg: bitki örtüsü oranları (palm=palmiye, pine=çam, crystal=kristal,
    ice=buz kütlesi, dead=kuru ağaç). */
+/* Her biyom artık bir ADA TİPİDİR: arazi paleti + yükseklik profili +
+   KIYI GEOMETRİSİ (şekil profili) + bitki örtüsü karışımını birlikte tanımlar.
+   `shape` alanı procedural ada motoruna hangi kıyı/arazi karakterinin
+   üretileceğini söyler → aynı motordan TAMAMEN FARKLI adalar çıkar. */
 const BIOMES = [
   { id:'tropic',   name:'Tropikal',    col:'#3f8a3a', hMul:1.00, pow:1.10, tex:'grain',
-    sand:[0.72,0.58,0.32], grass:[0.05,0.22,0.03], forest:[0.02,0.12,0.03], rock:[0.20,0.18,0.16], reef:[0.06,0.42,0.34],
-    veg:{ palm:1.00, pine:0.00, crystal:0.00, ice:0.00, dead:0.00 } },
+    sand:[0.84,0.70,0.44], grass:[0.06,0.26,0.05], forest:[0.02,0.12,0.03], rock:[0.30,0.27,0.22], reef:[0.06,0.46,0.40],
+    wet:[0.50,0.40,0.25], cliff:[0.34,0.30,0.25], snow:[0.90,0.94,0.98],
+    veg:{ palm:0.95, broad:0.30, pine:0.00, shrub:0.45, grass:1.00, fern:0.20, dead:0.00, crystal:0.00, ice:0.00, rock:0.55 }, density:1.00,
+    shape:{ type:'beach', heightMul:1.00, pow:1.45, beachW:0.10, beachH:1.05, rough:0.55, cliff:0.10,
+            bays:2, pens:1, peaks:1, peakMul:0.35, harm:1.00, terrace:0, snow:0, reefW:1.15 } },
   { id:'forest',   name:'Ormanlı',     col:'#2f6b34', hMul:1.12, pow:1.15, tex:'grain',
-    sand:[0.62,0.54,0.34], grass:[0.04,0.20,0.05], forest:[0.02,0.10,0.04], rock:[0.20,0.19,0.17], reef:[0.05,0.30,0.28],
-    veg:{ palm:0.18, pine:1.00, crystal:0.00, ice:0.00, dead:0.05 } },
+    sand:[0.64,0.55,0.35], grass:[0.04,0.20,0.05], forest:[0.02,0.10,0.04], rock:[0.24,0.23,0.20], reef:[0.05,0.30,0.28],
+    wet:[0.40,0.34,0.22], cliff:[0.28,0.27,0.23], snow:[0.90,0.94,0.98],
+    veg:{ palm:0.14, broad:0.85, pine:0.60, shrub:0.60, grass:1.00, fern:0.80, dead:0.05, crystal:0.00, ice:0.00, rock:0.35 }, density:1.15,
+    shape:{ type:'hills', heightMul:1.05, pow:1.20, beachW:0.035, beachH:0.70, rough:0.75, cliff:0.20,
+            bays:1, pens:1, peaks:2, peakMul:0.40, harm:0.95, terrace:0, snow:0, reefW:1.00 } },
   { id:'volcanic', name:'Volkanik',    col:'#4a3a3a', hMul:1.35, pow:1.70, tex:'rock',
-    sand:[0.11,0.10,0.11], grass:[0.09,0.07,0.08], forest:[0.05,0.04,0.05], rock:[0.17,0.15,0.15], reef:[0.05,0.20,0.22],
-    veg:{ palm:0.00, pine:0.00, crystal:0.12, ice:0.00, dead:0.90 } },
+    sand:[0.10,0.09,0.10], grass:[0.10,0.08,0.09], forest:[0.06,0.05,0.06], rock:[0.17,0.15,0.15], reef:[0.04,0.20,0.22],
+    wet:[0.16,0.15,0.16], cliff:[0.14,0.13,0.14], snow:[0.55,0.56,0.58],
+    veg:{ palm:0.00, broad:0.00, pine:0.00, shrub:0.15, grass:0.22, fern:0.00, dead:0.70, crystal:0.08, ice:0.00, rock:0.60 }, density:0.55,
+    shape:{ type:'cone', heightMul:1.55, pow:1.70, beachW:0.020, beachH:0.45, rough:0.50, cliff:0.70,
+            bays:1, pens:0, peaks:1, peakMul:1.10, harm:0.90, terrace:0.26, snow:0, crater:true, reefW:0.85 } },
   { id:'arctic',   name:'Buzul',       col:'#bfe6f5', hMul:0.78, pow:0.90, tex:'plaster',
-    sand:[0.86,0.92,0.96], grass:[0.80,0.88,0.94], forest:[0.55,0.70,0.82], rock:[0.42,0.50,0.58], reef:[0.20,0.45,0.60],
-    veg:{ palm:0.00, pine:0.65, crystal:0.10, ice:1.00, dead:0.00 } },
+    sand:[0.88,0.93,0.97], grass:[0.80,0.88,0.94], forest:[0.55,0.70,0.82], rock:[0.42,0.50,0.58], reef:[0.20,0.45,0.60],
+    wet:[0.66,0.74,0.82], cliff:[0.52,0.60,0.68], snow:[0.96,0.99,1.00],
+    veg:{ palm:0.00, broad:0.00, pine:0.50, shrub:0.20, grass:0.30, fern:0.00, dead:0.00, crystal:0.08, ice:0.65, rock:0.45 }, density:0.60,
+    shape:{ type:'hills', heightMul:0.85, pow:1.00, beachW:0.050, beachH:0.55, rough:0.50, cliff:0.18,
+            bays:1, pens:0, peaks:2, peakMul:0.35, harm:0.85, terrace:0, snow:0.72, reefW:1.05 } },
   { id:'coral',    name:'Mercan',      col:'#ff9ecb', hMul:0.62, pow:0.85, tex:'grain',
-    sand:[0.92,0.80,0.78], grass:[0.16,0.52,0.40], forest:[0.10,0.34,0.30], rock:[0.35,0.30,0.34], reef:[0.10,0.62,0.66],
-    veg:{ palm:0.95, pine:0.00, crystal:0.10, ice:0.00, dead:0.00 } },
+    sand:[0.97,0.88,0.82], grass:[0.16,0.55,0.44], forest:[0.10,0.36,0.32], rock:[0.46,0.41,0.45], reef:[0.10,0.68,0.72],
+    wet:[0.70,0.62,0.58], cliff:[0.50,0.46,0.48], snow:[0.96,0.99,1.00],
+    veg:{ palm:0.92, broad:0.10, pine:0.00, shrub:0.50, grass:0.85, fern:0.10, dead:0.00, crystal:0.06, ice:0.00, rock:0.30 }, density:0.85,
+    shape:{ type:'atoll', heightMul:0.55, pow:1.80, beachW:0.16, beachH:0.65, rough:0.40, cliff:0.05,
+            bays:1, pens:2, peaks:0, peakMul:0.00, harm:1.10, terrace:0, snow:0, atoll:true, reefW:1.70 } },
   { id:'redrock',  name:'Kızıl Kaya',  col:'#c1522a', hMul:1.10, pow:1.25, tex:'rock',
-    sand:[0.68,0.37,0.20], grass:[0.52,0.28,0.14], forest:[0.34,0.18,0.10], rock:[0.44,0.23,0.14], reef:[0.16,0.28,0.30],
-    veg:{ palm:0.25, pine:0.00, crystal:0.06, ice:0.00, dead:0.50 } },
+    sand:[0.72,0.40,0.22], grass:[0.55,0.30,0.15], forest:[0.34,0.18,0.10], rock:[0.46,0.24,0.15], reef:[0.14,0.28,0.30],
+    wet:[0.48,0.27,0.15], cliff:[0.52,0.28,0.18], snow:[0.92,0.92,0.90],
+    veg:{ palm:0.18, broad:0.10, pine:0.00, shrub:0.30, grass:0.32, fern:0.05, dead:0.50, crystal:0.05, ice:0.00, rock:0.55 }, density:0.55,
+    shape:{ type:'mesa', heightMul:1.20, pow:1.30, beachW:0.020, beachH:0.50, rough:0.50, cliff:0.75,
+            bays:1, pens:1, peaks:2, peakMul:0.45, harm:1.00, terrace:0.34, snow:0, reefW:0.90 } },
   { id:'mystic',   name:'Mistik',      col:'#8a5cff', hMul:1.05, pow:1.20, tex:'stone',
-    sand:[0.46,0.42,0.58], grass:[0.22,0.18,0.44], forest:[0.13,0.10,0.30], rock:[0.25,0.21,0.36], reef:[0.14,0.20,0.52],
-    veg:{ palm:0.35, pine:0.30, crystal:0.85, ice:0.00, dead:0.15 } }
+    sand:[0.48,0.44,0.60], grass:[0.22,0.18,0.44], forest:[0.13,0.10,0.30], rock:[0.25,0.21,0.36], reef:[0.14,0.20,0.52],
+    wet:[0.36,0.33,0.48], cliff:[0.30,0.27,0.42], snow:[0.86,0.88,0.96],
+    veg:{ palm:0.20, broad:0.55, pine:0.50, shrub:0.50, grass:0.40, fern:0.85, dead:0.15, crystal:0.70, ice:0.00, rock:0.45 }, density:1.05,
+    shape:{ type:'spires', heightMul:1.18, pow:1.00, beachW:0.020, beachH:0.50, rough:0.60, cliff:0.70,
+            bays:2, pens:1, peaks:3, peakMul:0.75, harm:1.05, terrace:0, snow:0, reefW:1.10 } },
+  { id:'rocky',    name:'Kayalık',     col:'#6d6a60', hMul:1.05, pow:1.00, tex:'rock',
+    sand:[0.62,0.61,0.58], grass:[0.14,0.28,0.12], forest:[0.08,0.16,0.08], rock:[0.40,0.38,0.35], reef:[0.06,0.30,0.34],
+    wet:[0.40,0.39,0.37], cliff:[0.36,0.34,0.31], snow:[0.90,0.92,0.94],
+    veg:{ palm:0.14, broad:0.20, pine:0.05, shrub:0.30, grass:0.28, fern:0.10, dead:0.22, crystal:0.05, ice:0.00, rock:1.00 }, density:0.45,
+    shape:{ type:'cliffs', heightMul:1.05, pow:0.70, beachW:0.006, beachH:0.40, rough:0.85, cliff:1.00,
+            bays:2, pens:0, peaks:2, peakMul:0.55, harm:1.30, terrace:0.18, snow:0, stacks:true, reefW:0.95 } },
+  { id:'mountain', name:'Dağlık',      col:'#5a6a4a', hMul:1.45, pow:1.30, tex:'rock',
+    sand:[0.58,0.54,0.44], grass:[0.10,0.22,0.10], forest:[0.05,0.13,0.06], rock:[0.34,0.33,0.31], reef:[0.05,0.28,0.30],
+    wet:[0.38,0.36,0.30], cliff:[0.30,0.29,0.27], snow:[0.93,0.96,1.00],
+    veg:{ palm:0.05, broad:0.30, pine:0.55, shrub:0.35, grass:0.60, fern:0.30, dead:0.15, crystal:0.05, ice:0.00, rock:0.70 }, density:0.90,
+    shape:{ type:'multi', heightMul:1.65, pow:1.25, beachW:0.015, beachH:0.55, rough:0.60, cliff:0.55,
+            bays:2, pens:1, peaks:4, peakMul:0.65, harm:0.95, terrace:0.10, snow:0.42, stacks:true, reefW:1.00 } }
 ];
 // Bölge başına biyom havuzu (Kuzey / Doğu / Güney / Batı).
 const BIOME_BY_REGION = [
-  ['arctic', 'forest', 'tropic'],
-  ['coral', 'tropic', 'redrock'],
-  ['volcanic', 'redrock', 'forest'],
-  ['mystic', 'forest', 'arctic']
+  ['arctic', 'forest', 'mountain', 'tropic'],
+  ['coral', 'tropic', 'redrock', 'rocky'],
+  ['volcanic', 'redrock', 'mountain', 'forest'],
+  ['mystic', 'forest', 'rocky', 'arctic']
 ];
 const biomeById = id => BIOMES.find(b => b.id === id) || BIOMES[0];
-// Biyoma özel prop renkleri: kaya tonu ve (karlı) çam tonu.
+// Biyoma özel prop renkleri: kaya tonu, (karlı) çam tonu ve genel yaprak tonu.
 const BIOME_PROP = {
-  tropic:   { rock:[0.49,0.48,0.46], pine:[1.00,1.00,1.00], tree:0x2f6b34 },
-  forest:   { rock:[0.42,0.42,0.40], pine:[1.00,1.00,1.00], tree:0x1c4d22 },
-  volcanic: { rock:[0.22,0.21,0.22], pine:[1.00,1.00,1.00], tree:0x3a2f26 },
-  arctic:   { rock:[0.72,0.78,0.84], pine:[1.75,1.80,1.85], tree:0xe6f4ff },
-  coral:    { rock:[0.78,0.66,0.68], pine:[1.00,1.00,1.00], tree:0x2f7f6a },
-  redrock:  { rock:[0.60,0.34,0.24], pine:[1.00,1.00,1.00], tree:0x6b3a20 },
-  mystic:   { rock:[0.42,0.36,0.54], pine:[1.10,1.00,1.30], tree:0x6b4fa8 }
+  tropic:   { rock:[0.52,0.50,0.44], pine:[1.00,1.00,1.00], tree:0x2f6b34, leaf:[0.20,0.55,0.16] },
+  forest:   { rock:[0.42,0.42,0.40], pine:[1.00,1.00,1.00], tree:0x1c4d22, leaf:[0.14,0.42,0.14] },
+  volcanic: { rock:[0.22,0.21,0.22], pine:[1.00,1.00,1.00], tree:0x3a2f26, leaf:[0.20,0.22,0.16] },
+  arctic:   { rock:[0.72,0.78,0.84], pine:[1.75,1.80,1.85], tree:0xe6f4ff, leaf:[0.55,0.72,0.66] },
+  coral:    { rock:[0.78,0.66,0.68], pine:[1.00,1.00,1.00], tree:0x2f7f6a, leaf:[0.22,0.62,0.46] },
+  redrock:  { rock:[0.60,0.34,0.24], pine:[1.00,1.00,1.00], tree:0x6b3a20, leaf:[0.42,0.46,0.20] },
+  mystic:   { rock:[0.42,0.36,0.54], pine:[1.10,1.00,1.30], tree:0x6b4fa8, leaf:[0.28,0.36,0.52] },
+  rocky:    { rock:[0.50,0.48,0.44], pine:[1.00,1.00,1.00], tree:0x3a5532, leaf:[0.24,0.40,0.20] },
+  mountain: { rock:[0.40,0.39,0.36], pine:[1.00,1.00,1.00], tree:0x24462a, leaf:[0.16,0.36,0.18] }
 };
 const biomeProp = b => BIOME_PROP[(b && b.id) || 'tropic'] || BIOME_PROP.tropic;
 // Tohumun adasına bölgesine göre biyom seçer (ilk ada tropikal → güvenli başlangıç).
@@ -406,28 +447,139 @@ function pickBiome(x, z, R, i) {
   const pool = BIOME_BY_REGION[regionIndexAt(x, z)];
   return biomeById(pool[Math.min(pool.length - 1, Math.floor(R() * pool.length))]);
 }
-let ISLANDS = [
-  {x:170,z:-230,R:62,H:15,seed:1,harbor:true,name:'Kuzey Limanı',biome:biomeById('tropic')},
-  {x:-330,z:-90,R:95,H:32,seed:2,biome:biomeById('mystic')},
-  {x:420,z:260,R:70,H:18,seed:3,lighthouse:true,biome:biomeById('coral')},
-  {x:-170,z:430,R:80,H:22,seed:4,harbor:true,name:'Güney Limanı',biome:biomeById('volcanic')},
-  {x:760,z:-320,R:110,H:38,seed:5,biome:biomeById('tropic')},
-  {x:-640,z:-560,R:85,H:26,seed:6,biome:biomeById('forest')},
-  {x:120,z:840,R:60,H:14,seed:7,harbor:true,name:'Doğu Limanı',biome:biomeById('redrock')},
-  {x:-900,z:420,R:100,H:30,seed:8,biome:biomeById('mystic')},
-  {x:-80,z:150,R:66,H:14,seed:9,harbor:true,name:'Ticaret Limanı',biome:biomeById('tropic')}
-];
+let ISLANDS = [];
+
+/* ============================================================
+   PROCEDURAL ADA ŞEKİL MOTORU
+   ------------------------------------------------------------
+   Her ada tohumundan BAĞIMSIZ bir şekil tanımı alır:
+   elips oranı + dönüş, kıyı harmonikleri (koylar/burunlar),
+   Gauss koylar & yarımadalar, dağ zirveleri, krater, göletler,
+   teraslar ve ada tipine özel yükseklik profili.
+   Bu yüzden hiçbir ada diğerinin kopyası DEĞİLDİR; aynı seed aynı
+   adayı birebir üretir. Kıyı yarıçapı 256 örnekli bir LUT'a pişirilir;
+   hem gemi çarpışması hem okyanus shader'ı AYNI eğriyi kullanır.
+   ============================================================ */
+const SHORE_LUT = 256;
+const angWrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+function makeIslandShape(I, rng) {
+  const bio = I.biome || BIOMES[0], sp = bio.shape || {};
+  const R = I.R;
+  const sh = {
+    type: sp.type || 'beach',
+    pow: sp.pow != null ? sp.pow : 1.25,
+    beachW: sp.beachW != null ? sp.beachW : 0.04,
+    beachH: sp.beachH != null ? sp.beachH : 0.8,
+    rough: sp.rough != null ? sp.rough : 0.6,
+    cliff: sp.cliff != null ? sp.cliff : 0.2,
+    terrace: (sp.terrace || 0) * (0.6 + rng() * 0.8),
+    snow: sp.snow || 0,
+    reefW: sp.reefW || 1,
+    atoll: !!sp.atoll,
+    seed: I.seed * 1.37 + 0.5,
+    nF: (0.9 / Math.max(30, R)) * (0.7 + rng() * 0.7),   // detay frekansı (ada boyuna göre)
+    nS: rng() * 100,
+    baseR: R,
+    ax: 0.80 + rng() * 0.40,        // elips yarıçapları → uzun/kısa eksen
+    az: 0.80 + rng() * 0.40,
+    rot: rng() * Math.PI * 2,       // elips yönü
+    harm: [], bays: [], pens: [], peaks: [], ponds: [],
+    crater: null, ridgeAmp: 0,
+    jit1: rng() * 6.28, jit2: rng() * 6.28
+  };
+  // --- Kıyı harmonikleri: girinti/çıkıntı, doğal düzensiz kıyı çizgisi ---
+  const hAmp = 0.06 * (sp.harm || 1) * (0.7 + rng() * 0.8);
+  sh.harm.push({ n: 2, a: hAmp * (0.55 + rng() * 0.9), ph: rng() * 6.28 });
+  sh.harm.push({ n: 3, a: hAmp * (0.40 + rng() * 0.8), ph: rng() * 6.28 });
+  sh.harm.push({ n: 4, a: hAmp * (0.18 + rng() * 0.6), ph: rng() * 6.28 });
+  if (rng() < 0.7) sh.harm.push({ n: 5, a: hAmp * (0.08 + rng() * 0.45), ph: rng() * 6.28 });
+  if (rng() < 0.5) sh.harm.push({ n: 7, a: hAmp * (0.04 + rng() * 0.28), ph: rng() * 6.28 });
+  // --- Koylar (denizin içe girdiği girintiler) ---
+  for (let i = 0, n = sp.bays | 0; i < n; i++)
+    sh.bays.push({ a: rng() * 6.28, w: 0.16 + rng() * 0.28, d: (0.09 + rng() * 0.16) * (sp.harm || 1) });
+  // --- Yarımadalar (dışa uzanan küçük burunlar) ---
+  for (let i = 0, n = sp.pens | 0; i < n; i++)
+    sh.pens.push({ a: rng() * 6.28, w: 0.11 + rng() * 0.17, o: (0.13 + rng() * 0.22) * (sp.harm || 1) });
+  // --- Zirveler (tek volkan konisi / çok zirveli dağ silsilesi) ---
+  const nPeaks = sp.peaks | 0, pm = sp.peakMul != null ? sp.peakMul : 0.4;
+  for (let i = 0; i < nPeaks; i++) {
+    const single = (i === 0 && nPeaks === 1);
+    const a = single ? rng() * 0.4 : (i / Math.max(1, nPeaks)) * 6.28 + (rng() - 0.5) * 0.8;
+    // Zirveler halkaya yayılır (üst üste binip iğne oluşturmaz)
+    const rr = single ? R * (0.03 + rng() * 0.08) : R * (0.18 + (i % 2) * 0.16 + rng() * 0.08);
+    sh.peaks.push({
+      x: Math.cos(a) * rr, z: Math.sin(a) * rr,
+      a: I.H * pm * (0.35 + rng() * 0.45) / (1 + nPeaks * 0.22),
+      r: R * (0.20 + rng() * 0.22) * (0.8 + pm * 0.5)
+    });
+  }
+  if (sh.type === 'multi' || sh.type === 'spires') sh.ridgeAmp = 0.10 + rng() * 0.22;
+  else if (sh.type === 'cone') sh.ridgeAmp = 0.06 + rng() * 0.12;
+  // --- Krater (volkanik adaların tepesinde gerçek çukur) ---
+  if (sp.crater && sh.peaks.length) {
+    const pk = sh.peaks[0];
+    sh.crater = { x: pk.x, z: pk.z, r: R * (0.05 + rng() * 0.04), depth: I.H * (0.10 + rng() * 0.10), rim: I.H * 0.10 };
+  }
+  // --- Göletler (orman/mistik adalarda küçük doğal havuzlar) ---
+  if ((bio.id === 'forest' || bio.id === 'mystic') && rng() < 0.7) {
+    const a = rng() * 6.28, rr = R * (0.22 + rng() * 0.22);
+    sh.ponds.push({ x: Math.cos(a) * rr, z: Math.sin(a) * rr, r: R * (0.05 + rng() * 0.05),
+                    depth: (sp.beachH || 0.8) + 1.1 });
+  }
+  return sh;
+}
+
+// Belirli bir yönde kıyı yarıçapı (analitik şekil fonksiyonu).
+function shoreRAt(sh, ang) {
+  if (!sh) return 1;
+  const a = ang - sh.rot, ca = Math.cos(a), sa = Math.sin(a);
+  const e = 1 / Math.max(0.2, Math.sqrt((ca / sh.ax) * (ca / sh.ax) + (sa / sh.az) * (sa / sh.az)));
+  let m = 1;
+  for (let i = 0; i < sh.harm.length; i++) { const h = sh.harm[i]; m += h.a * Math.sin(h.n * ang + h.ph); }
+  for (let i = 0; i < sh.bays.length; i++) { const b = sh.bays[i], da = angWrap(ang - b.a); m -= b.d * Math.exp(-(da / b.w) * (da / b.w)); }
+  for (let i = 0; i < sh.pens.length; i++) { const p = sh.pens[i], da = angWrap(ang - p.a); m += p.o * Math.exp(-(da / p.w) * (da / p.w)); }
+  m += 0.012 * Math.sin(ang * 17 + sh.jit1) + 0.008 * Math.sin(ang * 29 + sh.jit2);
+  return sh.baseR * e * clamp(m, 0.56, 1.44);
+}
+// Kıyı yarıçapı örneklerini pişirir (çarpışma + okyanus shader'ı ortak kullanır).
+function bakeShoreLUT(I) {
+  const sh = I.shape, N = SHORE_LUT, arr = new Float32Array(N);
+  if (!sh) { arr.fill(I.R); I.shore = arr; I.shoreMax = I.R; return; }
+  let mx = 0;
+  for (let i = 0; i < N; i++) {
+    const r = shoreRAt(sh, i / N * Math.PI * 2);
+    arr[i] = r; if (r > mx) mx = r;
+  }
+  I.shore = arr; I.shoreMax = mx;
+}
+// Kıyı yarıçapını LUT'tan hızlı okur (çarpışma/yerleşim).
+function shoreR(I, ang) {
+  const arr = I.shore;
+  if (!arr) return I.shape ? shoreRAt(I.shape, ang) : I.R * 0.92;
+  const N = arr.length;
+  let f = (ang / (Math.PI * 2)) * N; f = ((f % N) + N) % N;
+  const i0 = f | 0, i1 = (i0 + 1) % N, t = f - i0;
+  return arr[i0] + (arr[i1] - arr[i0]) * t;
+}
 // Limanlara verilecek benzersiz adlar (her dünyada limanlar farklı isim alır).
 const HARBOR_NAMES = [
   'Altın Koy', 'Mavi Liman', 'Fener Burnu', 'Korsan Koyu', 'Sedef Limanı', 'Yeşil Koy',
   'Kuzey İskelesi', 'İnci Koyu', 'Gümüş Liman', 'Poyraz Koyu', 'Sardunya Koyu', 'Yelken Burnu',
   'Mercan Limanı', 'Zümrüt Koyu', 'Beyaz Kumsal', 'Rüzgar Burnu'
 ];
-// Tohumdan tamamen farklı ada yerleşimi üretir (her dünya için farklı adalar + biyomlar).
+// Tohumdan tamamen farklı ada yerleşimi üretir (her dünya için farklı adalar + tipler).
+// Her adaya kendi şekil tanımı + kıyı LUT'u verilir → kopya ada yoktur.
 function genIslands(seed) {
   const R = mulberry32(((seed >>> 0) || 1) ^ 0x5bd1e995);
   const arr = [];
   const usedHarborNames = new Set();
+  const HARBOR_BIOMES = ['tropic', 'forest', 'tropic'];
+  // Dünyada TÜM ada tipleri garanti altına alınır: 9 imza tip karıştırılıp
+  // liman olmayan ilk 9 adaya dağıtılır. Böylece "her yönde farklı ada" sağlanır.
+  const FEATURED = ['tropic', 'volcanic', 'rocky', 'forest', 'mountain', 'coral', 'mystic', 'redrock', 'arctic'];
+  for (let k = FEATURED.length - 1; k > 0; k--) { const j = (R() * (k + 1)) | 0; const tk = FEATURED[k]; FEATURED[k] = FEATURED[j]; FEATURED[j] = tk; }
+  let nhCount = 0;
   for (let i = 0; i < ISLAND_SLOTS; i++) {
     // LİMANLAR ve iki özel ada GENİŞ-ALÇAK üretilir; limanlar küçük ada olmaz.
     const harbor = (i === 0 || i === 3 || i === 6);
@@ -442,31 +594,71 @@ function genIslands(seed) {
               : harbor ? (i === 3 ? 780 + R() * 320 : 1500 + R() * 600)
               : 520 + R() * 2200;
       x = Math.cos(a) * d; z = Math.sin(a) * d;
-      rad = big ? 135 + R() * 75 : 56 + R() * 70;
-    } while (tries++ < 90 && arr.some(I => Math.hypot(I.x - x, I.z - z) < I.R + rad + 120));
-    const biome = pickBiome(x, z, R, i);
+      // Boyut çeşitliliği: küçük mercan/mistik adalarından devasa dağlık adalara.
+      const sizeK = 0.72 + R() * 0.62;
+      rad = (big ? 135 + R() * 75 : 56 + R() * 70) * sizeK;
+    } while (tries++ < 140 && arr.some(I => I.shoreMax && Math.hypot(I.x - x, I.z - z) < I.shoreMax + rad * 1.5 + 110));
+    // Liman adaları: yerleşilebilir, yumuşak kıyılı tipler seçilir (dik volkan tepesine liman kurulmaz).
+    let biome;
+    if (i === 0) biome = BIOMES[0];
+    else if (harbor) biome = biomeById(HARBOR_BIOMES[Math.min(HARBOR_BIOMES.length - 1, Math.floor(R() * HARBOR_BIOMES.length))]);
+    else {
+      if (nhCount < FEATURED.length) biome = biomeById(FEATURED[nhCount]);
+      else biome = pickBiome(x, z, R, i);        // kalanlar bölge havasını taşır
+      nhCount++;
+    }
     let islandName;
     if (harbor) {
       let pick, t2 = 0;
       do { pick = HARBOR_NAMES[Math.floor(R() * HARBOR_NAMES.length)]; } while (usedHarborNames.has(pick) && t2++ < 40);
       usedHarborNames.add(pick); islandName = pick;
     } else islandName = biome.name + ' Adası';
-    arr.push({ x: +x.toFixed(1), z: +z.toFixed(1), R: rad, big, lowReward,
-               H: (big ? 9 + R() * 12 : 12 + R() * 30) * (biome.hMul || 1),
-               seed: ((seed >>> 0) % 1000) + i * 13 + 1, biome,
-               lighthouse: i === 2 || R() < 0.22,
-               harbor,
-               name: islandName });
+    const sp = biome.shape || {};
+    // Taban yükseklik: tipe ve boya göre; ada yarıçapına göre üst sınır →
+    // aşırı dik "iğne" zirveler oluşmaz (organik dağ silueti korunur).
+    const rawH = (big ? 9 + R() * 13 : 12 + R() * 30) * (biome.hMul || 1) * (sp.heightMul || 1);
+    const H = Math.min(rawH, rad * 0.62 + 10);
+    const I = {
+      x: +x.toFixed(1), z: +z.toFixed(1), R: +rad.toFixed(1), big, lowReward,
+      H: +H.toFixed(2), seed: ((seed >>> 0) % 100000) * 7 + i * 131 + 17, biome,
+      lighthouse: i === 2 || R() < 0.22,
+      harbor,
+      name: islandName
+    };
+    // Şekli tohumla üret (bölge RNG'sinden bağımsız → dünya dağılımı bozulmaz).
+    const irng = mulberry32(((I.seed * 2654435761) ^ (i * 0x9e3779b1) ^ ((seed >>> 0) * 37)) >>> 0);
+    I.shape = makeIslandShape(I, irng);
+    bakeShoreLUT(I);
+    // Geniş faz yarıçapı: en uzak burun/yapı dâhil (gemi çarpışması güvenli atlar).
+    I.broadR = I.shoreMax + Math.max(12, I.H * 0.25);
+    arr.push(I);
   }
   return arr;
 }
+// Modül yüklenirken menü arka planı için ilk dünya (tohum) oluşturulur.
+ISLANDS = genIslands(20240607);
 // Su shader uniformlarını güncel adalara bağlar.
+// Ayrıca her adanın 256 örnekli KIYI YARIÇAPI LUT'unu tek bir dokuya yazar;
+// okyanus shader'ı sığ su + kıyı köpüğünü bu gerçek eğriye göre hesaplar.
 function updateIslandUniform() {
   const u = waterMat.uniforms, slots = u.uIsl.value;
+  const tex = u.uShoreTex && u.uShoreTex.value;
+  const img = tex && tex.image;
+  const N = SHORE_LUT;
   for (let i = 0; i < slots.length; i++) {
     const I = ISLANDS[i % ISLANDS.length];
     slots[i].set(I.x, I.z, I.R, 0);
+    if (img && img.data && i < img.height) {
+      const row = i * N * 4, arr = I.shore, inv = 1 / Math.max(1, I.R);
+      for (let k = 0; k < N; k++) {
+        const ratio = (arr ? arr[k] * inv : 1) * 0.5;   // decode: *2 → 0.55..1.45
+        const v = (clamp(ratio, 0, 1) * 255) | 0;
+        const o = row + k * 4;
+        img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = v; img.data[o + 3] = 255;
+      }
+    }
   }
+  if (tex) tex.needsUpdate = true;
   u.uIslN.value = ISLANDS.length;
 }
 
@@ -519,6 +711,19 @@ const _blankCube = (() => {
   return t;
 })();
 const _wv = waveUniforms();
+/* ---- KIYI ŞEKLİ DOKUSU: 256 açı × 16 ada. R = o ada yönündeki kıyı
+   yarıçapı / ada R'si (×0.5'e normalize). Okyanus shader'ı bu dokudan
+   okuyarak sığ suyu ve köpüğü GERÇEK (düzensiz) kıyı çizgisine oturtur. */
+const shoreTex = (() => {
+  const data = new Uint8Array(SHORE_LUT * 16 * 4);
+  for (let i = 0; i < data.length; i += 4) { data[i] = 128; data[i + 1] = 128; data[i + 2] = 128; data[i + 3] = 255; }
+  const t = new THREE.DataTexture(data, SHORE_LUT, 16, THREE.RGBAFormat);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
+  t.colorSpace = THREE.NoColorSpace;
+  t.generateMipmaps = false; t.needsUpdate = true;
+  return t;
+})();
 const waterMat = new THREE.ShaderMaterial({
   transparent: true, side: THREE.DoubleSide,
   uniforms: {
@@ -530,6 +735,7 @@ const waterMat = new THREE.ShaderMaterial({
     uSSS: { value: new THREE.Color(0.055, 0.320, 0.300) },
     uIsl: { value: Array.from({ length: 16 }, (_, i) => { const I = ISLANDS[i % ISLANDS.length]; return new THREE.Vector4(I.x, I.z, I.R, 0); }) },
     uIslN: { value: ISLANDS.length },
+    uShoreTex: { value: shoreTex }, uIslShape: { value: 1 },
     uDetail: { value: 1 },      // ana detay anahtarı (düşük grafikte 0)
     uRain: { value: 0 }, uFoam: { value: 1 }, uShore: { value: 1 }, uCaustic: { value: 1 }, uWaveQ: { value: 1 },
     uFoamAmt: { value: 1 }, uScatter: { value: 1 }, uWake: { value: 1 },
@@ -579,6 +785,7 @@ fragmentShader: `
   uniform float uTime; uniform float uAmp; uniform float uFogDensity; uniform float uLight;
   uniform vec3 uDeep; uniform vec3 uMid; uniform vec3 uShallow; uniform vec3 uSSS; uniform vec3 uFogColor;
   uniform vec4 uIsl[16]; uniform int uIslN; uniform float uDetail; uniform float uOceanRefl;
+  uniform sampler2D uShoreTex; uniform float uIslShape;
   uniform float uRain; uniform float uFoam; uniform float uShore; uniform float uCaustic; uniform float uWaveQ;
   uniform float uFoamAmt; uniform float uScatter; uniform float uWake; uniform float uFar;
   uniform vec2 uWind; uniform float uWindStr;
@@ -647,14 +854,24 @@ fragmentShader: `
       }
     }
 
-    /* ---- DERİNLİK: kıyıdan uzaklık → sığ/orta/derin renk geçişi ---- */
+    /* ---- DERİNLİK: GERÇEK kıyı hattından uzaklık → sığ/orta/derin renk ----
+       Ada yarıçapı artık daire değil: 256 örnekli kıyı LUT'u dokudan okunur
+       → koyların içinde turkuaz su, burunların ucunda köpük doğru yerde. */
     float shore=0.0, foamL=0.0, depthNear=1.0;
     for(int i=0;i<16;i++){
       if(i>=uIslN) break;
       vec4 I=uIsl[i];
-      float d=length(p-I.xy)/max(I.z,0.001)+(noise(p*0.06)-0.5)*0.06;
+      vec2 rel=p-I.xy;
+      float rl=length(rel);
+      float Sr=I.z;
+      if(uIslShape>0.5 && rl < I.z*4.0){
+        float ua=atan(rel.y,rel.x)*0.15915494+0.5;
+        float ratio=texture2D(uShoreTex,vec2(ua,(float(i)+0.5)/16.0)).r*2.0;
+        Sr=I.z*ratio;
+      }
+      float d=rl/max(Sr,0.001)+(noise(p*0.06)-0.5)*0.06;
       shore=max(shore,1.0-smoothstep(0.92,1.85,d));
-      foamL=max(foamL,smoothstep(0.85,0.97,d)*(1.0-smoothstep(0.98,1.12,d)));
+      foamL=max(foamL,smoothstep(0.88,0.99,d)*(1.0-smoothstep(0.99,1.16,d)));
       depthNear=min(depthNear,smoothstep(0.92,2.6,d));
     }
     float hn=vH/(1.8*max(uAmp,0.3));
@@ -747,7 +964,9 @@ float Ff=clamp(F,0.0,1.0)*mix(0.13,1.0,uOceanRefl);
     float fo=noise(p*1.35+vec2(t*0.22,-t*0.16))*0.6+noise(p*3.7-vec2(t*0.3,t*0.21))*0.4;
     float steepN=clamp(vSteep/(0.55+uAmp*0.9),0.0,1.0);
     float crest=smoothstep(0.30,0.85,hn)*smoothstep(0.22,0.78,fo*0.55+steepN*0.75)*clamp(uAmp,0.0,2.2)*0.95;
-    float shoreFoam=foamL*smoothstep(0.25,0.65,fo+0.25*sin(t*1.3+p.x*0.12))*uShore;
+    // Kıyı köpüğü: dalga genliğiyle genişler, kıyıya doğru akan bir nabızla canlanır.
+    float wash=0.5+0.5*sin(t*1.26+p.x*0.10+p.y*0.085+noise(p*0.35)*2.0);
+    float shoreFoam=foamL*smoothstep(0.18,0.72,fo*0.7+wash*0.6)*(0.72+0.42*clamp(uAmp,0.0,2.0))*uShore;
     float foam=crest+shoreFoam+wakeFoam*uWake;
     foam*=uFoam*uFoamAmt;                          // "Deniz Köpükleri" anahtarı + kalite yoğunluğu
     foam=clamp(foam,0.0,1.0);
@@ -770,6 +989,8 @@ float Ff=clamp(F,0.0,1.0)*mix(0.13,1.0,uOceanRefl);
 const water = new THREE.Mesh(polarGeo(114, 168, 2, 5500), waterMat);
 water.frustumCulled = false; water.renderOrder = 1;
 scene.add(water);
+// Başlangıç dünyasının kıyı şekli dokusunu doldur (menü arka planı doğru görünsün).
+updateIslandUniform();
 /* (SABAH PUSU — su üstü sis katmanı KALDIRILDI: denizin üzerinde beliren sis istenmiyordu.) */
 /* Deniz örgüsü yoğunluğu kalite ayarına göre değiştirilebilir. Tepe noktası (vertex)
    shader'ı her kare 10'a kadar dalga katmanı çalıştırır → düşük kalitede daha az
@@ -1011,41 +1232,102 @@ window.__fleetDebug = (i) => {
 /* ============================================================
    ADALAR
 ============================================================ */
+/* ============================================================
+   ADA YÜKSEKLİK ALANI
+   Ada şekli (I.shape) → yükseklik. Kıyı hattı LUT'u (I.shore) ile
+   BİREBİR tutarlıdır: h=0 tam olarak shoreR(I,ang) çizgisinde oluşur,
+   böylece görsel kıyı ile çarpışma/okyanus sığ suyu aynı yerdir.
+   ============================================================ */
 function islandH(I, lx, lz) {
-  // Biyom yükseklik profili: volkanik adalar daha dik, mercan/buzul adalar daha yassı.
-  const bio = I.biome || BIOMES[0];
-  let r = Math.hypot(lx,lz)/I.R;
-  r += (fbm(lx*0.02+I.seed*10, lz*0.02, I.seed) - 0.5)*0.12;
-  const base = 1 - r;
-  if (base <= 0) return base*7;
-  const n = 0.65 + 0.7*fbm(lx*0.035+I.seed*7, lz*0.035+3, I.seed+5);
-  let h = I.H*Math.pow(base, bio.pow || 1.1)*n;
-  h += I.H*0.9*Math.pow(Math.max(0,1-r*1.7),2)*fbm(lx*0.05,lz*0.05,I.seed+9)*1.6;
+  const sh = I.shape;
+  if (!sh) return islandHLegacy(I, lx, lz);
+  const d2 = lx * lx + lz * lz, d = Math.sqrt(d2);
+  const ang = Math.atan2(lz, lx);
+  const Sr = shoreR(I, ang);
+  const t = (Sr - d) / Math.max(Sr, 1e-3);          // 1 merkez → 0 kıyı
+  if (t <= 0) {
+    // Kıyı ötesi: yumuşak deniz tabanı eğimi (sığ turkuaz → derin lacivert)
+    const over = d - Sr;
+    return -Math.pow(over / Math.max(Sr, 1), 1.12) * (I.H * 0.32 + 5.5) * (sh.reefW || 1);
+  }
+  const p = clamp(t, 0, 1);
+  const bw = Math.max(0.002, sh.beachW);
+  // 1) Temel profil: kıyı bandı (plaj/uçurum) + iç yükselim
+  let h;
+  if (p < bw) h = sh.beachH * (p / bw);
+  else {
+    const u = (p - bw) / (1 - bw);
+    h = sh.beachH + (I.H - sh.beachH) * Math.pow(u, sh.pow);
+  }
+  // 2) İç bölge detay maskesi: kıyı hattı temiz kalsın (sahil bozulmasın)
+  const inland = smooth(bw * 0.9, Math.min(0.95, bw + 0.16), p);
+  // 3) Çok ölçekli pürüz → tepeler, vadiler, doğal engebe
+  const n1 = fbm(lx * sh.nF + sh.nS, lz * sh.nF, sh.seed) - 0.5;
+  const n2 = fbm(lx * sh.nF * 2.35 + sh.nS * 1.7, lz * sh.nF * 2.35, sh.seed + 13) - 0.5;
+  // Genlik yüksekliğe bağlı: negatif gürültü yüksekliği asla sıfırın altına çekmez
+  // (kıyıda yapay su çukuru/lagün oluşmaz; atol lagünü ayrı ele alınır).
+  const detAmp = Math.min(I.H * inland, Math.max(0.6, h) * 0.85);
+  h += (n1 * sh.rough + n2 * sh.rough * 0.5) * detAmp * 1.4;
+  // 4) Sırt (ridged) gürültüsü → dağ silsileleri / dik mahmuzlar
+  if (sh.ridgeAmp > 0) {
+    const rv = vnoise(lx * sh.nF * 0.85 + sh.nS, lz * sh.nF * 0.85, sh.seed + 31);
+    const ridge = 1 - Math.abs(rv * 2 - 1);
+    h += ridge * ridge * sh.ridgeAmp * I.H * inland * (0.35 + 0.65 * p);
+  }
+  // 5) Yerleştirilmiş zirveler (her ada farklı sayı/konum)
+  for (let i = 0; i < sh.peaks.length; i++) {
+    const pk = sh.peaks[i], dx = lx - pk.x, dz = lz - pk.z;
+    h += pk.a * Math.exp(-(dx * dx + dz * dz) / (pk.r * pk.r)) * (0.55 + 0.45 * p);
+  }
+  // 6) Krater çukuru + ağız kenarı (volkanik)
+  if (sh.crater) {
+    const cr = sh.crater, dx = lx - cr.x, dz = lz - cr.z, rr = Math.hypot(dx, dz);
+    h -= cr.depth * Math.exp(-(rr / cr.r) * (rr / cr.r));
+    h += cr.rim * Math.exp(-Math.pow((rr - cr.r * 1.35) / (cr.r * 0.8), 2));
+  }
+  // 7) Gölet havuzları (görsel su diski sonradan havuzun içine yerleşir)
+  for (let i = 0; i < sh.ponds.length; i++) {
+    const pd = sh.ponds[i], dx = lx - pd.x, dz = lz - pd.z;
+    h -= pd.depth * Math.exp(-(dx * dx + dz * dz) / (pd.r * pd.r)) * inland;
+  }
+  // 8) Teraslar: kızıl kaya / volkanik katmanlı yüzeyler
+  if (sh.terrace > 0.01 && h > 0.4) {
+    const step = Math.max(0.9, I.H * sh.terrace * 0.16);
+    const q = Math.floor(h / step) * step;
+    h = lerp(q, h, 0.45) + step * 0.10;
+  }
+  // 9) Atol: halka biçimli kara + ortada gerçek lagün (deniz altına iner)
+  if (sh.atoll) {
+    const ring = Math.exp(-Math.pow((p - 0.58) / 0.26, 2));
+    h *= 0.12 + 1.00 * ring;
+    h -= I.H * 0.35 * Math.exp(-Math.pow((p - 0.95) / 0.30, 2));
+  }
   return h;
 }
-/* ---- GERÇEK KIYI HATTI ----
-   Ada çarpışması artık sabit daire değil: her adanın 72 yönünde islandH()=0.15
-   kesişimi binary-search ile bulunup I.shore[] dizisine yazılır. Gemi bu
-   eğriye göre itilir → görünmeyen duvar/boşluk çarpması olmaz. */
-const SHORE_N = 72;
-function bakeIslandShore(I) {
-  const N = SHORE_N, arr = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    const a = i / N * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-    let lo = I.R * 0.45, hi = I.R * 1.22;
-    for (let k = 0; k < 20; k++) {
-      const mid = (lo + hi) * 0.5;
-      if (islandH(I, ca * mid, sa * mid) > 0.15) lo = mid; else hi = mid;
-    }
-    arr[i] = clamp((lo + hi) * 0.5, I.R * 0.55, I.R * 1.18);
-  }
-  I.shore = arr;
-  // Phase 2: kıyı yarıçapının en büyüğü → işçi/gemi taramalarında "uzak ada" ön elemesi.
-  // shoreAt() daima arr içindeki değerleri döndürdüğü için shoreMax güvenli bir üst sınırdır.
-  let mx = 0;
-  for (let i = 0; i < N; i++) if (arr[i] > mx) mx = arr[i];
-  I.shoreMax = mx;
+// Şekilsiz (eski/kayıtlı) adalar için güvenli yedek profil.
+function islandHLegacy(I, lx, lz) {
+  const bio = I.biome || BIOMES[0];
+  let r = Math.hypot(lx, lz) / I.R;
+  r += (fbm(lx * 0.02 + I.seed * 10, lz * 0.02, I.seed) - 0.5) * 0.12;
+  const base = 1 - r;
+  if (base <= 0) return base * 7;
+  const n = 0.65 + 0.7 * fbm(lx * 0.035 + I.seed * 7, lz * 0.035 + 3, I.seed + 5);
+  let h = I.H * Math.pow(base, bio.pow || 1.1) * n;
+  h += I.H * 0.9 * Math.pow(Math.max(0, 1 - r * 1.7), 2) * fbm(lx * 0.05, lz * 0.05, I.seed + 9) * 1.6;
+  return h;
 }
+// Yerel eğim (yükselme/koşu) — bitki/kaya yerleşiminde "havada durma"yı önler.
+function islandSlope(I, lx, lz, e) {
+  e = e || Math.max(1.4, I.R * 0.018);
+  const hx = (islandH(I, lx + e, lz) - islandH(I, lx - e, lz)) / (2 * e);
+  const hz = (islandH(I, lx, lz + e) - islandH(I, lx, lz - e)) / (2 * e);
+  return Math.hypot(hx, hz);
+}
+/* ---- GERÇEK KIYI HATTI ----
+   Kıyı yarıçapı artık genIslands() içinde analitik şekilden pişirilir
+   (I.shore). Bu fonksiyon eksikse LUT'u yeniden üretir. */
+const SHORE_N = SHORE_LUT;
+function bakeIslandShore(I) { if (!I.shore || I.shore.length !== SHORE_LUT) bakeShoreLUT(I); }
 function shoreAt(I, ang) {
   const arr = I.shore;
   if (!arr) return I.R * 0.92;
@@ -1105,70 +1387,482 @@ function mergeIslandStatics(G, skipRoot) {
     b.src.forEach(o => { if (o.parent) o.parent.remove(o); o.geometry.dispose(); });
     mg.computeBoundingSphere();
     const mesh = new THREE.Mesh(mg, mat);
-    mesh.castShadow = false; mesh.receiveShadow = false;
+    // Kaynak mesh'lerden gölge bayraklarını koru (arazi receiveShadow, kaya/ağaç castShadow)
+    let _rc = false, _cs = false;
+    for (let i = 0; i < b.src.length; i++) { const s = b.src[i]; if (s.receiveShadow) _rc = true; if (s.castShadow) _cs = true; }
+    mesh.castShadow = _cs; mesh.receiveShadow = _rc;
     G.add(mesh);
   };
   flush(vc, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.FrontSide }));
   byMat.forEach((b, m) => flush(b, m));
 }
+// Ada kalite seviyesi (0 düşük … 3 ultra). Ayarlardan güncellenir (ISLAND_QUALITY).
+function islandQualityLevel() { return typeof ISLAND_QUALITY === 'number' ? ISLAND_QUALITY : 2; }
+
 function buildIsland(I) {
   bakeIslandShore(I);
   const G = new THREE.Group(); G.position.set(I.x, 0, I.z);
-  const bio = I.biome || BIOMES[0], prop = biomeProp(bio), veg = bio.veg || {};
-  const seg = 64, size = I.R*4;
-  const geo = new THREE.PlaneGeometry(size,size,seg,seg); geo.rotateX(-Math.PI/2);
-  const p = geo.attributes.position, colors = new Float32Array(p.count*3);
-  // Arazi paleti tamamen biyomdan gelir → her ada farklı renkte görünür.
-  const sand = new THREE.Color().fromArray(bio.sand), grass = new THREE.Color(),
-        forest = new THREE.Color().fromArray(bio.forest), rock = new THREE.Color().fromArray(bio.rock),
-        sea = new THREE.Color().fromArray(bio.reef), c = new THREE.Color(), gA = bio.grass;
-  for (let i = 0; i < p.count; i++) {
-    const lx = p.getX(i), lz = p.getZ(i), h = islandH(I,lx,lz);
-    p.setY(i,h);
-    const n = fbm(lx*0.1,lz*0.1,I.seed);
-    grass.setRGB(gA[0]+0.08*n, gA[1]+0.12*n, gA[2]+0.06*n);
-    c.copy(sand).lerp(grass, smooth(0.9,2.4,h)).lerp(forest, smooth(I.H*0.35,I.H*0.58,h)*0.8).lerp(rock, smooth(I.H*0.7,I.H*0.92,h));
-    if (h < 0) c.lerp(sea, smooth(0,-2.5,h)*0.9).multiplyScalar(1 - clamp(-h/9,0,0.6));
-    colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
-  geo.computeVertexNormals();
-  const gMat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.95 });
-  // Kahverengi / mor / turuncu biyomlarda ada zemini "kum" dokusu kullanır (doğal ada görünümü).
-  const _groundTex = (bio.id === 'redrock' || bio.id === 'volcanic' || bio.id === 'mystic') ? 'sand' : (bio.tex || 'grain');
-  applyPBR(gMat, _groundTex);                          // arazi: kum/toprak albedo + normal + roughness
-  const mesh = new THREE.Mesh(geo, gMat);
-  mesh.receiveShadow = false; G.add(mesh);
-  // bitki örtüsü (yerel koordinatlar → ada ile birlikte gizlenir); tür seçimi biyoma bağlı
-  const palm = [], pine = [], rockArr = [], crystal = [], ice = [], dead = [];
-  const wIce = veg.ice || 0, wCr = veg.crystal || 0, wDead = veg.dead || 0;
-  const tries = Math.floor(I.R*2.6);
-  for (let k = 0; k < tries; k++) {
-    const a = srand()*6.283, r = (0.2 + srand()*0.78)*I.R, lx = Math.cos(a)*r, lz = Math.sin(a)*r, h = islandH(I,lx,lz);
-    if (h <= 0.6) continue;
-    const rr = srand();
-    if (rr < wIce * 0.6 && h < I.H*0.55) { ice.push([lx,h,lz]); continue; }
-    if (rr < wIce * 0.6 + wCr * 0.45) { crystal.push([lx,h,lz]); continue; }
-    if (h > 1.0 && h < I.H*0.42 && srand() < (veg.palm || 0)) palm.push([lx,h,lz]);
-    else if (h > I.H*0.3 && h < I.H*0.8 && srand() < (veg.pine || 0)) pine.push([lx,h,lz]);
-    else if (srand() < wDead) dead.push([lx,h,lz]);
-  }
-  for (let k = 0; k < 14; k++) {
-    const a = srand()*6.283, r = (0.78 + srand()*0.2)*I.R, lx = Math.cos(a)*r, lz = Math.sin(a)*r, h = islandH(I,lx,lz);
-    if (h > -0.4 && h < 2.5) rockArr.push([lx,h,lz]);
-  }
-  buildIslandProps(G, { palm, pine, rock: rockArr, crystal, ice, dead }, prop);
+  const bio = I.biome || BIOMES[0];
+  const q = islandQualityLevel();
+  // Her ada KENDİ deterministik RNG'siyle inşa edilir → aynı seed aynı adayı verir.
+  const irng = mulberry32(((I.seed * 2246822519) ^ 0x9e3779b9) >>> 0);
+  // 1) Arazi: yükseklik + çoklu renk paleti + PBR doku
+  G.add(buildIslandTerrain(I, bio, q));
+  // 2) Bitki örtüsü: tip karışımı arazi eğimine göre yerleşir (havada durmaz)
+  const sets = scatterVegetation(I, irng, bio, q);
+  const detail = buildIslandProps(G, sets, I, irng, bio, q);
+  // 3) Özel coğrafi oluşumlar (deniz kaya sütunları, kemer, doğal göletler)
+  buildIslandFeatures(I, G, irng, bio, q);
+  // 4) Liman / deniz feneri / volkan bacası & şelale
   if (I.harbor) buildHarbor(I, G);
   if (I.lighthouse) buildLighthouse(I, G);
-  I.fx = buildIslandFx(I, G);        // volkan bacası + şelale (görseller G'ye eklenir)
+  I.fx = buildIslandFx(I, G);
+  // 5) Çevredeki yaşam (uçan kuşlar + sahilde yengeçler) — instanced, LOD'lu
+  const life = buildIslandLife(I, G, irng, q);
   mergeIslandStatics(G, lighthouseBeam);
   const lights = []; G.traverse(o => { if (o.isLight) lights.push(o); });
   scene.add(G);
-  // Ada tek bir görünürlük kaydı olarak yönetilir: kamera arkasında, görüş konisi
-  // dışında veya RENDER_DIST'ten uzaksa grubun tamamı (tüm çocuklarıyla) çizilmez.
-  const item = CULL.add(G, { cy: I.H * 0.4, r: I.R * 1.15 + I.H,
-    range: () => RENDER_DIST + I.R + 140, tag: 'island' });
-  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R, H:I.H, lights, item, fx: I.fx || null });
+  // Ada tek bir görünürlük kaydı olarak yönetilir (frustum + mesafe + kamera arkası).
+  const item = CULL.add(G, { cy: I.H * 0.55 + 4, r: (I.shoreMax || I.R) + I.H * 1.05 + 24,
+    range: () => RENDER_DIST + I.R + 200, tag: 'island' });
+  islandObjs.push({ g:G, x:I.x, z:I.z, R:I.R, H:I.H, lights, item, fx: I.fx || null, detail, life, I });
+}
+/* ---- ARAZİ MESH'İ ----
+   Yükseklik alanı → BufferGeometry + köşe renkleri. Renkler yüksekliğe,
+   eğime (uçurum kayası), ıslak kuma, kara ve biyoma göre harmanlanır.
+   Kalite seviyesi örgü yoğunluğunu belirler (LOW…ULTRA). */
+function buildIslandTerrain(I, bio, q) {
+  const seg = [34, 46, 64, 86][clamp(q, 0, 3)];
+  // Düzlem, en uzak burun/yapıyı da kapsayacak kadar geniş (kıyıda görünür kenar olmaz)
+  const size = Math.max(I.R * 4.6, (I.shoreMax || I.R) * 2.6);
+  const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, islandH(I, p.getX(i), p.getZ(i)));
+  geo.computeVertexNormals();
+  const nrm = geo.attributes.normal;
+  const colors = new Float32Array(p.count * 3);
+  const c = new THREE.Color(), tmp = new THREE.Color();
+  const sand = new THREE.Color().fromArray(bio.sand);
+  const wet = new THREE.Color().fromArray(bio.wet || bio.sand);
+  const forest = new THREE.Color().fromArray(bio.forest);
+  const rock = new THREE.Color().fromArray(bio.rock);
+  const cliff = new THREE.Color().fromArray(bio.cliff || bio.rock);
+  const sea = new THREE.Color().fromArray(bio.reef);
+  const snowC = new THREE.Color().fromArray(bio.snow || [0.95, 0.98, 1]);
+  const gA = bio.grass, sh = I.shape;
+  const sandTop = (sh.beachH || 0.8) * 1.9 + 0.6;
+  for (let i = 0; i < p.count; i++) {
+    const lx = p.getX(i), lz = p.getZ(i), h = p.getY(i), ny = nrm.getY(i);
+    const n = fbm(lx * 0.09, lz * 0.09, I.seed);
+    // Kum: plaj içinde farklı tonlar (beyaz/altın/gri/siyah — biyoma göre)
+    c.copy(sand).offsetHSL((n - 0.5) * 0.03, (n - 0.5) * 0.06, (n - 0.5) * 0.09);
+    // Islak kum: su çizgisine yakın koyu, parlak bant
+    if (h < 1.15) c.lerp(wet, (1 - smooth(-0.3, 1.05, h)) * 0.8);
+    const steep = clamp((0.90 - ny) / 0.5, 0, 1);       // 0 düz → 1 uçurum
+    // Çimen → orman → kaya yükseklik/eğimle
+    tmp.setRGB(gA[0] + 0.09 * n, gA[1] + 0.13 * n, gA[2] + 0.07 * n);
+    c.lerp(tmp, smooth(sandTop * 0.6, sandTop * 1.8, h) * (1 - steep * 0.55));
+    c.lerp(forest, smooth(I.H * 0.30, I.H * 0.55, h) * 0.85 * (1 - steep * 0.3));
+    c.lerp(rock, smooth(I.H * 0.66, I.H * 0.90, h) * 0.9);
+    c.lerp(cliff, steep * 0.92);
+    // Karlı zirveler (dağlık / buzul)
+    if (sh.snow > 0.01) c.lerp(snowC, smooth(I.H * 0.80, I.H * 0.99, h) * sh.snow * (ny > 0.35 ? 1 : 0.45));
+    // Katmanlı tortul kayalar (kızıl kaya / volkanik)
+    if (sh.terrace > 0.02 && h > 0.5) c.multiplyScalar(0.92 + 0.16 * (0.5 + 0.5 * Math.sin(h * 1.1 + I.seed)));
+    // Deniz altı: resif tonu → koyulaşan derin taban
+    if (h < 0) c.lerp(sea, smooth(0, -3.2, h) * 0.9).multiplyScalar(1 - clamp(-h / (7 + I.H * 0.35), 0, 0.7));
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const gMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0 });
+  const tex = (bio.id === 'redrock' || bio.id === 'volcanic' || bio.id === 'mystic' || bio.id === 'rocky' || bio.id === 'mountain')
+    ? 'sand' : (bio.tex || 'grain');
+  applyPBR(gMat, tex);
+  const mesh = new THREE.Mesh(geo, gMat);
+  mesh.receiveShadow = q >= 2; mesh.castShadow = false;
+  return mesh;
+}
+/* Rüzgâr salınımı: yaprak/iç otlar tepe noktalarında hafifçe salınır.
+   InstancedMesh örnek konumundan faz farkı → aynı anda hareket etmezler. */
+function attachWindSway(mat, amp) {
+  if (!mat || GFX.low || mat.userData.__sway) return mat;
+  mat.userData.__sway = true;
+  const a = amp, a2 = amp * 0.6;
+  mat.customProgramCacheKey = () => 'sway' + a.toFixed(3);   // farklı genlik → farklı program
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uSwayT = U.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uSwayT;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float iwx = instanceMatrix[3].x * 0.11 + instanceMatrix[3].z * 0.09;
+          float iyh = transformed.y * length(instanceMatrix[1].xyz);
+          float hf = clamp(iyh * 0.22, 0.0, 1.0);
+          transformed.x += sin(uSwayT * 1.4 + iwx) * hf * ${a.toFixed(3)};
+          transformed.z += cos(uSwayT * 1.1 + iwx * 1.3) * hf * ${a2.toFixed(3)};
+        #endif`);
+  };
+  mat.needsUpdate = true;
+  return mat;
+}
+/* ============================================================
+   ADA PROP GEOMETRİLERİ — çoklu tür (kopya model yok)
+   Her tür kendi gövdesi/yaprak biçimi/boyutuyla instanced çizilir.
+   ============================================================ */
+// 4 yapraklı çim kümesi (alçak, rüzgârda salınır)
+function grassTuftGeo() {
+  const pos = [], idx = []; let vi = 0;
+  for (let b = 0; b < 4; b++) {
+    const a = b / 4 * Math.PI * 2 + (b % 2) * 0.5, ca = Math.cos(a), sa = Math.sin(a);
+    const w = 0.05, h = 0.38 + ((b * 7) % 3) * 0.10;
+    pos.push(-sa * w, 0, ca * w, sa * w, 0, -ca * w, ca * 0.05, h, sa * 0.05);
+    idx.push(vi, vi + 1, vi + 2); vi += 3;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+// Eğrelti otu: birden çok küçük palmiye yaprağı
+function fernGeo() {
+  const base = palmFrondGeometry(), parts = [];
+  for (let i = 0; i < 6; i++) {
+    const g = base.clone(); g.scale(0.15, 0.15, 0.15);
+    g.rotateX(-0.35 - (i % 2) * 0.15); g.rotateY(i / 6 * Math.PI * 2);
+    parts.push(g);
+  }
+  const m = mergeGeometries(parts); base.dispose(); parts.forEach(g => g.dispose());
+  return m || base;
+}
+// Çalı: 3 yumru yaprak kümesi
+function shrubGeo(seed) {
+  const parts = [];
+  for (let i = 0; i < 3; i++) {
+    const g = new THREE.IcosahedronGeometry(0.30 + i * 0.05, 0);
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const f = 0.75 + hash2(p.getX(k) * 4 + seed, p.getY(k) * 3 + p.getZ(k) * 4, seed & 255) * 0.5;
+      p.setXYZ(k, p.getX(k) * f, p.getY(k) * f * 0.85, p.getZ(k) * f);
+    }
+    g.computeVertexNormals();
+    g.translate((i - 1) * 0.24, 0.30 + (i % 2) * 0.10, (i % 2 ? 0.18 : -0.14));
+    parts.push(g);
+  }
+  const m = mergeGeometries(parts); parts.forEach(g => g.dispose()); return m;
+}
+function broadTrunkGeo() { const g = new THREE.CylinderGeometry(0.13, 0.24, 2.8, 6); g.translate(0, 1.4, 0); return g; }
+function broadFoliageGeo(seed) {
+  const parts = [], rnd = mulberry32((seed || 3) >>> 0), blobs = 4;
+  for (let i = 0; i < blobs; i++) {
+    const g = new THREE.IcosahedronGeometry(0.95 + rnd() * 0.55, 1);
+    g.scale(1, 0.82, 1);
+    const a = i / blobs * Math.PI * 2, rr = 0.55 + rnd() * 0.35;
+    g.translate(Math.cos(a) * rr, 3.2 + i * 0.55 + rnd() * 0.4, Math.sin(a) * rr);
+    parts.push(g);
+  }
+  const m = mergeGeometries(parts); parts.forEach(g => g.dispose()); return m;
+}
+function pineTrunkGeo() { const g = new THREE.CylinderGeometry(0.15, 0.27, 2.4, 6); g.translate(0, 1.2, 0); return g; }
+function pineFoliageGeo() {
+  const c1 = new THREE.ConeGeometry(1.9, 4.2, 8); c1.translate(0, 4.2, 0);
+  const c2 = new THREE.ConeGeometry(1.35, 3.4, 8); c2.translate(0, 6.4, 0);
+  const c3 = new THREE.ConeGeometry(0.9, 2.6, 8); c3.translate(0, 8.4, 0);
+  const m = mergeGeometries([c1, c2, c3]); c1.dispose(); c2.dispose(); c3.dispose(); return m;
+}
+function deadTreeGeo() {
+  const trunk = new THREE.CylinderGeometry(0.14, 0.28, 3.4, 5); trunk.translate(0, 1.7, 0);
+  const b1 = new THREE.CylinderGeometry(0.05, 0.10, 1.6, 4); b1.rotateZ(0.95); b1.translate(0.45, 2.6, 0);
+  const b2 = new THREE.CylinderGeometry(0.045, 0.085, 1.3, 4); b2.rotateZ(-0.85); b2.rotateY(1.2); b2.translate(-0.35, 3.0, 0.25);
+  const m = mergeGeometries([trunk, b1, b2]); trunk.dispose(); b1.dispose(); b2.dispose(); return m;
+}
+// Farklı kaya stilleri: yuvarlak kıyı taşı / sivri volkanik / katmanlı tortul
+function rockGeo(style, seed) {
+  const g = new THREE.IcosahedronGeometry(1, style === 'layered' ? 2 : 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = hash2(x * 3.1 + seed, y * 2.7 + z * 3.3, (seed | 0) & 255);
+    let k = 0.74 + n * 0.52, yy = y;
+    if (style === 'layered') { k *= 1 + 0.16 * Math.sin(y * 6.2 + (seed % 9)); yy *= 0.8; }
+    else if (style === 'sharp') { k *= 1 + 0.45 * (n - 0.5); yy *= 1.12; }
+    else { yy *= 0.82; }
+    p.setXYZ(i, x * k, yy * k, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+// Deniz kaya sütunu (sea stack) — tabandan yukarı sivrilen, düzensiz
+function seaStackGeo(seed) {
+  const g = new THREE.CylinderGeometry(0.55, 1.0, 1, 9, 5, false);
+  g.translate(0, 0.5, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = hash2(x * 3.3 + seed, y * 2.1 + z * 2.9, (seed | 0) & 255);
+    const k = 0.82 + n * 0.45;
+    p.setXYZ(i, x * k, y, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+// Kuş (martı silueti): gövde konisi + iki kanat üçgeni
+function islandBirdGeo() {
+  const body = new THREE.ConeGeometry(0.10, 0.64, 6).toNonIndexed();
+  body.rotateX(Math.PI / 2); body.translate(0, 0, 0.12);
+  const bp = body.attributes.position;
+  body.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bp.count * 2), 2));
+  const wing = new THREE.BufferGeometry();
+  const wv = new Float32Array([
+    0, 0, 0.22, 1.20, 0.16, -0.16, 0.05, 0, 0.32,
+    0, 0, 0.22, -0.05, 0, 0.32, -1.20, 0.16, -0.16
+  ]);
+  wing.setAttribute('position', new THREE.BufferAttribute(wv, 3));
+  wing.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((wv.length / 3) * 2), 2));
+  wing.computeVertexNormals();
+  const g = mergeGeometries([body, wing]);
+  body.dispose(); wing.dispose();
+  return g;
+}
+// Yengeç: basık gövde + 6 bacak + 2 kıskaç
+function islandCrabGeo() {
+  const parts = [];
+  const body = new THREE.SphereGeometry(0.28, 8, 6); body.scale(1.25, 0.55, 1.0); body.translate(0, 0.16, 0); parts.push(body);
+  for (let s = -1; s <= 1; s += 2) for (let l = 0; l < 3; l++) {
+    const leg = new THREE.BoxGeometry(0.30, 0.05, 0.05);
+    leg.rotateY(-s * (0.5 + l * 0.35)); leg.translate(s * 0.28, 0.10, -0.10 + l * 0.13); parts.push(leg);
+  }
+  for (let s = -1; s <= 1; s += 2) {
+    const claw = new THREE.SphereGeometry(0.11, 6, 5); claw.scale(1.4, 0.7, 1);
+    claw.translate(s * 0.34, 0.20, 0.28); parts.push(claw);
+  }
+  const g = mergeGeometries(parts); parts.forEach(x => x.dispose());
+  return g;
+}
+/* ---- BİTKİ ÖRTÜSÜ DAĞITIMI ----
+   Aday noktalar bir kez örneklenir (yükseklik + eğim). Sonra her tür,
+   kendi yükseklik/eğim aralığına göre yerleşir → havada duran, uçuruma
+   yapışmış veya zemine gömülü ağaç olmaz. Kullanılan nokta tekrar kullanılmaz. */
+function scatterVegetation(I, rng, bio, q) {
+  const veg = bio.veg || {};
+  const sets = { palm: [], palm2: [], broad: [], pine: [], shrub: [], fern: [], grass: [], dead: [], crystal: [], ice: [], rock: [], coast: [] };
+  const dens = (bio.density || 1) * [0.55, 0.85, 1.0, 1.25][clamp(q, 0, 3)];
+  const base = Math.max(18, I.R * I.R * 0.0018) * dens;
+  const cnt = (w, mul, max) => Math.min(max || 220, Math.round(base * (w || 0) * (mul || 1)));
+  // Aday noktalar
+  const cand = [];
+  const N = Math.round(Math.min(360, 90 + I.R * [1.3, 1.8, 2.2, 2.6][clamp(q, 0, 3)]));
+  for (let k = 0; k < N; k++) {
+    const ang = rng() * 6.283;
+    const pf = 0.16 + Math.sqrt(rng()) * 0.80;      // kıyıdan içe (alan-dağılımlı)
+    const rr = shoreR(I, ang) * pf;
+    const lx = Math.cos(ang) * rr, lz = Math.sin(ang) * rr;
+    const h = islandH(I, lx, lz);
+    if (h <= 0.25) continue;
+    cand.push({ lx, lz, h, sl: islandSlope(I, lx, lz), pf, used: false });
+  }
+  const take = (arr, count, test) => {
+    let got = 0;
+    for (let i = 0; i < cand.length && got < count; i++) {
+      const c = cand[i];
+      if (c.used) continue;
+      const pr = test(c);
+      if (pr <= 0 || rng() > pr) continue;
+      c.used = true;
+      arr.push([c.lx, c.h, c.lz, 1]);
+      got++;
+    }
+  };
+  const hf = c => c.h / Math.max(1, I.H);
+  // Palmiye: iki farklı tür (uzun hindistan cevizi + kısa yelpaze) → kıyıya yakın
+  const nP = cnt(veg.palm, 1.0);
+  if (nP) {
+    take(sets.palm, Math.ceil(nP * 0.55), c => (c.pf > 0.70 && hf(c) < 0.34 && c.sl < 0.75) ? 0.85 : 0);
+    take(sets.palm2, Math.floor(nP * 0.45), c => (c.pf > 0.50 && hf(c) < 0.42 && c.sl < 0.95) ? 0.80 : 0);
+  }
+  take(sets.broad, cnt(veg.broad, 0.9), c => (hf(c) > 0.05 && hf(c) < 0.62 && c.sl < 1.05) ? 0.9 : 0);
+  take(sets.pine, cnt(veg.pine, 0.9), c => (hf(c) > 0.16 && hf(c) < 0.92 && c.sl < 1.5) ? 0.9 : 0);
+  take(sets.shrub, cnt(veg.shrub, 1.5), c => (hf(c) < 0.62 && c.sl < 0.95) ? 0.9 : 0);
+  take(sets.fern, cnt(veg.fern, 1.3), c => (hf(c) > 0.05 && hf(c) < 0.58 && c.sl < 1.15) ? 0.9 : 0);
+  take(sets.dead, cnt(veg.dead, 0.7), c => (c.sl < 1.8 ? 0.85 : 0));
+  take(sets.crystal, cnt(veg.crystal, 0.35, 70), c => (hf(c) > 0.18 && c.sl < 1.8) ? 0.6 : 0);
+  take(sets.ice, cnt(veg.ice, 0.7, 100), c => (hf(c) < 0.62 && c.sl < 1.0) ? 0.8 : 0);
+  take(sets.rock, cnt(veg.rock, 0.9, 140), c => 0.8);
+  if (q >= 1) take(sets.grass, cnt(veg.grass, 3.2, 460), c => (hf(c) < 0.5 && c.sl < 0.85) ? 0.9 : 0);
+  // Kıyı taşları/çakıllar: kıyı çizgisinin hemen içi ve dışı
+  const nCoast = Math.min(120, Math.round(I.R * 0.55 * dens));
+  for (let k = 0; k < nCoast; k++) {
+    const ang = rng() * 6.283;
+    const rr = shoreR(I, ang) * (0.96 + rng() * 0.12);
+    const lx = Math.cos(ang) * rr, lz = Math.sin(ang) * rr;
+    const h = islandH(I, lx, lz);
+    if (h < -2.2 || h > 1.4) continue;
+    sets.coast.push([lx, h, lz, 0.5 + rng() * 1.6]);
+  }
+  return sets;
+}
+/* ---- ÖZEL COĞRAFİ OLUŞUMLAR ----
+   Her adaya HEPSİ konmaz: ada tipine göre deniz kaya sütunları, doğal
+   kaya kemeri, kara içi göletler ve kayalık kıyı havuzları üretilir. */
+const _islandPondMat = new THREE.MeshStandardMaterial({ color: 0x2f7f86, roughness: 0.10, metalness: 0.05,
+  transparent: true, opacity: 0.9, emissive: 0x0c3038, emissiveIntensity: 0.22, side: THREE.DoubleSide });
+function buildSeaArch(I, G, rng, rockMat, q) {
+  const ang = rng() * 6.283, rr = shoreR(I, ang) * (1.16 + rng() * 0.16);
+  const grp = new THREE.Group(); grp.position.set(Math.cos(ang) * rr, 0, Math.sin(ang) * rr); grp.rotation.y = -ang;
+  const span = Math.max(4, I.R * 0.10), ph = 9 + rng() * 8, pw = Math.max(1.3, I.R * 0.018);
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(seaStackGeo((I.seed + s * 31) | 0), rockMat);
+    leg.scale.set(pw, ph, pw); leg.position.set(s * span * 0.5, -6, 0);
+    grp.add(leg);
+  }
+  const top = new THREE.Mesh(rockGeo('layered', (I.seed + 7) | 0), rockMat);
+  top.scale.set(span * 0.85, pw * 1.1, pw * 0.95);
+  top.position.set(0, ph - 6, 0);
+  grp.traverse(o => { if (o.isMesh) { o.castShadow = q >= 2; } });
+  G.add(grp);
+}
+function buildIslandFeatures(I, G, rng, bio, q) {
+  const sh = I.shape, sp = bio.shape || {}, prop = biomeProp(bio);
+  const rc = prop.rock;
+  const rockMat = withTexture(new THREE.MeshStandardMaterial({
+    color: new THREE.Color(rc[0], rc[1], rc[2]), roughness: 0.96, metalness: 0.0, flatShading: true
+  }), 'rock', 2, 2);
+  // Deniz kaya sütunları (sea stacks)
+  const stacks = sp.stacks ? 1 + Math.floor(rng() * 3) : 0;
+  for (let i = 0; i < stacks; i++) {
+    const ang = rng() * 6.283, rr = shoreR(I, ang) * (1.08 + rng() * 0.22);
+    const h = 3 + rng() * (I.H * 0.35 + 7);
+    const rad = Math.max(1.2, I.R * 0.026 * (0.7 + rng() * 0.9));
+    const m = new THREE.Mesh(seaStackGeo((I.seed + i * 97) | 0), rockMat);
+    m.position.set(Math.cos(ang) * rr, -6, Math.sin(ang) * rr);
+    m.scale.set(rad, h + 6, rad); m.rotation.y = rng() * 6.28;
+    m.castShadow = q >= 2;
+    G.add(m);
+  }
+  // Doğal deniz kemeri
+  if ((sp.stacks || bio.id === 'mystic') && rng() < 0.42) buildSeaArch(I, G, rng, rockMat, q);
+  // Kara içi göletler (havuz çukuru islandH'de açılmıştı)
+  for (const pd of sh.ponds) {
+    const bx = pd.x, bz = pd.z, bottom = islandH(I, bx, bz);
+    let rim = bottom;
+    for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; rim = Math.max(rim, islandH(I, bx + Math.cos(a) * pd.r, bz + Math.sin(a) * pd.r)); }
+    if (rim - bottom < 0.22) continue;
+    const wy = bottom + Math.min(1.5, (rim - bottom) * 0.62);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(pd.r * 0.92, 22), _islandPondMat);
+    disc.rotation.x = -Math.PI / 2; disc.position.set(bx, wy, bz);
+    G.add(disc);
+    const nr = 5 + Math.floor(rng() * 4);
+    for (let k = 0; k < nr; k++) {
+      const a = rng() * 6.283, rr2 = pd.r * (1.0 + rng() * 0.16);
+      const sx = bx + Math.cos(a) * rr2, sz = bz + Math.sin(a) * rr2;
+      const rk = new THREE.Mesh(rockGeo('round', (I.seed + k * 17) | 0), rockMat);
+      const sc = 0.25 + rng() * 0.55;
+      rk.position.set(sx, islandH(I, sx, sz) - 0.1, sz); rk.scale.set(sc, sc * 0.7, sc);
+      G.add(rk);
+    }
+  }
+  // (Gelgit havuzları kaldırıldı: eğimli zeminde düz su diski "havada durma"
+  //  riski taşıyordu. Doğal su özelliği göletlerle sağlanır.)
+}
+/* ---- ADA ÇEVRESİNDEKİ YAŞAM ----
+   Uçan kuşlar (kanat çırpan, daire çizen) + sahilde gezinen yengeçler.
+   Hepsi InstancedMesh → ada başına 1-2 draw call; uzak adalarda kapanır. */
+function buildIslandLife(I, G, rng, q) {
+  const life = { birds: null, crabs: null };
+  if (q < 1) return life;
+  // Kuşlar
+  const nb = 3 + Math.floor(rng() * 4);
+  const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+  bm.onBeforeCompile = sh => {
+    sh.uniforms.uFlapT = U.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uFlapT;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float wingW = clamp(abs(position.x) / 1.2, 0.0, 1.0);
+        float fph = instanceMatrix[3].x * 0.30 + instanceMatrix[3].z * 0.25;
+        transformed.y += sin(uFlapT * 8.0 + fph) * wingW * 0.34 - wingW * 0.10;`);
+  };
+  const birds = new THREE.InstancedMesh(islandBirdGeo(), bm, nb);
+  birds.frustumCulled = false; birds.castShadow = false;
+  const bdata = [], col = new THREE.Color();
+  for (let i = 0; i < nb; i++) {
+    bdata.push({ ang0: rng() * 6.283, rad: I.R * (0.45 + rng() * 0.75), spd: 0.10 + rng() * 0.16,
+      h: I.H * 0.45 + 9 + rng() * (I.H * 0.5 + 6), ph: rng() * 6.283, dir: rng() < 0.5 ? 1 : -1, sc: 0.55 + rng() * 0.6 });
+    col.setRGB(0.86 + rng() * 0.14, 0.87 + rng() * 0.12, 0.90 + rng() * 0.10);
+    birds.setColorAt(i, col);
+  }
+  if (birds.instanceColor) birds.instanceColor.needsUpdate = true;
+  G.add(birds); life.birds = { mesh: birds, data: bdata };
+  // Yengeçler (yalnız kumsalı olan tiplerde anlamlı)
+  if ((I.shape.beachW > 0.02) && I.biome.id !== 'volcanic' && I.biome.id !== 'arctic') {
+    const nc = 2 + Math.floor(rng() * 4);
+    const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+    const crabs = new THREE.InstancedMesh(islandCrabGeo(), cm, nc);
+    crabs.frustumCulled = false; crabs.castShadow = false;
+    const cdata = [];
+    for (let i = 0; i < nc; i++) {
+      cdata.push({ ang0: rng() * 6.283, frac: 0.93 + rng() * 0.055, spd: 0.5 + rng() * 0.8,
+        wob: 0.10 + rng() * 0.18, ph: rng() * 6.283, sc: 0.7 + rng() * 0.7 });
+      col.setRGB(0.72 + rng() * 0.28, 0.24 + rng() * 0.32, 0.16 + rng() * 0.22);
+      crabs.setColorAt(i, col);
+    }
+    if (crabs.instanceColor) crabs.instanceColor.needsUpdate = true;
+    G.add(crabs); life.crabs = { mesh: crabs, data: cdata };
+  }
+  return life;
+}
+// Ada yaşamı + mesafeye bağlı detay (LOD) güncellemesi.
+const _lifeDummy = new THREE.Object3D();
+function updateIslandLife(dt) {
+  const q = islandQualityLevel();
+  for (let oi = 0; oi < islandObjs.length; oi++) {
+    const o = islandObjs[oi];
+    if (!o.g.visible) continue;
+    const dx = o.x - ship.x, dz = o.z - ship.z, dist = Math.hypot(dx, dz);
+    // LOD: çim/çalı/küçük kaya/gölet gibi küçük detayları mesafeye göre kapat
+    if (o.detail) for (let i = 0; i < o.detail.length; i++) {
+      const d = o.detail[i];
+      if (d.mesh) d.mesh.visible = (q >= d.minQ) && (dist < d.far);
+    }
+    const L = o.life; if (!L) continue;
+    if (L.birds) {
+      const m = L.birds.mesh;
+      if (dist < 950) {
+        m.visible = true;
+        const arr = L.birds.data;
+        for (let i = 0; i < arr.length; i++) {
+          const b = arr[i];
+          const a = b.ang0 + T * b.spd * b.dir;
+          const rr = b.rad * (1 + 0.06 * Math.sin(T * 0.6 + b.ph));
+          _lifeDummy.position.set(Math.cos(a) * rr, b.h + Math.sin(T * 1.2 + b.ph) * 2.2, Math.sin(a) * rr);
+          _lifeDummy.rotation.set(Math.sin(T * 1.6 + b.ph) * 0.12, -a + (b.dir < 0 ? Math.PI : 0), Math.sin(T * 2 + b.ph) * 0.18);
+          _lifeDummy.scale.setScalar(b.sc);
+          _lifeDummy.updateMatrix(); m.setMatrixAt(i, _lifeDummy.matrix);
+        }
+        m.instanceMatrix.needsUpdate = true;
+      } else m.visible = false;
+    }
+    if (L.crabs) {
+      const m = L.crabs.mesh;
+      if (dist < 260) {
+        m.visible = true;
+        const arr = L.crabs.data, I = o.I;
+        for (let i = 0; i < arr.length; i++) {
+          const cr = arr[i];
+          const a = cr.ang0 + Math.sin(T * cr.spd + cr.ph) * cr.wob;
+          const rr = shoreR(I, a) * cr.frac;
+          const lx = Math.cos(a) * rr, lz = Math.sin(a) * rr;
+          const h = islandH(I, lx, lz);
+          _lifeDummy.position.set(lx, Math.max(h, -0.05), lz);
+          _lifeDummy.rotation.set(0, -a, 0);
+          _lifeDummy.scale.setScalar(cr.sc);
+          _lifeDummy.updateMatrix(); m.setMatrixAt(i, _lifeDummy.matrix);
+        }
+        m.instanceMatrix.needsUpdate = true;
+      } else m.visible = false;
+    }
+  }
 }
 /* ---- ADA EFEKTLERİ: volkan bacası + şelale ----
    Yalnızca görsel parçalar üretir (G'ye eklenir → adanın CULL kaydıyla
@@ -1178,8 +1872,8 @@ function buildIslandFx(I, G) {
   const bio = I.biome || BIOMES[0], fx = {};
   // En yüksek nokta: hem krater hem şelale kaynağı için kullanılır
   let peak = null;
-  for (let a = 0; a < 6.283; a += 0.4) {
-    for (let rr = 0; rr <= 0.3; rr += 0.1) {
+  for (let a = 0; a < 6.283; a += 0.35) {
+    for (let rr = 0; rr <= 0.62; rr += 0.12) {
       const lx = Math.cos(a) * I.R * rr, lz = Math.sin(a) * I.R * rr;
       const h = islandH(I, lx, lz);
       if (!peak || h > peak.h) peak = { lx, lz, h };
@@ -1197,7 +1891,7 @@ function buildIslandFx(I, G) {
   if (peak.h > 9 && bio.id !== 'arctic') {
     let best = null;
     for (let a = 0; a < 6.283; a += 0.22) {
-      for (let rr = 0.42; rr <= 0.8; rr += 0.06) {
+      for (let rr = 0.50; rr <= 1.15; rr += 0.07) {
         const lx = Math.cos(a) * I.R * rr, lz = Math.sin(a) * I.R * rr;
         const h = islandH(I, lx, lz);
         const hOut = islandH(I, Math.cos(a) * I.R * (rr + 0.14), Math.sin(a) * I.R * (rr + 0.14));
@@ -1226,7 +1920,12 @@ const lampMat = new THREE.MeshStandardMaterial({ color:0x332200, emissive:0xffdd
 let lighthouseBeam = null, lighthouseLight = null, beamMat = null, lighthouseAtmo = null, atmoMat = null;
 function buildLighthouse(I, parent) {
   let best = null;
-  for (let a = 0; a < 6.28; a += 0.3) { const lx = Math.cos(a)*I.R*0.3, lz = Math.sin(a)*I.R*0.3, h = islandH(I,lx,lz); if (!best || h > best[2]) best = [lx,lz,h]; }
+  for (let a = 0; a < 6.28; a += 0.4) {
+    for (let rr = 0.05; rr <= 0.62; rr += 0.15) {
+      const lx = Math.cos(a) * I.R * rr, lz = Math.sin(a) * I.R * rr, h = islandH(I, lx, lz);
+      if (!best || h > best[2]) best = [lx, lz, h];
+    }
+  }
   const g = new THREE.Group(); g.position.set(best[0], best[2]-0.8, best[1]);
   const segs = [[3.4,3.0,0xf4f4f4],[3.0,2.65,0xc62828],[2.65,2.3,0xf4f4f4],[2.3,2.0,0xc62828]];
   let y = 0; segs.forEach(([rb,rt,col]) => { g.add(mcyl(rt,rb,5,withTexture(M(col,0.6), col === 0xf4f4f4 ? 'plaster' : 'roof', 3, 2),0,y+2.5,0,20)); y += 5; });
@@ -1427,14 +2126,182 @@ function buildHarbor(I, parent) {
   // GENİŞ-FAZ yarıçapı: ada merkezinden EN UZAK iskele ucuna olan mesafe (kıyı payı dahil).
   // updateShip çarpışma döngüsü, gemi bu yarıçapın tümüyle dışındaysa kıyı+iskele testini
   // atlar → iskele ucu hiçbir zaman atlanmaz (görünmez duvar/geçiş hatası oluşmaz).
-  I.broadR = Math.max(I.R * 1.22,
+  I.broadR = Math.max(I.broadR || 0, I.R * 1.22, I.shoreMax ? I.shoreMax + 4 : 0,
     Math.hypot(I.pier.bx - I.x, I.pier.bz - I.z),
     Math.hypot(I.pier.ax - I.x, I.pier.az - I.z));
   if (!harborIslands.includes(I)) harborIslands.push(I);
 }
 
 
-function buildIslandProps(P, sets, prop) {
+// ---- YENİ ADA PROP KURUCUSU (parçalı yardımcılar) ----
+// Ada başına paylaşılan bağlam: deterministik RNG, geçici Object3D/Color, ölçek.
+function _propCtx(P, I, rng, q, bio) {
+  const prop = biomeProp(bio);
+  const ctx = { P, I, rng, q, prop,
+    rockT: prop.rock || [0.5, 0.48, 0.45], pineT: prop.pine || [1, 1, 1], leafT: prop.leaf || [0.2, 0.45, 0.15],
+    detail: [], d: new THREE.Object3D(), col: new THREE.Color(), top: new THREE.Vector3() };
+  ctx.inst = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = !!(shadow && q >= 2); return m; };
+  ctx.leafCol = mul => ctx.col.setRGB(
+    clamp(ctx.leafT[0] * (0.7 + rng() * 0.6) * mul, 0, 1),
+    clamp(ctx.leafT[1] * (0.7 + rng() * 0.6) * mul, 0, 1),
+    clamp(ctx.leafT[2] * (0.7 + rng() * 0.5) * mul, 0, 1));
+  return ctx;
+}
+// İki palmiye türü: uzun (7 yaprak) ve kısa/yelpaze (9 yaprak)
+function _palmProps(ctx, arr, variant) {
+  const n = arr.length; if (!n) return;
+  const { P, rng, d, col, top, q } = ctx;
+  const tg = new THREE.CylinderGeometry(0.10, 0.22, 1, 6); tg.translate(0, 0.5, 0);
+  const tr = ctx.inst(tg, withTexture(M(0xffffff, 0.9), 'bark', 1, 3), n, true);
+  const fm = attachWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }), 0.10);
+  const fc = variant ? 9 : 7, fg = palmFrondGeometry();
+  const fr = ctx.inst(fg, fm, n * fc, false);
+  let fi = 0;
+  for (let i = 0; i < n; i++) {
+    const x = arr[i][0], h = arr[i][1], z = arr[i][2];
+    const ht = variant ? 4.2 + rng() * 2.6 : 6 + rng() * 4.2, tilt = 0.06 + rng() * 0.22, ta = rng() * 6.283;
+    d.position.set(x, h - 0.35, z); d.rotation.set(Math.sin(ta) * tilt, rng() * 6.283, Math.cos(ta) * tilt, 'XYZ');
+    d.scale.set(1, ht, 1); d.updateMatrix(); tr.setMatrixAt(i, d.matrix);
+    const v = 0.82 + rng() * 0.30; col.setRGB(v, v * 0.94, v * 0.86); tr.setColorAt(i, col);
+    top.set(0, ht, 0).applyEuler(d.rotation).add(d.position);
+    for (let f = 0; f < fc; f++) {
+      d.position.copy(top); d.rotation.set(0.22 + rng() * 0.6, f / fc * 6.283 + rng() * 0.35, 0, 'YXZ');
+      const s = (variant ? 1.05 : 0.82) + rng() * 0.5; d.scale.set(s, s * (variant ? 0.8 : 1), s); d.updateMatrix();
+      fr.setMatrixAt(fi, d.matrix); fr.setColorAt(fi, ctx.leafCol(1.05)); fi++;
+    }
+  }
+  tr.computeBoundingSphere(); fr.computeBoundingSphere();
+  P.add(tr, fr); ctx.detail.push({ mesh: fr, far: 6000, minQ: 0 });
+}
+// Geniş yapraklı / çam / kuru ağaç (gövde + yaprak ayrı instanced)
+function _treeProps(ctx, arr, kind) {
+  const n = arr.length; if (!n) return;
+  const { P, rng, d, col, q } = ctx;
+  let trunkGeo, folGeo, folMat, far = 6000, barkCol = 0x5a4028;
+  if (kind === 'broad') { trunkGeo = broadTrunkGeo(); folGeo = broadFoliageGeo(ctx.I.seed); barkCol = 0x5a4028;
+    folMat = attachWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.07); }
+  else if (kind === 'pine') { trunkGeo = pineTrunkGeo(); folGeo = pineFoliageGeo(); barkCol = 0x4a3420;
+    folMat = attachWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }), 0.05); }
+  else { // dead
+    trunkGeo = null; folGeo = deadTreeGeo(); far = 6000;
+    folMat = withTexture(M(0xffffff, 0.95), 'bark', 1, 2);
+  }
+  const hasTrunk = !!trunkGeo;
+  const tr = hasTrunk ? ctx.inst(trunkGeo, withTexture(M(0xffffff, 0.9), 'bark', 1, 3), n, true) : null;
+  const fo = ctx.inst(folGeo, folMat, n, true);
+  for (let i = 0; i < n; i++) {
+    const s = (kind === 'dead' ? 0.7 : 0.72) + rng() * (kind === 'dead' ? 0.9 : 1.0);
+    d.position.set(arr[i][0], arr[i][1] - (kind === 'dead' ? 0.2 : 0.35), arr[i][2]);
+    d.rotation.set(kind === 'dead' ? (rng() - 0.5) * 0.25 : 0, rng() * 6.283, kind === 'dead' ? (rng() - 0.5) * 0.25 : 0);
+    d.scale.set(s, s * (0.85 + rng() * 0.5), s); d.updateMatrix();
+    fo.setMatrixAt(i, d.matrix); if (tr) tr.setMatrixAt(i, d.matrix);
+    if (kind === 'pine') col.setRGB(clamp(ctx.pineT[0] * (0.55 + rng() * 0.4), 0, 1.6), clamp(ctx.pineT[1] * (0.7 + rng() * 0.35), 0, 1.6), clamp(ctx.pineT[2] * (0.55 + rng() * 0.35), 0, 1.6));
+    else if (kind === 'broad') ctx.leafCol(0.95);
+    else col.setRGB(0.90 + rng() * 0.14, 0.84 + rng() * 0.12, 0.76 + rng() * 0.12);
+    fo.setColorAt(i, col);
+    if (tr) { const vv = 0.82 + rng() * 0.30; col.setRGB(vv, vv * 0.94, vv * 0.86); tr.setColorAt(i, col); }
+  }
+  fo.computeBoundingSphere(); if (tr) tr.computeBoundingSphere();
+  if (tr) P.add(tr); P.add(fo);
+  ctx.detail.push({ mesh: fo, far, minQ: 0 });
+}
+// Çalı / eğrelti / çimen (alçak örtü; rüzgârda salınır, LOD'ludur)
+function _groundProps(ctx, arr, kind) {
+  const n = arr.length; if (!n) return;
+  const { P, rng, d, q } = ctx;
+  let geo, mat, minS, varS, far, minQ, mul, sink, ySpread;
+  if (kind === 'shrub') {
+    geo = shrubGeo(ctx.I.seed); mat = attachWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), 0.06);
+    minS = 0.55; varS = 0.95; far = 750; minQ = 1; mul = 1.15; sink = 0.12; ySpread = 0.42;
+  } else if (kind === 'fern') {
+    geo = fernGeo(); mat = attachWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }), 0.08);
+    minS = 0.8; varS = 0.9; far = 520; minQ = 1; mul = 0.85; sink = 0.05; ySpread = 0.0;
+  } else {
+    geo = grassTuftGeo(); mat = attachWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, side: THREE.DoubleSide }), 0.10);
+    minS = 0.9; varS = 2.2; far = 320; minQ = 1; mul = 1.25; sink = 0.03; ySpread = 0.7;
+  }
+  const ms = ctx.inst(geo, mat, n, false);
+  for (let i = 0; i < n; i++) {
+    const s = minS + rng() * varS;
+    d.position.set(arr[i][0], arr[i][1] - sink, arr[i][2]);
+    d.rotation.set(0, rng() * 6.283, 0);
+    d.scale.set(s, s * (0.8 + rng() * ySpread), s); d.updateMatrix();
+    ms.setMatrixAt(i, d.matrix); ms.setColorAt(i, ctx.leafCol(mul));
+  }
+  ms.computeBoundingSphere();
+  P.add(ms); ctx.detail.push({ mesh: ms, far, minQ });
+}
+// Kristal kümeleri / buz kütleleri (biyoma özel)
+function _specialProps(ctx, arr, kind) {
+  const n = arr.length; if (!n) return;
+  const { P, rng, d, q } = ctx;
+  let geo, mat;
+  if (kind === 'crystal') {
+    geo = new THREE.ConeGeometry(0.34, 1.7, 5); geo.translate(0, 0.85, 0);
+    mat = new THREE.MeshStandardMaterial({ color: 0xb98cff, emissive: 0x7a3cff, emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.35, flatShading: true });
+  } else {
+    geo = new THREE.IcosahedronGeometry(1, 0);
+    const ip = geo.attributes.position;
+    for (let i = 0; i < ip.count; i++) { const k = 0.7 + hash2(ip.getX(i) * 3, ip.getY(i) * 4 + ip.getZ(i) * 2, 7) * 0.6; ip.setXYZ(i, ip.getX(i) * k, ip.getY(i) * k * 1.5, ip.getZ(i) * k); }
+    geo.computeVertexNormals();
+    mat = new THREE.MeshStandardMaterial({ color: 0xdcf2ff, roughness: 0.22, metalness: 0.05, flatShading: true, emissive: 0x18435c, emissiveIntensity: 0.22 });
+  }
+  const ms = ctx.inst(geo, mat, n, kind === 'ice');
+  for (let i = 0; i < n; i++) {
+    const s = (kind === 'crystal' ? 0.7 : 0.9) + rng() * (kind === 'crystal' ? 1.4 : 2.3);
+    d.position.set(arr[i][0], arr[i][1] - (kind === 'crystal' ? 0.1 : 0.25), arr[i][2]);
+    d.rotation.set((rng() - 0.5) * 0.45, rng() * 6.283, (rng() - 0.5) * 0.45);
+    d.scale.set(s, s * (kind === 'crystal' ? (1 + rng() * 0.8) : 0.9), s); d.updateMatrix();
+    ms.setMatrixAt(i, d.matrix);
+  }
+  ms.computeBoundingSphere();
+  P.add(ms);
+  if (kind === 'crystal') ctx.detail.push({ mesh: ms, far: 1100, minQ: 0 });
+}
+// Kayalar: yuvarlak kıyı taşı / sivri volkanik / katmanlı tortul
+function _rockProps(ctx, arr, style, minS, varS, sink, far) {
+  const nn = arr.length; if (!nn) return;
+  const { P, rng, d, col } = ctx;
+  const geo = rockGeo(style, (ctx.I.seed + style.length * 13) | 0);
+  const mat = withTexture(new THREE.MeshStandardMaterial({ color: new THREE.Color(ctx.rockT[0], ctx.rockT[1], ctx.rockT[2]), roughness: 0.95, metalness: 0.0, flatShading: true }), 'rock', 2, 2);
+  const ms = ctx.inst(geo, mat, nn, true);
+  for (let i = 0; i < nn; i++) {
+    const s = minS + rng() * varS;
+    d.position.set(arr[i][0], arr[i][1] - sink, arr[i][2]);
+    d.rotation.set(rng() * 3, rng() * 6.283, rng() * 3);
+    d.scale.set(s * (0.85 + rng() * 0.6), s * (0.6 + rng() * 0.5), s * (0.85 + rng() * 0.6)); d.updateMatrix();
+    ms.setMatrixAt(i, d.matrix);
+    const shd = 0.82 + rng() * 0.30;
+    col.setRGB(shd, shd, shd);
+    ms.setColorAt(i, col);
+  }
+  ms.computeBoundingSphere();
+  P.add(ms); ctx.detail.push({ mesh: ms, far, minQ: 0 });
+}
+// Ana ada prop kurucusu — tüm türleri çağırır, LOD listesini döndürür.
+function buildIslandProps(P, sets, I, rng, bio, q) {
+  const ctx = _propCtx(P, I, rng, q, bio);
+  _palmProps(ctx, sets.palm, false);
+  _palmProps(ctx, sets.palm2, true);
+  _treeProps(ctx, sets.broad, 'broad');
+  _treeProps(ctx, sets.pine, 'pine');
+  _treeProps(ctx, sets.dead, 'dead');
+  if (q >= 1) {
+    _groundProps(ctx, sets.shrub, 'shrub');
+    _groundProps(ctx, sets.fern, 'fern');
+    _groundProps(ctx, sets.grass, 'grass');
+  }
+  _specialProps(ctx, sets.crystal, 'crystal');
+  _specialProps(ctx, sets.ice, 'ice');
+  const ra = sets.rock, g1 = [], g2 = [], g3 = [];
+  for (let i = 0; i < ra.length; i++) (i % 3 === 0 ? g1 : i % 3 === 1 ? g2 : g3).push(ra[i]);
+  _rockProps(ctx, g1, 'sharp', 0.8, 2.4, 0.25, 1600);
+  _rockProps(ctx, g2, 'round', 0.7, 2.0, 0.25, 1600);
+  _rockProps(ctx, g3, 'layered', 0.9, 2.2, 0.30, 1600);
+  _rockProps(ctx, sets.coast, 'round', 0.4, 1.4, 0.15, 1300);
+  return ctx.detail;
+}
+function buildIslandPropsLegacy(P, sets, prop) {
   const d = new THREE.Object3D();
   const palmArr = sets.palm || [], pineArr = sets.pine || [], rockArr = sets.rock || [],
         crystalArr = sets.crystal || [], iceArr = sets.ice || [], deadArr = sets.dead || [];
@@ -1725,7 +2592,14 @@ const TREASURE_SKIN = [
 const TREASURE_BEAM = ['#8a97a3','#3fa2ff','#c04aff','#ffcc33'];   // ışın rengi (nadirlik)
 const beamGeo = new THREE.CylinderGeometry(0.3,0.3,60,8,1,true);
 const tBeamMat = new THREE.MeshBasicMaterial({ color:0xffd24a, transparent:true, opacity:0.22, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide });
-function nearIsland(x,z,m) { return ISLANDS.some(I => Math.hypot(x-I.x,z-I.z) < I.R*m); }
+function nearIsland(x, z, m) {
+  for (const I of ISLANDS) {
+    const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz);
+    const shore = I.shore ? shoreAt(I, Math.atan2(dz, dx)) : I.R * 1.1;
+    if (d < (shore + 5) * (m || 1)) return true;
+  }
+  return false;
+}
 // Hazine kalitesi seç: Sıradan bol, Mistik nadir.
 // Bölge qBias değeri yüksek kaliteli hazineleri biraz daha sık hale getirir.
 function pickTreasureQ(x, z) {
@@ -1755,7 +2629,13 @@ function placeTreasures() {
   for (let i = 0; i < TOTAL_TREASURE; i++) {
     let x, z, tries = 0;
     do {
-      if (i < nearCount && ISLANDS.length) { const I = ISLANDS[i%ISLANDS.length], a = wr(0,6.28), r = I.R*wr(1.25,2.0); x = I.x+Math.cos(a)*r; z = I.z+Math.sin(a)*r; }
+      if (i < nearCount && ISLANDS.length) {
+        // Adanın GERÇEK kıyı hattının hemen dışı (denize düşer, karaya değil)
+        const I = ISLANDS[i % ISLANDS.length], a = wr(0, 6.28);
+        const sr = I.shore ? shoreAt(I, a) : I.R * 1.05;
+        const r = sr + wr(18, 110);
+        x = I.x + Math.cos(a) * r; z = I.z + Math.sin(a) * r;
+      }
       else { const a = wr(0,6.28), r = wr(120,2900); x = Math.cos(a)*r; z = Math.sin(a)*r; }
     } while (nearIsland(x,z,1.15) && ++tries < 60);
     treasures.push(makeTreasure(x,z));
@@ -2607,7 +3487,7 @@ function updateShip(dt) {
       // GENİŞ FAZ: gemi adanın en geniş çarpışma yarıçapının tümüyle dışındaysa
       // kıyı hattı (shoreAt ×3) ve iskele testi YAPILMAZ → kare başına CPU tasarrufu.
       const cdx = ship.x - I.x, cdz = ship.z - I.z;
-      const ibr = I.broadR || (I.R * 1.22);
+      const ibr = I.broadR || (I.shoreMax ? I.shoreMax + 6 : I.R * 1.35);
       const broadR = ibr + halfBeam + L * 0.55 + 4;
       if (cdx * cdx + cdz * cdz > broadR * broadR) continue;
       let bestP = 0, bnx = 0, bnz = 0, inward = 0;
@@ -3573,6 +4453,18 @@ function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(came
    HUD ÇİZİMLERİ
 ============================================================ */
 const mini = $('minimap').getContext('2d');
+// Harita için ada kıyı poligonu (gerçek düzensiz kıyı çizgisi)
+function islandMapPath(c, cx, cy, I, scale, mult, N) {
+  N = N || 48;
+  c.beginPath();
+  for (let i = 0; i < N; i++) {
+    const a = i / N * Math.PI * 2;
+    const rr = (I.shore ? shoreAt(I, a) : I.R) * scale * mult;
+    const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+    if (i) c.lineTo(px, py); else c.moveTo(px, py);
+  }
+  c.closePath();
+}
 function drawMini() {
   const c = mini, W = 150, k = W/6200; c.clearRect(0,0,W,W);
   c.save(); c.beginPath(); c.arc(W/2,W/2,W/2,0,7); c.clip(); c.fillStyle = '#0b2b47'; c.fillRect(0,0,W,W);
@@ -3580,9 +4472,10 @@ function drawMini() {
   // Liman/hazine/X işareti/işçi ve diğer işaretler burada GÖSTERİLMEZ → büyük harita gerekir.
   for (const I of ISLANDS) {
     const x = W/2+(I.x-ship.x)*k, y = W/2+(I.z-ship.z)*k, bio = I.biome || BIOMES[0];
-    if (Math.hypot(x-W/2, y-W/2) > W/2 + I.R*k + 6) continue;
-    c.beginPath(); c.arc(x,y,I.R*k*1.1,0,7); c.fillStyle = 'rgba(230,214,166,.85)'; c.fill();
-    c.beginPath(); c.arc(x,y,I.R*k*0.8,0,7); c.fillStyle = bio.col; c.fill();
+    if (Math.hypot(x-W/2, y-W/2) > W/2 + (I.shoreMax||I.R)*k + 6) continue;
+    // Gerçek kıyı poligonu: kum halkası + biyom içi
+    islandMapPath(c, x, y, I, k, 1.06, 36); c.fillStyle = 'rgba(230,214,166,.9)'; c.fill();
+    islandMapPath(c, x, y, I, k, 0.80, 36); c.fillStyle = bio.col; c.fill();
   }
   // balık sürüleri
   for (const sc of schools) {
@@ -6197,8 +7090,8 @@ function drawBigMap() {
   }
   for (const I of ISLANDS) {
     const bio = I.biome || BIOMES[0];
-    c.beginPath(); c.arc(X(I.x), Y(I.z), I.R*k*1.4, 0, 7); c.fillStyle = 'rgba(217,197,138,.9)'; c.fill();
-    c.beginPath(); c.arc(X(I.x), Y(I.z), I.R*k, 0, 7); c.fillStyle = bio.col; c.fill();
+    islandMapPath(c, X(I.x), Y(I.z), I, k, 1.34, 56); c.fillStyle = 'rgba(217,197,138,.9)'; c.fill();
+    islandMapPath(c, X(I.x), Y(I.z), I, k, 1.0, 56); c.fillStyle = bio.col; c.fill();
     c.strokeStyle = 'rgba(6,24,44,.55)'; c.lineWidth = 1; c.stroke();
   }
   // Çok noktalı rota zinciri: gemi → 1. nokta (ada-dolanan plan) → 2. → 3. ...
@@ -7524,6 +8417,12 @@ function applySettings() {
   GFX.low = q === 'low' || perfMode;
   GFX.rain = (perfMode || q === 'low') ? 900 : q === 'mid' ? 1800 : 3600;
   GFX.wakeRate = (perfMode || q === 'low') ? 0.45 : q === 'mid' ? 0.75 : 1;
+  // ---- ADA SİSTEMİ KALİTE SEVİYESİ (LOW…ULTRA) ----
+  // Düşük: basit arazi, az bitki. Orta: orta detay. Yüksek: yoğun bitki/gölge. Ultra: en yoğun.
+  ISLAND_QUALITY = (perfMode || q === 'low') ? 0 : q === 'mid' ? 1
+    : (SETTINGS.profile === 'ultra' || SETTINGS.seaQ === 'ultra' || SETTINGS.texQuality === 'ultra') ? 3 : 2;
+  if (waterMat && waterMat.uniforms && waterMat.uniforms.uIslShape)
+    waterMat.uniforms.uIslShape.value = ISLAND_QUALITY >= 1 ? 1 : 0;   // kıyı dokusu (düşükte daire)
   // (Yelken deformasyonu artık zaman tabanlı: 30 Hz, normaller ~10 Hz → updateShip)
   GFX.seaDet = SETTINGS.water === 'low' ? 0 : 1;
 // ---- DENİZ KALİTESİ: örgü yoğunluğu + dalga katmanı + köpük yoğunluğu ----
@@ -7680,22 +8579,86 @@ function renderSettingsMenu(body) {
     + 'İlerleme ayrıca her 60 saniyede bir, dünya değiştirirken ve oyunu kapatırken otomatik kaydedilir.';
   body.appendChild(note);
 }
+/* ---- GRAFİK AYARLARI 2.0: GENEL + SAĞA AÇILAN KATEGORİ PANELİ ----
+   Solda yalnız "genel" ayarlar (profil, donanıma göre optimize, kalite,
+   çözünürlük, AA). Ayrıntılı ayarlar kategorilere ayrıldı; kategoriye
+   basınca sağa doğru detay paneli açılır. Seçili kategori hatırlanır. */
+let _gfxCat = null;
+const GFX_CAT_DEFS = [
+  { id: 'deniz', ico: '🌊', name: 'Deniz & Dalga' },
+  { id: 'isik',  ico: '💡', name: 'Işık & Gölge' },
+  { id: 'doku',  ico: '🧱', name: 'Doku & Malzeme' },
+  { id: 'atmo',  ico: '🌅', name: 'Atmosfer' },
+  { id: 'perf',  ico: '⚡', name: 'Performans' }
+];
+// Bir kategorinin ayrıntı satırlarını host'a basar.
+function _gfxFillDetail(id, host, redraw) {
+  const P = (t, o, c, cb) => setOptRow(host, t, o, c, cb, redraw);
+  if (id === 'deniz') {
+    P('Deniz Detayı', [['high','Yüksek'],['low','Düşük']], SETTINGS.water, v => { SETTINGS.water = v; SETTINGS.profile = 'custom'; });
+    P('Deniz Kalitesi', [['low','Low (Düşük)'],['mid','Medium (Orta)'],['high','High (Yüksek)'],['ultra','Ultra']], SETTINGS.seaQ || 'high', v => { SETTINGS.seaQ = v; SETTINGS.profile = 'custom'; });
+    P('Dalga Detayı', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.waveDetail || 'high', v => { SETTINGS.waveDetail = v; SETTINGS.profile = 'custom'; });
+    P('Deniz Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaRefl !== false, v => { SETTINGS.seaRefl = v; SETTINGS.profile = 'custom'; });
+    P('Dinamik Yansımalar (Ortam)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaEnv !== false, v => { SETTINGS.seaEnv = v; SETTINGS.profile = 'custom'; });
+    P('Deniz Köpükleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaFoam !== false, v => { SETTINGS.seaFoam = v; SETTINGS.profile = 'custom'; });
+    P('Gemi İzi (Wake)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaWake !== false, v => { SETTINGS.seaWake = v; SETTINGS.profile = 'custom'; });
+    P('Kıyı Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaShore !== false, v => { SETTINGS.seaShore = v; SETTINGS.profile = 'custom'; });
+    P('Su Altı Işık Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaCaustic !== false, v => { SETTINGS.seaCaustic = v; SETTINGS.profile = 'custom'; });
+  } else if (id === 'isik') {
+    P('Gelişmiş Işıklandırma', [[true,'Açık'],[false,'Kapalı']], SETTINGS.advLight !== false, v => { SETTINGS.advLight = v; SETTINGS.profile = 'custom'; });
+    P('Ambient Occlusion (SSAO)', [['off','Kapalı'],['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.ao || 'off', v => { SETTINGS.ao = v; SETTINGS.profile = 'custom'; });
+    P('Işın İzleme / Yansımalar (Ultra)', [['off','Kapalı'],['low','Düşük'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.ssr || 'off', v => { SETTINGS.ssr = v; SETTINGS.profile = 'custom'; });
+    P('Environment Reflections', [[true,'Açık'],[false,'Kapalı']], SETTINGS.envRefl !== false, v => { SETTINGS.envRefl = v; SETTINGS.profile = 'custom'; });
+    P('Contact Shadows', [[true,'Açık'],[false,'Kapalı']], SETTINGS.contact !== false, v => { SETTINGS.contact = v; SETTINGS.profile = 'custom'; });
+    P('Gelişmiş Gölgeler', [[true,'Açık'],[false,'Kapalı']], SETTINGS.advShadow !== false, v => { SETTINGS.advShadow = v; SETTINGS.profile = 'custom'; });
+    P('Gölge Çözünürlüğü', [[512,'512'],[1024,'1024'],[2048,'2048'],[4096,'4096']], (+SETTINGS.shadow) || 2048, v => { SETTINGS.shadow = v; SETTINGS.profile = 'custom'; });
+  } else if (id === 'doku') {
+    P('Texture Quality', [['low','Düşük'],['mid','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.texQuality || 'high', v => { SETTINGS.texQuality = v; SETTINGS.profile = 'custom'; });
+    P('PBR Materials', [[true,'Açık'],[false,'Kapalı']], SETTINGS.pbr !== false, v => { SETTINGS.pbr = v; SETTINGS.profile = 'custom'; });
+    P('Gemi Detayları (Süslemeler)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.modelDetail !== false, v => { SETTINGS.modelDetail = v; applyModelDetail(); });
+    P('Normal Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.normalMaps !== false, v => { SETTINGS.normalMaps = v; SETTINGS.profile = 'custom'; });
+    P('Roughness Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.roughMaps !== false, v => { SETTINGS.roughMaps = v; SETTINGS.profile = 'custom'; });
+    P('Anisotropic Filtering', [[1,'1x'],[2,'2x'],[4,'4x'],[8,'8x'],[16,'16x']], (+SETTINGS.aniso) || 8, v => { SETTINGS.aniso = v; SETTINGS.profile = 'custom'; });
+  } else if (id === 'atmo') {
+    P('Güneş ve Ay Işıklandırması', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoSunMoon, v => { SETTINGS.atmoSunMoon = v; SETTINGS.profile = 'custom'; });
+    P('Lens Flare', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoLensFlare, v => { SETTINGS.atmoLensFlare = v; SETTINGS.profile = 'custom'; });
+    P('God Rays (Işın Huzmeleri)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoGodRays, v => { SETTINGS.atmoGodRays = v; SETTINGS.profile = 'custom'; });
+    P('Bloom ve Parlama', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoBloom, v => { SETTINGS.atmoBloom = v; SETTINGS.profile = 'custom'; });
+    P('Göz Adaptasyonu', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoEye, v => { SETTINGS.atmoEye = v; SETTINGS.profile = 'custom'; });
+    P('Deniz Işık Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoOcean, v => { SETTINGS.atmoOcean = v; SETTINGS.profile = 'custom'; });
+    P('Işık Kalitesi (God Rays / Bloom)', [['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.atmoQuality, v => { SETTINGS.atmoQuality = v; SETTINGS.profile = 'custom'; });
+    P('Color Grading & Vignette', [[true,'Açık'],[false,'Kapalı']], SETTINGS.grade !== false, v => { SETTINGS.grade = v; SETTINGS.profile = 'custom'; });
+    P('Islak Yüzey Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.wetFX !== false, v => { SETTINGS.wetFX = v; SETTINGS.profile = 'custom'; });
+    P('SMAA (Kenar Yumuşatma)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.smaa !== false, v => { SETTINGS.smaa = v; SETTINGS.profile = 'custom'; });
+  } else if (id === 'perf') {
+    P('Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; SETTINGS.profile = 'custom'; });
+    P('Dinamik Çözünürlük', [[true,'Otomatik'],[false,'Kapalı']], SETTINGS.dynRes !== false, v => { SETTINGS.dynRes = v; if (v) DYN.factor = 1; });
+    P('FPS Sınırı', [[30,'30'],[60,'60'],[120,'120'],[0,'Sınırsız']], SETTINGS.fpsCap, v => { SETTINGS.fpsCap = v; });
+    P('FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; });
+    P('Performans Paneli', [[true,'Göster'],[false,'Gizle']], SETTINGS.perfPanel === true, v => { setPerfPanel(v); });
+  }
+}
 /* ---- AYARLAR: GRAFİKLER ---- */
 function renderSettingsGfx(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
+  const ms = $('menuSub');
+  if (ms) ms.classList.add('gfx-settings');
+  if (ms && !_gfxCat) ms.classList.remove('gfx-open');
+  const wasOpen = !!(ms && ms.classList.contains('gfx-open'));
   const redraw = () => renderSettingsGfx(body);
   setBackBtn(body, 'Ayarlar');
   setHead(body, '🎛️ Grafik');
   _gfxUIActive = true;                 // bu ekrandaki görsel satırlar çapraz geçişle uygulanır
-  // KALİTE PROFİLİ (Phase 18) — tek tıkla ilgili optimizasyon demetini uygular.
+  const wrap = document.createElement('div'); wrap.className = 'gfx-wrap';
+  const left = document.createElement('div'); left.className = 'gfx-left';
+  wrap.appendChild(left);
+  // --- GENEL AYARLAR (tek bakışta anlaşılır) ---
   const _pk = (SETTINGS.profile === 'ultra') ? 'ultra' : (SETTINGS.profile === 'high') ? 'high'
     : (SETTINGS.profile === 'balanced') ? 'balanced' : (SETTINGS.profile === 'performance') ? 'performance'
     : (SETTINGS.profile === 'integrated') ? 'integrated' : 'custom';
-  setOptRow(body, 'Kalite Profili',
+  setOptRow(left, 'Kalite Profili',
     [['performance','Performans'],['balanced','Dengeli'],['high','Yüksek'],['ultra','Ultra'],['integrated','Dahili GPU'],['custom','Özel']],
-    _pk,
-    v => { applyGfxProfile(v); }, redraw);
-  // "Donanıma göre öner": WebGL yeteneğini gerçekten okur ve uygun profili uygular.
+    _pk, v => { applyGfxProfile(v); }, redraw);
   const autoBtn = document.createElement('button'); autoBtn.type = 'button'; autoBtn.className = 'menu-btn set-link';
   autoBtn.textContent = '🔍 Donanıma Göre Optimize Et';
   autoBtn.addEventListener('click', () => {
@@ -7707,67 +8670,51 @@ function renderSettingsGfx(body) {
       redraw();
     });
   });
-  body.appendChild(autoBtn);
-  setOptRow(body, 'Grafik Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.quality, v => { SETTINGS.quality = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Çözünürlük Ölçeği', [[0.5,'50%'],[0.75,'75%'],[1,'100%'],[1.25,'125%']], SETTINGS.scale, v => { SETTINGS.scale = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Kenar Yumuşatma (AA)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.aa, v => { SETTINGS.aa = v; SETTINGS.profile = 'custom'; }, redraw);   // AA yeniden kurulumu applySettings içinde (geçişle) yapılır
-  setOptRow(body, 'Deniz Detayı', [['high','Yüksek'],['low','Düşük']], SETTINGS.water, v => { SETTINGS.water = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Dinamik Çözünürlük', [[true,'Otomatik'],[false,'Kapalı']], SETTINGS.dynRes !== false, v => { SETTINGS.dynRes = v; if (v) DYN.factor = 1; }, redraw);
-  setOptRow(body, 'FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; }, redraw);
-  setOptRow(body, 'Performans Paneli', [[true,'Göster'],[false,'Gizle']], SETTINGS.perfPanel === true, v => { setPerfPanel(v); }, redraw);
-  setOptRow(body, 'FPS Sınırı', [[30,'30'],[60,'60'],[120,'120'],[0,'Sınırsız']], SETTINGS.fpsCap, v => { SETTINGS.fpsCap = v; }, redraw);
-  // ---- GELİŞMİŞ IŞIKLANDIRMA (SSAO · yansıma · gölge) ----
-  setHead(body, '💡 Gelişmiş Işıklandırma');
-  setOptRow(body, 'Gelişmiş Işıklandırma', [[true,'Açık'],[false,'Kapalı']], SETTINGS.advLight !== false, v => { SETTINGS.advLight = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Ambient Occlusion (SSAO)', [['off','Kapalı'],['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.ao || 'off', v => { SETTINGS.ao = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Işın İzleme / Yansımalar (Ultra)', [['off','Kapalı'],['low','Düşük'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.ssr || 'off', v => { SETTINGS.ssr = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Environment Reflections', [[true,'Açık'],[false,'Kapalı']], SETTINGS.envRefl !== false, v => { SETTINGS.envRefl = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Contact Shadows', [[true,'Açık'],[false,'Kapalı']], SETTINGS.contact !== false, v => { SETTINGS.contact = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Gelişmiş Gölgeler', [[true,'Açık'],[false,'Kapalı']], SETTINGS.advShadow !== false, v => { SETTINGS.advShadow = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Gölge Çözünürlüğü', [[512,'512'],[1024,'1024'],[2048,'2048'],[4096,'4096']], (+SETTINGS.shadow) || 2048, v => { SETTINGS.shadow = v; SETTINGS.profile = 'custom'; }, redraw);
-  // ---- DOKU & MALZEME (PBR) ----
-  setHead(body, '🧱 Doku & Malzeme (PBR)');
-  setOptRow(body, 'Texture Quality', [['low','Düşük'],['mid','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.texQuality || 'high', v => { SETTINGS.texQuality = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'PBR Materials', [[true,'Açık'],[false,'Kapalı']], SETTINGS.pbr !== false, v => { SETTINGS.pbr = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Gemi Detayları (Süslemeler)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.modelDetail !== false, v => { SETTINGS.modelDetail = v; applyModelDetail(); }, redraw);
-  setOptRow(body, 'Normal Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.normalMaps !== false, v => { SETTINGS.normalMaps = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Roughness Maps', [[true,'Açık'],[false,'Kapalı']], SETTINGS.roughMaps !== false, v => { SETTINGS.roughMaps = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Anisotropic Filtering', [[1,'1x'],[2,'2x'],[4,'4x'],[8,'8x'],[16,'16x']], (+SETTINGS.aniso) || 8, v => { SETTINGS.aniso = v; SETTINGS.profile = 'custom'; }, redraw);
-// ---- DENİZ ----
-  setHead(body, '🌊 Deniz');
-  setOptRow(body, 'Deniz Kalitesi', [['low','Low (Düşük)'],['mid','Medium (Orta)'],['high','High (Yüksek)'],['ultra','Ultra']], SETTINGS.seaQ || 'high', v => { SETTINGS.seaQ = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Dalga Detayı', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.waveDetail || 'high', v => { SETTINGS.waveDetail = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Deniz Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaRefl !== false, v => { SETTINGS.seaRefl = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Dinamik Yansımalar (Ortam)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaEnv !== false, v => { SETTINGS.seaEnv = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Deniz Köpükleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaFoam !== false, v => { SETTINGS.seaFoam = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Gemi İzi (Wake)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaWake !== false, v => { SETTINGS.seaWake = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Kıyı Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaShore !== false, v => { SETTINGS.seaShore = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Su Altı Işık Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.seaCaustic !== false, v => { SETTINGS.seaCaustic = v; SETTINGS.profile = 'custom'; }, redraw);
-  // ---- ATMOSFERİK IŞIKLANDIRMA (eski ayrı sekme → buraya taşındı) ----
-  // Profil («Performans», «Dengeli», «Yüksek», «Ultra», «Dahili GPU», «Özel») seçildiğinde
-  // bu ışık ayarlarının TAMAMI profille birlikte otomatik ayarlanır.
-  setHead(body, '🌅 Atmosferik Işıklandırma');
-  setOptRow(body, 'Güneş ve Ay Işıklandırması', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoSunMoon, v => { SETTINGS.atmoSunMoon = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Lens Flare', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoLensFlare, v => { SETTINGS.atmoLensFlare = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'God Rays (Işın Huzmeleri)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoGodRays, v => { SETTINGS.atmoGodRays = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Bloom ve Parlama', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoBloom, v => { SETTINGS.atmoBloom = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Göz Adaptasyonu', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoEye, v => { SETTINGS.atmoEye = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Deniz Işık Yansımaları', [[true,'Açık'],[false,'Kapalı']], SETTINGS.atmoOcean, v => { SETTINGS.atmoOcean = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Işık Kalitesi (God Rays / Bloom)', [['low','Düşük'],['medium','Orta'],['high','Yüksek'],['ultra','Ultra']], SETTINGS.atmoQuality, v => { SETTINGS.atmoQuality = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Color Grading & Vignette', [[true,'Açık'],[false,'Kapalı']], SETTINGS.grade !== false, v => { SETTINGS.grade = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'Islak Yüzey Efektleri', [[true,'Açık'],[false,'Kapalı']], SETTINGS.wetFX !== false, v => { SETTINGS.wetFX = v; SETTINGS.profile = 'custom'; }, redraw);
-  setOptRow(body, 'SMAA (Kenar Yumuşatma)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.smaa !== false, v => { SETTINGS.smaa = v; SETTINGS.profile = 'custom'; }, redraw);
-  // (Ses ayarları artık «Ses Ayarları» ekranında — ana ses + 3 kanal ayrı ayrı)
-  const hint = document.createElement('div'); hint.className = 'shop-coming';
-  hint.textContent = 'Kalite Profili: «Yüksek Performans» verimli render (görsel kalite korunur), «Dahili GPU» entegre ekran kartlarında gereksiz GPU/CPU yükünü azaltır (düşük kalite DEMEK DEĞİLDİR; tüm güneş/ay efektleri açık kalır), «Ultra Görsel» en yüksek kalite, «Özel» tüm ayarları elle kontrol. '
-    + '«Dinamik Çözünürlük: Otomatik» yalnız FPS uzun süre düşük ve darboğaz GPU ise çözünürlüğü küçük adımlarla kısar, düzelince geri çıkar. '
-    + '«Performans Paneli» FPS, 1% low, kare süresi, draw call, üçgen, doku/geometri ve çözünürlük bilgisini gösterir. '
-    + 'FPS Sınırı «60» (veya «30») işlemci yükünü belirgin biçimde düşürür; menüde ve sekme arkadayken simülasyon kendiliğinden durur. '
-    + 'Atmosferik ışık ayarları (güneş/ay, lens flare, god rays, bloom, göz adaptasyonu, deniz yansıması, ışık kalitesi) artık bu ekranda; profil seçince hepsi birlikte ayarlanır.';
-  body.appendChild(hint);
+  left.appendChild(autoBtn);
+  setOptRow(left, 'Grafik Kalitesi', [['low','Düşük'],['mid','Orta'],['high','Yüksek']], SETTINGS.quality, v => { SETTINGS.quality = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(left, 'Çözünürlük Ölçeği', [[0.5,'50%'],[0.75,'75%'],[1,'100%'],[1.25,'125%']], SETTINGS.scale, v => { SETTINGS.scale = v; SETTINGS.profile = 'custom'; }, redraw);
+  setOptRow(left, 'Kenar Yumuşatma (AA)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.aa, v => { SETTINGS.aa = v; SETTINGS.profile = 'custom'; }, redraw);
+  // --- AYRINTILI AYAR KATEGORİLERİ (sağa açılan panel) ---
+  const ch = document.createElement('div'); ch.className = 'gfx-cat-head'; ch.textContent = 'Ayrıntılı Ayarlar';
+  left.appendChild(ch);
+  const cats = document.createElement('div'); cats.className = 'gfx-cats';
+  GFX_CAT_DEFS.forEach(c => {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = 'gfx-cat' + (_gfxCat === c.id ? ' sel' : '');
+    b.innerHTML = '<span class="ci">' + c.ico + '</span><span class="cn">' + c.name + '</span><span class="cv">›</span>';
+    b.addEventListener('click', () => { _gfxCat = (_gfxCat === c.id) ? null : c.id; renderSettingsGfx(body); });
+    cats.appendChild(b);
+  });
+  left.appendChild(cats);
+  const note = document.createElement('div'); note.className = 'gfx-note';
+  note.textContent = '«Donanıma Göre Optimize Et» GPU’na uygun profili seçer. Profil tüm ayrıntıları birlikte ayarlar; ayrıntılı bir ayarı değiştirince profil «Özel» olur.';
+  left.appendChild(note);
+  // --- SAĞ DETAY PANELİ ---
+  const det = document.createElement('aside'); det.className = 'gfx-detail';
+  const cat = _gfxCat ? GFX_CAT_DEFS.find(c => c.id === _gfxCat) : null;
+  if (cat) {
+    const dh = document.createElement('div'); dh.className = 'gfx-detail-head';
+    const ti = document.createElement('span'); ti.className = 'gfx-detail-title';
+    ti.innerHTML = '<span>' + cat.ico + '</span>' + cat.name;
+    const cl = document.createElement('button'); cl.type = 'button'; cl.className = 'gfx-close';
+    cl.textContent = '✕'; cl.title = 'Paneli kapat';
+    cl.addEventListener('click', () => { _gfxCat = null; renderSettingsGfx(body); });
+    dh.append(ti, cl); det.appendChild(dh);
+    const db = document.createElement('div'); db.className = 'gfx-detail-body';
+    _gfxFillDetail(cat.id, db, redraw);
+    det.appendChild(db);
+  }
+  wrap.appendChild(det);
+  body.appendChild(wrap);
+  // Açılma animasyonu: yeni açılıyorsa sınıfı bir sonraki karede ekle (genişlik yumuşak genişler).
+  if (ms && _gfxCat) {
+    if (wasOpen) ms.classList.add('gfx-open');
+    else requestAnimationFrame(() => { if (_gfxCat) ms.classList.add('gfx-open'); });
+  }
   _gfxUIActive = false;
 }
+/* (Eski tek-sütun grafik satırları yeni kategori sistemine taşındı) */
+/* (Eski deniz/atmosfer satırları yeni "Deniz & Dalga" ve "Atmosfer" kategorilerine taşındı) */
 /* ---- AYARLAR: ATMOSFERİK IŞIKLANDIRMA ----
    Güneş/ay ışıklandırması, god rays, lens flare, bloom, göz adaptasyonu ve
    deniz yansımalarını bağımsız açıp kapatır. Değişiklik anında uygulanır
@@ -11928,6 +12875,10 @@ function renderFishBook(body) {
 function openSub(name, keepSel) {
   if (name === 'Dünya Oluştur') { openWorldCreate(); return; }   // menü ekranı değil, modal
   curSub = name;
+  // Grafik ekranı dışına çıkınca kategori paneli sınıflarını/durumunu sıfırla
+  const _gms = $('menuSub');
+  if (_gms) _gms.classList.remove('gfx-settings', 'gfx-open');
+  _gfxCat = null;
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
   const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Borsa':'📈',
@@ -11968,7 +12919,8 @@ function openSub(name, keepSel) {
 function closeSub() {
   closeWorldCreate();
   $('menu').classList.remove('sub');
-  const ms = $('menuSub'); if (ms) ms.classList.remove('wide');
+  const ms = $('menuSub'); if (ms) ms.classList.remove('wide', 'gfx-settings', 'gfx-open');
+  _gfxCat = null;
   menuSel = null; curSub = null; clearPreview();
   updateActionBar();
 }
@@ -13491,6 +14443,7 @@ water.position.set(camera.position.x, 0, camera.position.z);
      Kamera arkasında kalan nesneler ne çizilir ne de animasyon hesabı yapar. */
   camera.updateMatrixWorld();
   CULL.update();
+  updateIslandLife(dt);                               // ada çevresi kuş/yengeç + mesafeye bağlı LOD
   if (!paused) updateTreasures(dt,T);
   for (const o of islandObjs) {
     // nokta ışıklar pahalı: yalnız gece, görünür ve gemiye yakın adalarda açık
