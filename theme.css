@@ -235,6 +235,8 @@ input[type=range]{accent-color:var(--accent);width:100%}
   font-family:var(--font-mono);font-weight:600}
 #moneyMenu.neg{color:var(--danger)!important;text-shadow:none!important}
 
+#menuVersion{color:var(--faint)!important;text-shadow:none!important;font-family:var(--font-mono);letter-spacing:.1em}
+
 #actionBar button{background:var(--primary-grad)!important;color:#1a0d07!important;border:1px solid transparent!important;
   border-radius:var(--r-2)!important;box-shadow:0 12px 24px -14px rgba(255,107,61,.85)!important;text-shadow:none!important;font-weight:700!important}
 #actionBar button:hover{filter:brightness(1.07)!important;transform:translateY(-1px)}

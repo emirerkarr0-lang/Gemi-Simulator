@@ -44,6 +44,7 @@ body.touch-ui.in-menu #touchUI,body.touch-ui.harbor-open #touchUI{display:none!i
   .menu-screen{left:12px;width:calc(100vw - 24px)}
   .menu-logo{font-size:30px}
   #moneyMenu{font-size:18px;right:12px;top:12px}
+  #menuVersion{left:12px;bottom:10px;font-size:11px}
   .wc-card{grid-template-columns:1fr!important;max-height:calc(100vh - 16px);overflow-y:auto}
   .mp-grid{grid-template-columns:1fr!important}
   .qd-card{width:calc(100vw - 20px)}

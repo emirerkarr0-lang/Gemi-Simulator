@@ -14,6 +14,17 @@ import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 /* ============================================================
+   SÜRÜM (VERSION) — X.XX.XX
+   ------------------------------------------------------------
+   1. hane  (X)  : oyunu kökten/tamamen değiştiren sürümler
+   2–3. hane (XX) : yeni özellikler (gemi, eşya, görev, liman…)
+   4–5. hane (XX) : küçük yamalar, bug fix ve iyileştirmeler
+   Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
+   "Sürüm (Version)" başlığındaki günlüğü güncelle.
+============================================================ */
+const GAME_VERSION = '1.36.00';
+
+/* ============================================================
    YARDIMCILAR
 ============================================================ */
 const $ = id => document.getElementById(id);
@@ -13581,6 +13592,8 @@ cineMode = 'menu';   // ana menü sinematiği (tam döngü + dark reveal)
 curSub = null; menuSel = null;
 $('menu').classList.remove('hide', 'shop', 'sub');
 document.body.classList.add('in-menu');
+// Ana menü sol alt sürüm notu — tek kaynak: GAME_VERSION (yukarıda)
+{ const mv = $('menuVersion'); if (mv) mv.textContent = 'v' + GAME_VERSION; }
 if (everStarted) $('menuStart').textContent = 'Devam Et';
 syncMenuWorldButtons();
 updateWorkerHud();

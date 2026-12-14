@@ -65,6 +65,9 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 .shop-row{cursor:pointer}
 .shop-row.sel{border-color:#1fa2ff;background:rgba(31,162,255,.2)}
 #moneyMenu{position:absolute;top:20px;right:32px;font-size:24px;font-weight:800;color:#ffd24a;text-shadow:0 2px 12px rgba(0,0,0,.7);z-index:52}
+/* Ana menü sol alt sürüm notu (X.XX.XX) */
+#menuVersion{position:absolute;left:24px;bottom:18px;font-size:12px;font-weight:600;letter-spacing:.08em;
+  color:rgba(255,255,255,.5);text-shadow:0 1px 10px rgba(0,0,0,.75);z-index:52;pointer-events:none;user-select:none;-webkit-user-select:none}
 #fishPanel{position:fixed;top:12px;left:12px;width:262px;padding:8px 12px;font-size:13px;color:#dcecff;z-index:10}
 #radioPanel{position:fixed;top:92px;left:12px;width:262px;padding:9px 11px;display:none;z-index:10}
 .radio-head{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:#8fd8ff}

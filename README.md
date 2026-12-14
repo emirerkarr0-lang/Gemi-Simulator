@@ -6,6 +6,28 @@ Three.js 0.160.0 ile tarayıcıda çalışan prosedürel gemi oyunu.
 
 Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın. ES modülleri nedeniyle `index.html` dosyasını `file://` üzerinden açmayın. Three.js ve Tailwind CDN üzerinden yüklendiği için internet bağlantısı gerekir.
 
+## Sürüm (Version)
+
+Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşesinde** gösterilir (`#menuVersion`). Değerin **tek kaynağı** `script.js` içindeki `const GAME_VERSION` sabitidir; init sırasında `#menuVersion` metni buradan yazılır (`index.html`'deki değer yalnızca JS yüklenmeden önceki ilk kare içindir).
+
+| Basamak | Adı | Ne zaman artar | Örnek |
+| --- | --- | --- | --- |
+| **1. hane** (`X`) | Ana sürüm | Oyunu **kökten/tamamen değiştiren** bir güncelleme olduğunda | `1.47.03` → `2.00.00` |
+| **2–3. hane** (`XX`) | Özellik sürümü | Oyuna **yeni özellik** eklendiğinde — yeni gemi, eşya, görev, liman, mekanik… | `1.00.00` → `1.01.00` |
+| **4–5. hane** (`XX`) | Yama sürümü | **Küçük düzeltmeler**, bug fix ve iyileştirmeler | `1.01.00` → `1.01.01` |
+
+**Nasıl artırılır:** Sadece `script.js` içindeki `const GAME_VERSION = '1.36.00';` satırını güncelle ve aşağıdaki günlüğe bir satır ekle.
+
+- **Yeni özellik** eklediğinde → 2–3. haneyi bir artır, 4–5. haneyi `00` yap.
+- **Sadece yama/bug fix** yaptığında → 4–5. haneyi bir artır.
+- Bir hanede **99**'u geçersen → bir üst haneyi 1 artırıp alt haneleri `00` yap.
+
+**Başlangıç değeri bu oyunun geçmişine göre belirlendi:** README'deki içerik sürüm izi en yüksek **v36**'ya ulaştığı (ve git geçmişinde de onlarca güncelleme olduğu) için oyun **`1.36.00`**'dan başlatıldı — 1. hane hâlâ aynı türü (gemi simülatörü) gösterir, 2–3. hane birikimli **36** özellik sürümünü taşır.
+
+### Sürüm günlüğü
+
+- **1.36.00** — Sürümleme sistemi tanımlandı; ana menü sol alt köşesine sürüm notu (`#menuVersion`) eklendi. Numara, oyunun geçmiş güncellemelerine göre belirlendi (README içerik sürümleri v25→v36 + git geçmişi).
+
 ## Model sistemi
 
 - `script.js`: oyun mantığı, adalar, limanlar, canlılar, eşyalar, 3D önizleme ve kart fotoğrafı sistemi. Gemi inşacıları artık burada değil; `const builders = SHIP_BUILDERS` ile `fleet-models.js`'e bağlanır (gemi **indeksleri değişmez**).
