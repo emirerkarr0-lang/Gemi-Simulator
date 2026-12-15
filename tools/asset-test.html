@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>GLB Asset Test</title>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body style="font:13px monospace;background:#0b1620;color:#dff">
+<pre id="out">çalışıyor…</pre>
+<script type="module">
+import { AssetManager } from '../asset-manager.js';
+
+// WebGL GEREKTİRMEZ: yalnız GLTF ayrıştırma + geometri birleştirme test edilir.
+window.__run = async () => {
+  const out = { steps: [] };
+  try {
+    const am = new AssetManager({ manifestUrl: '../assets/manifests/assets.json', baseUrl: '../' });
+    await am.init();
+    out.models = Object.keys(am.manifest.models).length;
+    out.roles = Object.keys(am.manifest.roles).length;
+    out.steps.push('manifest-ok');
+    const roles = ['veg.palm', 'veg.tree', 'veg.pine', 'rock.large', 'rock.beach',
+      'port.barrel', 'port.crate', 'port.chest', 'prop.pot'];
+    let last = 0, total = 0;
+    await am.preloadRoles(roles, { concurrency: 6, onProgress: (p) => { last = p.done; total = p.total; } });
+    out.progress = { done: last, total };
+    const st = am.getStats();
+    out.ready = st.ready; out.failed = st.failed; out.failedList = st.failedList;
+    out.steps.push('preload-ok');
+
+    const key = [...am.cache.keys()].find((k) => am.template(k));
+    out.sampleKey = key;
+    const obj = am.instantiate(key, { scale: 1 });
+    out.instantiated = !!(obj && obj.userData && obj.userData.dims);
+    out.dims = obj ? obj.userData.dims : null;
+    const trs = [];
+    for (let i = 0; i < 6; i++) trs.push({ x: i * 4, y: 0, z: 0, rotY: i, scale: 1 });
+    let meshes = [];
+    try { meshes = am.buildInstances(key, trs, { scale: 1 }); } catch (e) { out.buildErr = e.message; }
+    out.drawCalls = meshes.length;
+    out.instanceCounts = meshes.map((m) => m.count);
+    out.instanceOk = meshes.length > 0 && meshes.every((m) => m.count === 6);
+    out.steps.push('instances-ok');
+
+    // Hata yolu: olmayan anahtar null dönmeli (fallback), fırlatmamalı.
+    const missing = await am.loadKey('does.not.exist');
+    out.missingReturnsNull = missing === null;
+    out.steps.push('fallback-ok');
+    out.ok = out.ready > 0 && out.failed === 0 && out.instantiated && out.instanceOk && out.missingReturnsNull;
+  } catch (e) {
+    out.ok = false; out.error = e.message + '\n' + (e.stack || '');
+  }
+  document.getElementById('out').textContent = JSON.stringify(out, null, 2);
+  return out;
+};
+window.__ready = true;
+</script>
+</body>
+</html>

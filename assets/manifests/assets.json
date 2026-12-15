@@ -1,0 +1,2424 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-14T18:37:29.230Z",
+  "basePath": "assets/",
+  "generator": "tools/build-glb-assets.mjs",
+  "licenses": {
+    "Kenney Pirate Kit": {
+      "license": "CC0-1.0",
+      "url": "https://kenney.nl/assets/pirate-kit",
+      "file": "assets/models/_licenses/License-PirateKit.txt"
+    },
+    "Kenney Nature Kit": {
+      "license": "CC0-1.0",
+      "url": "https://kenney.nl/assets/nature-kit",
+      "file": "assets/models/_licenses/License-NatureKit.txt"
+    },
+    "Kenney City Kit Industrial": {
+      "license": "CC0-1.0",
+      "url": "https://kenney.nl/assets/city-kit-industrial",
+      "file": "assets/models/_licenses/License-city-kit-industrial.txt"
+    },
+    "Kenney Modular Cave Kit": {
+      "license": "CC0-1.0",
+      "url": "https://kenney.nl/assets/modular-cave-kit",
+      "file": "assets/models/_licenses/License-modular-cave-kit.txt"
+    },
+    "Kenney Mini Shop": {
+      "license": "CC0-1.0",
+      "url": "https://kenney.nl/assets/mini-shop",
+      "file": "assets/models/_licenses/License-mini-shop.txt"
+    },
+    "Kenney Survival Kit": {
+      "license": "CC0-1.0",
+      "url": "https://kenney.nl/assets/survival-kit",
+      "file": "assets/models/_licenses/License-survival-kit.txt"
+    },
+    "Kenney Animated Characters": {
+      "license": "CC0-1.0",
+      "url": "https://kenney.nl/assets/animated-characters-protagonists",
+      "file": "assets/models/_licenses/License-animated-characters-protagonists.txt"
+    },
+    "Project Fleet (self-generated)": {
+      "license": "Project-owned",
+      "note": "fleet-models.js prosedürel modellerinden üretildi; üçüncü taraf lisans gerektirmez."
+    }
+  },
+  "counts": {
+    "models": 190,
+    "roles": 47,
+    "missing": 5,
+    "embeddedTextures": 119,
+    "failed": 0
+  },
+  "models": {
+    "pirate.ship-small": {
+      "file": "assets/models/ships/ship-small.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 126440,
+      "embeddedTexture": true
+    },
+    "pirate.ship-medium": {
+      "file": "assets/models/ships/ship-medium.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 154884,
+      "embeddedTexture": true
+    },
+    "pirate.ship-large": {
+      "file": "assets/models/ships/ship-large.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 165728,
+      "embeddedTexture": true
+    },
+    "pirate.ship-pirate-small": {
+      "file": "assets/models/ships/ship-pirate-small.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 141468,
+      "embeddedTexture": true
+    },
+    "pirate.ship-pirate-medium": {
+      "file": "assets/models/ships/ship-pirate-medium.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 176328,
+      "embeddedTexture": true
+    },
+    "pirate.ship-pirate-large": {
+      "file": "assets/models/ships/ship-pirate-large.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 187156,
+      "embeddedTexture": true
+    },
+    "pirate.ship-ghost": {
+      "file": "assets/models/ships/ship-ghost.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 165636,
+      "embeddedTexture": true
+    },
+    "pirate.ship-wreck": {
+      "file": "assets/models/ships/ship-wreck.glb",
+      "category": "ships",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 233312,
+      "embeddedTexture": true
+    },
+    "pirate.structure-platform-dock": {
+      "file": "assets/models/ports/structure-platform-dock.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 43432,
+      "embeddedTexture": true
+    },
+    "pirate.structure-platform-dock-small": {
+      "file": "assets/models/ports/structure-platform-dock-small.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 42252,
+      "embeddedTexture": true
+    },
+    "pirate.structure-platform": {
+      "file": "assets/models/ports/structure-platform.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 34344,
+      "embeddedTexture": true
+    },
+    "pirate.structure-platform-small": {
+      "file": "assets/models/ports/structure-platform-small.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 33164,
+      "embeddedTexture": true
+    },
+    "pirate.structure-roof": {
+      "file": "assets/models/ports/structure-roof.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 44576,
+      "embeddedTexture": true
+    },
+    "pirate.structure": {
+      "file": "assets/models/ports/structure.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 38084,
+      "embeddedTexture": true
+    },
+    "pirate.structure-fence": {
+      "file": "assets/models/ports/structure-fence.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 45844,
+      "embeddedTexture": true
+    },
+    "pirate.structure-fence-sides": {
+      "file": "assets/models/ports/structure-fence-sides.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 54524,
+      "embeddedTexture": true
+    },
+    "pirate.crate": {
+      "file": "assets/models/ports/crate.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 19312,
+      "embeddedTexture": true
+    },
+    "pirate.crate-bottles": {
+      "file": "assets/models/ports/crate-bottles.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 68672,
+      "embeddedTexture": true
+    },
+    "pirate.barrel": {
+      "file": "assets/models/ports/barrel.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 24176,
+      "embeddedTexture": true
+    },
+    "pirate.chest": {
+      "file": "assets/models/ports/chest.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 35244,
+      "embeddedTexture": true
+    },
+    "pirate.bottle": {
+      "file": "assets/models/ports/bottle.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 23896,
+      "embeddedTexture": true
+    },
+    "pirate.bottle-large": {
+      "file": "assets/models/ports/bottle-large.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 22328,
+      "embeddedTexture": true
+    },
+    "pirate.cannon": {
+      "file": "assets/models/ports/cannon.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 34024,
+      "embeddedTexture": true
+    },
+    "pirate.cannon-mobile": {
+      "file": "assets/models/ports/cannon-mobile.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 53820,
+      "embeddedTexture": true
+    },
+    "pirate.cannon-ball": {
+      "file": "assets/models/ports/cannon-ball.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 17292,
+      "embeddedTexture": true
+    },
+    "pirate.tower-base": {
+      "file": "assets/models/ports/tower-base.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 15872,
+      "embeddedTexture": true
+    },
+    "pirate.tower-base-door": {
+      "file": "assets/models/ports/tower-base-door.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 22680,
+      "embeddedTexture": true
+    },
+    "pirate.tower-middle": {
+      "file": "assets/models/ports/tower-middle.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 31204,
+      "embeddedTexture": true
+    },
+    "pirate.tower-middle-windows": {
+      "file": "assets/models/ports/tower-middle-windows.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 33276,
+      "embeddedTexture": true
+    },
+    "pirate.tower-roof": {
+      "file": "assets/models/ports/tower-roof.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 21868,
+      "embeddedTexture": true
+    },
+    "pirate.tower-top": {
+      "file": "assets/models/ports/tower-top.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 39568,
+      "embeddedTexture": true
+    },
+    "pirate.tower-complete-small": {
+      "file": "assets/models/ports/tower-complete-small.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 68500,
+      "embeddedTexture": true
+    },
+    "pirate.tower-complete-large": {
+      "file": "assets/models/ports/tower-complete-large.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 64748,
+      "embeddedTexture": true
+    },
+    "pirate.tower-watch": {
+      "file": "assets/models/ports/tower-watch.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 31764,
+      "embeddedTexture": true
+    },
+    "pirate.flag": {
+      "file": "assets/models/ports/flag.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 25276,
+      "embeddedTexture": true
+    },
+    "pirate.flag-pennant": {
+      "file": "assets/models/ports/flag-pennant.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 23732,
+      "embeddedTexture": true
+    },
+    "pirate.flag-high": {
+      "file": "assets/models/ports/flag-high.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 25292,
+      "embeddedTexture": true
+    },
+    "pirate.flag-pirate": {
+      "file": "assets/models/ports/flag-pirate.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 25296,
+      "embeddedTexture": true
+    },
+    "pirate.flag-pirate-high": {
+      "file": "assets/models/ports/flag-pirate-high.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 25312,
+      "embeddedTexture": true
+    },
+    "pirate.mast": {
+      "file": "assets/models/ports/mast.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 40852,
+      "embeddedTexture": true
+    },
+    "pirate.mast-ropes": {
+      "file": "assets/models/ports/mast-ropes.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 46192,
+      "embeddedTexture": true
+    },
+    "pirate.tool-paddle": {
+      "file": "assets/models/ports/tool-paddle.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 16952,
+      "embeddedTexture": true
+    },
+    "pirate.tool-shovel": {
+      "file": "assets/models/ports/tool-shovel.glb",
+      "category": "ports",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 26236,
+      "embeddedTexture": true
+    },
+    "pirate.palm-bend": {
+      "file": "assets/models/vegetation/palm-bend.glb",
+      "category": "vegetation",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 46624,
+      "embeddedTexture": true
+    },
+    "pirate.palm-straight": {
+      "file": "assets/models/vegetation/palm-straight.glb",
+      "category": "vegetation",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 46624,
+      "embeddedTexture": true
+    },
+    "pirate.palm-detailed-bend": {
+      "file": "assets/models/vegetation/palm-detailed-bend.glb",
+      "category": "vegetation",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 62112,
+      "embeddedTexture": true
+    },
+    "pirate.palm-detailed-straight": {
+      "file": "assets/models/vegetation/palm-detailed-straight.glb",
+      "category": "vegetation",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 62008,
+      "embeddedTexture": true
+    },
+    "pirate.grass": {
+      "file": "assets/models/vegetation/grass.glb",
+      "category": "vegetation",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 19056,
+      "embeddedTexture": true
+    },
+    "pirate.grass-patch": {
+      "file": "assets/models/vegetation/grass-patch.glb",
+      "category": "vegetation",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 48736,
+      "embeddedTexture": true
+    },
+    "pirate.grass-plant": {
+      "file": "assets/models/vegetation/grass-plant.glb",
+      "category": "vegetation",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 24492,
+      "embeddedTexture": true
+    },
+    "pirate.rocks-a": {
+      "file": "assets/models/rocks/rocks-a.glb",
+      "category": "rocks",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 37744,
+      "embeddedTexture": true
+    },
+    "pirate.rocks-b": {
+      "file": "assets/models/rocks/rocks-b.glb",
+      "category": "rocks",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 41412,
+      "embeddedTexture": true
+    },
+    "pirate.rocks-c": {
+      "file": "assets/models/rocks/rocks-c.glb",
+      "category": "rocks",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 34672,
+      "embeddedTexture": true
+    },
+    "pirate.rocks-sand-a": {
+      "file": "assets/models/rocks/rocks-sand-a.glb",
+      "category": "rocks",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 67144,
+      "embeddedTexture": true
+    },
+    "pirate.rocks-sand-b": {
+      "file": "assets/models/rocks/rocks-sand-b.glb",
+      "category": "rocks",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 63508,
+      "embeddedTexture": true
+    },
+    "pirate.rocks-sand-c": {
+      "file": "assets/models/rocks/rocks-sand-c.glb",
+      "category": "rocks",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 56720,
+      "embeddedTexture": true
+    },
+    "pirate.patch-grass": {
+      "file": "assets/models/environment/patch-grass.glb",
+      "category": "environment",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 18512,
+      "embeddedTexture": true
+    },
+    "pirate.patch-sand": {
+      "file": "assets/models/environment/patch-sand.glb",
+      "category": "environment",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 20312,
+      "embeddedTexture": true
+    },
+    "pirate.patch-grass-foliage": {
+      "file": "assets/models/environment/patch-grass-foliage.glb",
+      "category": "environment",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 40804,
+      "embeddedTexture": true
+    },
+    "pirate.patch-sand-foliage": {
+      "file": "assets/models/environment/patch-sand-foliage.glb",
+      "category": "environment",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 73104,
+      "embeddedTexture": true
+    },
+    "pirate.hole": {
+      "file": "assets/models/environment/hole.glb",
+      "category": "environment",
+      "source": "Kenney Pirate Kit",
+      "license": "CC0-1.0",
+      "bytes": 38268,
+      "embeddedTexture": true
+    },
+    "nature.tree_palm": {
+      "file": "assets/models/vegetation/tree_palm.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 13616,
+      "embeddedTexture": false
+    },
+    "nature.tree_palmTall": {
+      "file": "assets/models/vegetation/tree_palmTall.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 15592,
+      "embeddedTexture": false
+    },
+    "nature.tree_palmShort": {
+      "file": "assets/models/vegetation/tree_palmShort.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 15596,
+      "embeddedTexture": false
+    },
+    "nature.tree_palmBend": {
+      "file": "assets/models/vegetation/tree_palmBend.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 14820,
+      "embeddedTexture": false
+    },
+    "nature.tree_palmDetailedShort": {
+      "file": "assets/models/vegetation/tree_palmDetailedShort.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 28212,
+      "embeddedTexture": false
+    },
+    "nature.tree_palmDetailedTall": {
+      "file": "assets/models/vegetation/tree_palmDetailedTall.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 28204,
+      "embeddedTexture": false
+    },
+    "nature.tree_pineTallA": {
+      "file": "assets/models/vegetation/tree_pineTallA.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7200,
+      "embeddedTexture": false
+    },
+    "nature.tree_pineRoundA": {
+      "file": "assets/models/vegetation/tree_pineRoundA.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 14488,
+      "embeddedTexture": false
+    },
+    "nature.tree_oak": {
+      "file": "assets/models/vegetation/tree_oak.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 14644,
+      "embeddedTexture": false
+    },
+    "nature.tree_default": {
+      "file": "assets/models/vegetation/tree_default.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 9428,
+      "embeddedTexture": false
+    },
+    "nature.tree_detailed": {
+      "file": "assets/models/vegetation/tree_detailed.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 31412,
+      "embeddedTexture": false
+    },
+    "nature.tree_fat": {
+      "file": "assets/models/vegetation/tree_fat.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 5576,
+      "embeddedTexture": false
+    },
+    "nature.tree_thin": {
+      "file": "assets/models/vegetation/tree_thin.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 17200,
+      "embeddedTexture": false
+    },
+    "nature.tree_small": {
+      "file": "assets/models/vegetation/tree_small.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 6500,
+      "embeddedTexture": false
+    },
+    "nature.tree_blocks": {
+      "file": "assets/models/vegetation/tree_blocks.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 10128,
+      "embeddedTexture": false
+    },
+    "nature.plant_bush": {
+      "file": "assets/models/vegetation/plant_bush.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 4396,
+      "embeddedTexture": false
+    },
+    "nature.plant_bushLarge": {
+      "file": "assets/models/vegetation/plant_bushLarge.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 6436,
+      "embeddedTexture": false
+    },
+    "nature.plant_bushSmall": {
+      "file": "assets/models/vegetation/plant_bushSmall.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3212,
+      "embeddedTexture": false
+    },
+    "nature.plant_flatShort": {
+      "file": "assets/models/vegetation/plant_flatShort.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3936,
+      "embeddedTexture": false
+    },
+    "nature.plant_flatTall": {
+      "file": "assets/models/vegetation/plant_flatTall.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3480,
+      "embeddedTexture": false
+    },
+    "nature.flower_redA": {
+      "file": "assets/models/vegetation/flower_redA.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7104,
+      "embeddedTexture": false
+    },
+    "nature.flower_yellowA": {
+      "file": "assets/models/vegetation/flower_yellowA.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7120,
+      "embeddedTexture": false
+    },
+    "nature.flower_purpleA": {
+      "file": "assets/models/vegetation/flower_purpleA.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7112,
+      "embeddedTexture": false
+    },
+    "nature.mushroom_red": {
+      "file": "assets/models/vegetation/mushroom_red.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 6364,
+      "embeddedTexture": false
+    },
+    "nature.mushroom_tan": {
+      "file": "assets/models/vegetation/mushroom_tan.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 5804,
+      "embeddedTexture": false
+    },
+    "nature.cactus_short": {
+      "file": "assets/models/vegetation/cactus_short.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 8844,
+      "embeddedTexture": false
+    },
+    "nature.cactus_tall": {
+      "file": "assets/models/vegetation/cactus_tall.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 9668,
+      "embeddedTexture": false
+    },
+    "nature.grass_large": {
+      "file": "assets/models/vegetation/grass_large.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 18504,
+      "embeddedTexture": false
+    },
+    "nature.grass_leafs": {
+      "file": "assets/models/vegetation/grass_leafs.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 4608,
+      "embeddedTexture": false
+    },
+    "nature.log": {
+      "file": "assets/models/vegetation/log.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 14288,
+      "embeddedTexture": false
+    },
+    "nature.log_large": {
+      "file": "assets/models/vegetation/log_large.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7924,
+      "embeddedTexture": false
+    },
+    "nature.log_stack": {
+      "file": "assets/models/vegetation/log_stack.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 10896,
+      "embeddedTexture": false
+    },
+    "nature.lily_small": {
+      "file": "assets/models/vegetation/lily_small.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 5664,
+      "embeddedTexture": false
+    },
+    "nature.lily_large": {
+      "file": "assets/models/vegetation/lily_large.glb",
+      "category": "vegetation",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 8044,
+      "embeddedTexture": false
+    },
+    "nature.rock_largeA": {
+      "file": "assets/models/rocks/rock_largeA.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7552,
+      "embeddedTexture": false
+    },
+    "nature.rock_largeB": {
+      "file": "assets/models/rocks/rock_largeB.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 8560,
+      "embeddedTexture": false
+    },
+    "nature.rock_largeC": {
+      "file": "assets/models/rocks/rock_largeC.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7004,
+      "embeddedTexture": false
+    },
+    "nature.rock_largeD": {
+      "file": "assets/models/rocks/rock_largeD.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7992,
+      "embeddedTexture": false
+    },
+    "nature.rock_smallA": {
+      "file": "assets/models/rocks/rock_smallA.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3044,
+      "embeddedTexture": false
+    },
+    "nature.rock_smallB": {
+      "file": "assets/models/rocks/rock_smallB.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3528,
+      "embeddedTexture": false
+    },
+    "nature.rock_smallC": {
+      "file": "assets/models/rocks/rock_smallC.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3044,
+      "embeddedTexture": false
+    },
+    "nature.rock_smallD": {
+      "file": "assets/models/rocks/rock_smallD.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 4012,
+      "embeddedTexture": false
+    },
+    "nature.rock_tallA": {
+      "file": "assets/models/rocks/rock_tallA.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 12072,
+      "embeddedTexture": false
+    },
+    "nature.rock_tallB": {
+      "file": "assets/models/rocks/rock_tallB.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 14060,
+      "embeddedTexture": false
+    },
+    "nature.rock_tallC": {
+      "file": "assets/models/rocks/rock_tallC.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 5184,
+      "embeddedTexture": false
+    },
+    "nature.stone_largeA": {
+      "file": "assets/models/rocks/stone_largeA.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7124,
+      "embeddedTexture": false
+    },
+    "nature.stone_largeB": {
+      "file": "assets/models/rocks/stone_largeB.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 8132,
+      "embeddedTexture": false
+    },
+    "nature.stone_smallA": {
+      "file": "assets/models/rocks/stone_smallA.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 2620,
+      "embeddedTexture": false
+    },
+    "nature.stone_smallB": {
+      "file": "assets/models/rocks/stone_smallB.glb",
+      "category": "rocks",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3100,
+      "embeddedTexture": false
+    },
+    "nature.cliff_block_rock": {
+      "file": "assets/models/environment/cliff_block_rock.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 2776,
+      "embeddedTexture": false
+    },
+    "nature.cliff_stone": {
+      "file": "assets/models/environment/cliff_stone.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3560,
+      "embeddedTexture": false
+    },
+    "nature.cliff_rock": {
+      "file": "assets/models/environment/cliff_rock.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 3556,
+      "embeddedTexture": false
+    },
+    "nature.cliff_cave_rock": {
+      "file": "assets/models/environment/cliff_cave_rock.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 5480,
+      "embeddedTexture": false
+    },
+    "nature.cliff_top_rock": {
+      "file": "assets/models/environment/cliff_top_rock.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 5312,
+      "embeddedTexture": false
+    },
+    "nature.cliff_waterfall_rock": {
+      "file": "assets/models/environment/cliff_waterfall_rock.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 4488,
+      "embeddedTexture": false
+    },
+    "nature.ground_grass": {
+      "file": "assets/models/environment/ground_grass.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 1576,
+      "embeddedTexture": false
+    },
+    "nature.platform_beach": {
+      "file": "assets/models/environment/platform_beach.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 13204,
+      "embeddedTexture": false
+    },
+    "nature.platform_grass": {
+      "file": "assets/models/environment/platform_grass.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 12568,
+      "embeddedTexture": false
+    },
+    "nature.platform_stone": {
+      "file": "assets/models/environment/platform_stone.glb",
+      "category": "environment",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 13632,
+      "embeddedTexture": false
+    },
+    "nature.pot_large": {
+      "file": "assets/models/props/pot_large.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 6168,
+      "embeddedTexture": false
+    },
+    "nature.pot_small": {
+      "file": "assets/models/props/pot_small.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 7004,
+      "embeddedTexture": false
+    },
+    "nature.statue_column": {
+      "file": "assets/models/props/statue_column.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 10472,
+      "embeddedTexture": false
+    },
+    "nature.statue_obelisk": {
+      "file": "assets/models/props/statue_obelisk.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 4416,
+      "embeddedTexture": false
+    },
+    "nature.statue_head": {
+      "file": "assets/models/props/statue_head.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 14704,
+      "embeddedTexture": false
+    },
+    "nature.statue_ring": {
+      "file": "assets/models/props/statue_ring.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 6568,
+      "embeddedTexture": false
+    },
+    "nature.sign": {
+      "file": "assets/models/props/sign.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 5040,
+      "embeddedTexture": false
+    },
+    "nature.tent_detailedClosed": {
+      "file": "assets/models/props/tent_detailedClosed.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 15460,
+      "embeddedTexture": false
+    },
+    "nature.tent_smallClosed": {
+      "file": "assets/models/props/tent_smallClosed.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 13200,
+      "embeddedTexture": false
+    },
+    "nature.campfire_logs": {
+      "file": "assets/models/props/campfire_logs.glb",
+      "category": "props",
+      "source": "Kenney Nature Kit",
+      "license": "CC0-1.0",
+      "bytes": 9284,
+      "embeddedTexture": false
+    },
+    "city.building-a": {
+      "file": "assets/models/port_buildings/city-building-a.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 189336,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-b": {
+      "file": "assets/models/port_buildings/city-building-b.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 224060,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-c": {
+      "file": "assets/models/port_buildings/city-building-c.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 187868,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-d": {
+      "file": "assets/models/port_buildings/city-building-d.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 112792,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-e": {
+      "file": "assets/models/port_buildings/city-building-e.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 141416,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-f": {
+      "file": "assets/models/port_buildings/city-building-f.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 146940,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-g": {
+      "file": "assets/models/port_buildings/city-building-g.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 118960,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-h": {
+      "file": "assets/models/port_buildings/city-building-h.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 75664,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-i": {
+      "file": "assets/models/port_buildings/city-building-i.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 85868,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-j": {
+      "file": "assets/models/port_buildings/city-building-j.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 92812,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-k": {
+      "file": "assets/models/port_buildings/city-building-k.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 77492,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-l": {
+      "file": "assets/models/port_buildings/city-building-l.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 174448,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-m": {
+      "file": "assets/models/port_buildings/city-building-m.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 150940,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-n": {
+      "file": "assets/models/port_buildings/city-building-n.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 121280,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-o": {
+      "file": "assets/models/port_buildings/city-building-o.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 88572,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-p": {
+      "file": "assets/models/port_buildings/city-building-p.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 115776,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-q": {
+      "file": "assets/models/port_buildings/city-building-q.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 193268,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-r": {
+      "file": "assets/models/port_buildings/city-building-r.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 185080,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-s": {
+      "file": "assets/models/port_buildings/city-building-s.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 93208,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.building-t": {
+      "file": "assets/models/port_buildings/city-building-t.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 151920,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.shipping-container-a": {
+      "file": "assets/models/port_buildings/city-shipping-container-a.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 48648,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.shipping-container-b": {
+      "file": "assets/models/port_buildings/city-shipping-container-b.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 49072,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.shipping-container-c": {
+      "file": "assets/models/port_buildings/city-shipping-container-c.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 48648,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.water-tower": {
+      "file": "assets/models/port_buildings/city-water-tower.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 105848,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.detail-tank": {
+      "file": "assets/models/port_buildings/city-detail-tank.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 43456,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.chimney-medium": {
+      "file": "assets/models/port_buildings/city-chimney-medium.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 27032,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "city.windmill": {
+      "file": "assets/models/port_buildings/city-windmill.glb",
+      "category": "port_buildings",
+      "source": "Kenney City Kit Industrial",
+      "license": "CC0-1.0",
+      "bytes": 58284,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "cave.gate-rock": {
+      "file": "assets/models/caves/cave-gate-rock.glb",
+      "category": "caves",
+      "source": "Kenney Modular Cave Kit",
+      "license": "CC0-1.0",
+      "bytes": 59528,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "cave.gate": {
+      "file": "assets/models/caves/cave-gate.glb",
+      "category": "caves",
+      "source": "Kenney Modular Cave Kit",
+      "license": "CC0-1.0",
+      "bytes": 81628,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "cave.room-large": {
+      "file": "assets/models/caves/cave-room-large.glb",
+      "category": "caves",
+      "source": "Kenney Modular Cave Kit",
+      "license": "CC0-1.0",
+      "bytes": 832788,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "cave.room-small": {
+      "file": "assets/models/caves/cave-room-small.glb",
+      "category": "caves",
+      "source": "Kenney Modular Cave Kit",
+      "license": "CC0-1.0",
+      "bytes": 374352,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "cave.room-corner": {
+      "file": "assets/models/caves/cave-room-corner.glb",
+      "category": "caves",
+      "source": "Kenney Modular Cave Kit",
+      "license": "CC0-1.0",
+      "bytes": 390852,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "cave.corridor": {
+      "file": "assets/models/caves/cave-corridor.glb",
+      "category": "caves",
+      "source": "Kenney Modular Cave Kit",
+      "license": "CC0-1.0",
+      "bytes": 114364,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.display-fruit": {
+      "file": "assets/models/shop/shop-display-fruit.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 100240,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.display-flowers": {
+      "file": "assets/models/shop/shop-display-flowers.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 198804,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.display-bread": {
+      "file": "assets/models/shop/shop-display-bread.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 83396,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.shelf-boxes": {
+      "file": "assets/models/shop/shop-shelf-boxes.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 115444,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.shelf-bags": {
+      "file": "assets/models/shop/shop-shelf-bags.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 135228,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.shelf-end": {
+      "file": "assets/models/shop/shop-shelf-end.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 92024,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.shopping-cart": {
+      "file": "assets/models/shop/shop-shopping-cart.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 81380,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.hand-truck": {
+      "file": "assets/models/shop/shop-hand-truck.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 70016,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.cash-register": {
+      "file": "assets/models/shop/shop-cash-register.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 69504,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "shop.column": {
+      "file": "assets/models/shop/shop-column.glb",
+      "category": "shop",
+      "source": "Kenney Mini Shop",
+      "license": "CC0-1.0",
+      "bytes": 56904,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.tool-axe": {
+      "file": "assets/models/tools/survival-tool-axe.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 16072,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.tool-axe-upgraded": {
+      "file": "assets/models/tools/survival-tool-axe-upgraded.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 20588,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.tool-pickaxe": {
+      "file": "assets/models/tools/survival-tool-pickaxe.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 15612,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.tool-pickaxe-upgraded": {
+      "file": "assets/models/tools/survival-tool-pickaxe-upgraded.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 18628,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.tool-shovel": {
+      "file": "assets/models/tools/survival-tool-shovel.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 19116,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.tool-hammer": {
+      "file": "assets/models/tools/survival-tool-hammer.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 13984,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.workbench": {
+      "file": "assets/models/tools/survival-workbench.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 33496,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.workbench-anvil": {
+      "file": "assets/models/tools/survival-workbench-anvil.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 37524,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.campfire-fishing-stand": {
+      "file": "assets/models/tools/survival-campfire-fishing-stand.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 17652,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.resource-wood": {
+      "file": "assets/models/tools/survival-resource-wood.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 14736,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.resource-stone": {
+      "file": "assets/models/tools/survival-resource-stone.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 12928,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.resource-planks": {
+      "file": "assets/models/tools/survival-resource-planks.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 16344,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.bucket": {
+      "file": "assets/models/tools/survival-bucket.glb",
+      "category": "tools",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 15288,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.fish": {
+      "file": "assets/models/fish/survival-fish.glb",
+      "category": "fish",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 39156,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "survival.fish-large": {
+      "file": "assets/models/fish/survival-fish-large.glb",
+      "category": "fish",
+      "source": "Kenney Survival Kit",
+      "license": "CC0-1.0",
+      "bytes": 39196,
+      "embeddedTexture": true,
+      "animated": false
+    },
+    "chars.idle": {
+      "file": "assets/models/characters/chars-idle.glb",
+      "category": "characters",
+      "source": "Kenney Animated Characters",
+      "license": "CC0-1.0",
+      "bytes": 161200,
+      "embeddedTexture": false,
+      "animated": true
+    },
+    "chars.walk": {
+      "file": "assets/models/characters/chars-walk.glb",
+      "category": "characters",
+      "source": "Kenney Animated Characters",
+      "license": "CC0-1.0",
+      "bytes": 167232,
+      "embeddedTexture": false,
+      "animated": true
+    }
+  },
+  "roles": {
+    "veg.palm": {
+      "id": "veg.palm",
+      "category": "vegetation",
+      "variants": [
+        "pirate.palm-detailed-straight",
+        "pirate.palm-detailed-bend",
+        "pirate.palm-straight",
+        "pirate.palm-bend",
+        "nature.tree_palm",
+        "nature.tree_palmTall",
+        "nature.tree_palmDetailedTall"
+      ],
+      "lods": {
+        "low": "pirate.palm-detailed-straight",
+        "medium": "pirate.palm-detailed-straight",
+        "high": "pirate.palm-detailed-straight",
+        "ultra": "pirate.palm-detailed-straight"
+      },
+      "note": ""
+    },
+    "veg.tree": {
+      "id": "veg.tree",
+      "category": "vegetation",
+      "variants": [
+        "nature.tree_oak",
+        "nature.tree_default",
+        "nature.tree_detailed",
+        "nature.tree_fat",
+        "nature.tree_thin",
+        "nature.tree_small"
+      ],
+      "lods": {
+        "low": "nature.tree_oak",
+        "medium": "nature.tree_oak",
+        "high": "nature.tree_oak",
+        "ultra": "nature.tree_oak"
+      },
+      "note": ""
+    },
+    "veg.pine": {
+      "id": "veg.pine",
+      "category": "vegetation",
+      "variants": [
+        "nature.tree_pineTallA",
+        "nature.tree_pineRoundA"
+      ],
+      "lods": {
+        "low": "nature.tree_pineTallA",
+        "medium": "nature.tree_pineTallA",
+        "high": "nature.tree_pineTallA",
+        "ultra": "nature.tree_pineTallA"
+      },
+      "note": ""
+    },
+    "veg.bush": {
+      "id": "veg.bush",
+      "category": "vegetation",
+      "variants": [
+        "nature.plant_bush",
+        "nature.plant_bushLarge",
+        "nature.plant_bushSmall",
+        "nature.plant_flatShort",
+        "nature.plant_flatTall"
+      ],
+      "lods": {
+        "low": "nature.plant_bush",
+        "medium": "nature.plant_bush",
+        "high": "nature.plant_bush",
+        "ultra": "nature.plant_bush"
+      },
+      "note": ""
+    },
+    "veg.flower": {
+      "id": "veg.flower",
+      "category": "vegetation",
+      "variants": [
+        "nature.flower_redA",
+        "nature.flower_yellowA",
+        "nature.flower_purpleA"
+      ],
+      "lods": {
+        "low": "nature.flower_redA",
+        "medium": "nature.flower_redA",
+        "high": "nature.flower_redA",
+        "ultra": "nature.flower_redA"
+      },
+      "note": ""
+    },
+    "veg.cactus": {
+      "id": "veg.cactus",
+      "category": "vegetation",
+      "variants": [
+        "nature.cactus_short",
+        "nature.cactus_tall"
+      ],
+      "lods": {
+        "low": "nature.cactus_short",
+        "medium": "nature.cactus_short",
+        "high": "nature.cactus_short",
+        "ultra": "nature.cactus_short"
+      },
+      "note": ""
+    },
+    "veg.grass": {
+      "id": "veg.grass",
+      "category": "vegetation",
+      "variants": [
+        "pirate.grass",
+        "pirate.grass-patch",
+        "nature.grass_large",
+        "nature.grass_leafs"
+      ],
+      "lods": {
+        "low": "pirate.grass",
+        "medium": "pirate.grass",
+        "high": "pirate.grass",
+        "ultra": "pirate.grass"
+      },
+      "note": ""
+    },
+    "veg.log": {
+      "id": "veg.log",
+      "category": "vegetation",
+      "variants": [
+        "nature.log",
+        "nature.log_large",
+        "nature.log_stack"
+      ],
+      "lods": {
+        "low": "nature.log",
+        "medium": "nature.log",
+        "high": "nature.log",
+        "ultra": "nature.log"
+      },
+      "note": ""
+    },
+    "rock.cluster": {
+      "id": "rock.cluster",
+      "category": "rocks",
+      "variants": [
+        "pirate.rocks-a",
+        "pirate.rocks-b",
+        "pirate.rocks-c"
+      ],
+      "lods": {
+        "low": "pirate.rocks-a",
+        "medium": "pirate.rocks-a",
+        "high": "pirate.rocks-a",
+        "ultra": "pirate.rocks-a"
+      },
+      "note": ""
+    },
+    "rock.beach": {
+      "id": "rock.beach",
+      "category": "rocks",
+      "variants": [
+        "pirate.rocks-sand-a",
+        "pirate.rocks-sand-b",
+        "pirate.rocks-sand-c"
+      ],
+      "lods": {
+        "low": "pirate.rocks-sand-a",
+        "medium": "pirate.rocks-sand-a",
+        "high": "pirate.rocks-sand-a",
+        "ultra": "pirate.rocks-sand-a"
+      },
+      "note": ""
+    },
+    "rock.large": {
+      "id": "rock.large",
+      "category": "rocks",
+      "variants": [
+        "nature.rock_largeA",
+        "nature.rock_largeB",
+        "nature.rock_largeC",
+        "nature.rock_largeD"
+      ],
+      "lods": {
+        "low": "nature.rock_largeA",
+        "medium": "nature.rock_largeA",
+        "high": "nature.rock_largeA",
+        "ultra": "nature.rock_largeA"
+      },
+      "note": ""
+    },
+    "rock.small": {
+      "id": "rock.small",
+      "category": "rocks",
+      "variants": [
+        "nature.rock_smallA",
+        "nature.rock_smallB",
+        "nature.rock_smallC",
+        "nature.rock_smallD"
+      ],
+      "lods": {
+        "low": "nature.rock_smallA",
+        "medium": "nature.rock_smallA",
+        "high": "nature.rock_smallA",
+        "ultra": "nature.rock_smallA"
+      },
+      "note": ""
+    },
+    "rock.tall": {
+      "id": "rock.tall",
+      "category": "rocks",
+      "variants": [
+        "nature.rock_tallA",
+        "nature.rock_tallB",
+        "nature.rock_tallC"
+      ],
+      "lods": {
+        "low": "nature.rock_tallA",
+        "medium": "nature.rock_tallA",
+        "high": "nature.rock_tallA",
+        "ultra": "nature.rock_tallA"
+      },
+      "note": ""
+    },
+    "rock.stone": {
+      "id": "rock.stone",
+      "category": "rocks",
+      "variants": [
+        "nature.stone_largeA",
+        "nature.stone_largeB",
+        "nature.stone_smallA",
+        "nature.stone_smallB"
+      ],
+      "lods": {
+        "low": "nature.stone_largeA",
+        "medium": "nature.stone_largeA",
+        "high": "nature.stone_largeA",
+        "ultra": "nature.stone_largeA"
+      },
+      "note": ""
+    },
+    "port.dock": {
+      "id": "port.dock",
+      "category": "ports",
+      "variants": [
+        "pirate.structure-platform-dock",
+        "pirate.structure-platform-dock-small"
+      ],
+      "lods": {
+        "low": "pirate.structure-platform-dock",
+        "medium": "pirate.structure-platform-dock",
+        "high": "pirate.structure-platform-dock",
+        "ultra": "pirate.structure-platform-dock"
+      },
+      "note": ""
+    },
+    "port.platform": {
+      "id": "port.platform",
+      "category": "ports",
+      "variants": [
+        "pirate.structure-platform",
+        "pirate.structure-platform-small"
+      ],
+      "lods": {
+        "low": "pirate.structure-platform",
+        "medium": "pirate.structure-platform",
+        "high": "pirate.structure-platform",
+        "ultra": "pirate.structure-platform"
+      },
+      "note": ""
+    },
+    "port.barrel": {
+      "id": "port.barrel",
+      "category": "ports",
+      "variants": [
+        "pirate.barrel"
+      ],
+      "lods": {
+        "low": "pirate.barrel",
+        "medium": "pirate.barrel",
+        "high": "pirate.barrel",
+        "ultra": "pirate.barrel"
+      },
+      "note": ""
+    },
+    "port.crate": {
+      "id": "port.crate",
+      "category": "ports",
+      "variants": [
+        "pirate.crate",
+        "pirate.crate-bottles"
+      ],
+      "lods": {
+        "low": "pirate.crate",
+        "medium": "pirate.crate",
+        "high": "pirate.crate",
+        "ultra": "pirate.crate"
+      },
+      "note": ""
+    },
+    "port.chest": {
+      "id": "port.chest",
+      "category": "ports",
+      "variants": [
+        "pirate.chest"
+      ],
+      "lods": {
+        "low": "pirate.chest",
+        "medium": "pirate.chest",
+        "high": "pirate.chest",
+        "ultra": "pirate.chest"
+      },
+      "note": ""
+    },
+    "port.bottle": {
+      "id": "port.bottle",
+      "category": "ports",
+      "variants": [
+        "pirate.bottle",
+        "pirate.bottle-large"
+      ],
+      "lods": {
+        "low": "pirate.bottle",
+        "medium": "pirate.bottle",
+        "high": "pirate.bottle",
+        "ultra": "pirate.bottle"
+      },
+      "note": ""
+    },
+    "port.tower": {
+      "id": "port.tower",
+      "category": "ports",
+      "variants": [
+        "pirate.tower-complete-small",
+        "pirate.tower-complete-large",
+        "pirate.tower-watch"
+      ],
+      "lods": {
+        "low": "pirate.tower-complete-small",
+        "medium": "pirate.tower-complete-small",
+        "high": "pirate.tower-complete-small",
+        "ultra": "pirate.tower-complete-small"
+      },
+      "note": ""
+    },
+    "port.towerPart": {
+      "id": "port.towerPart",
+      "category": "ports",
+      "variants": [
+        "pirate.tower-base",
+        "pirate.tower-middle",
+        "pirate.tower-roof",
+        "pirate.tower-top"
+      ],
+      "lods": {
+        "low": "pirate.tower-base",
+        "medium": "pirate.tower-base",
+        "high": "pirate.tower-base",
+        "ultra": "pirate.tower-base"
+      },
+      "note": ""
+    },
+    "port.flag": {
+      "id": "port.flag",
+      "category": "ports",
+      "variants": [
+        "pirate.flag-pirate",
+        "pirate.flag-pirate-high",
+        "pirate.flag",
+        "pirate.flag-high"
+      ],
+      "lods": {
+        "low": "pirate.flag-pirate",
+        "medium": "pirate.flag-pirate",
+        "high": "pirate.flag-pirate",
+        "ultra": "pirate.flag-pirate"
+      },
+      "note": ""
+    },
+    "port.cannon": {
+      "id": "port.cannon",
+      "category": "ports",
+      "variants": [
+        "pirate.cannon",
+        "pirate.cannon-mobile"
+      ],
+      "lods": {
+        "low": "pirate.cannon",
+        "medium": "pirate.cannon",
+        "high": "pirate.cannon",
+        "ultra": "pirate.cannon"
+      },
+      "note": ""
+    },
+    "prop.pot": {
+      "id": "prop.pot",
+      "category": "props",
+      "variants": [
+        "nature.pot_large",
+        "nature.pot_small"
+      ],
+      "lods": {
+        "low": "nature.pot_large",
+        "medium": "nature.pot_large",
+        "high": "nature.pot_large",
+        "ultra": "nature.pot_large"
+      },
+      "note": ""
+    },
+    "prop.statue": {
+      "id": "prop.statue",
+      "category": "props",
+      "variants": [
+        "nature.statue_column",
+        "nature.statue_obelisk",
+        "nature.statue_ring"
+      ],
+      "lods": {
+        "low": "nature.statue_column",
+        "medium": "nature.statue_column",
+        "high": "nature.statue_column",
+        "ultra": "nature.statue_column"
+      },
+      "note": ""
+    },
+    "prop.sign": {
+      "id": "prop.sign",
+      "category": "props",
+      "variants": [
+        "nature.sign"
+      ],
+      "lods": {
+        "low": "nature.sign",
+        "medium": "nature.sign",
+        "high": "nature.sign",
+        "ultra": "nature.sign"
+      },
+      "note": ""
+    },
+    "prop.tent": {
+      "id": "prop.tent",
+      "category": "props",
+      "variants": [
+        "nature.tent_detailedClosed",
+        "nature.tent_smallClosed"
+      ],
+      "lods": {
+        "low": "nature.tent_detailedClosed",
+        "medium": "nature.tent_detailedClosed",
+        "high": "nature.tent_detailedClosed",
+        "ultra": "nature.tent_detailedClosed"
+      },
+      "note": ""
+    },
+    "prop.campfire": {
+      "id": "prop.campfire",
+      "category": "props",
+      "variants": [
+        "nature.campfire_logs"
+      ],
+      "lods": {
+        "low": "nature.campfire_logs",
+        "medium": "nature.campfire_logs",
+        "high": "nature.campfire_logs",
+        "ultra": "nature.campfire_logs"
+      },
+      "note": ""
+    },
+    "env.patch": {
+      "id": "env.patch",
+      "category": "environment",
+      "variants": [
+        "pirate.patch-grass",
+        "pirate.patch-sand",
+        "pirate.patch-grass-foliage",
+        "pirate.patch-sand-foliage"
+      ],
+      "lods": {
+        "low": "pirate.patch-grass",
+        "medium": "pirate.patch-grass",
+        "high": "pirate.patch-grass",
+        "ultra": "pirate.patch-grass"
+      },
+      "note": ""
+    },
+    "env.cliff": {
+      "id": "env.cliff",
+      "category": "environment",
+      "variants": [
+        "nature.cliff_block_rock",
+        "nature.cliff_stone",
+        "nature.cliff_rock",
+        "nature.cliff_cave_rock"
+      ],
+      "lods": {
+        "low": "nature.cliff_block_rock",
+        "medium": "nature.cliff_block_rock",
+        "high": "nature.cliff_block_rock",
+        "ultra": "nature.cliff_block_rock"
+      },
+      "note": ""
+    },
+    "cave.entrance": {
+      "id": "cave.entrance",
+      "category": "caves",
+      "variants": [
+        "cave.gate-rock",
+        "cave.gate"
+      ],
+      "lods": {
+        "low": "cave.gate-rock",
+        "medium": "cave.gate-rock",
+        "high": "cave.gate-rock",
+        "ultra": "cave.gate-rock"
+      },
+      "note": "kaya mağara girişi"
+    },
+    "port.building": {
+      "id": "port.building",
+      "category": "port_buildings",
+      "variants": [
+        "city.building-a",
+        "city.building-b",
+        "city.building-c",
+        "city.building-d",
+        "city.building-e",
+        "city.building-f",
+        "city.building-g",
+        "city.building-h",
+        "city.building-i",
+        "city.building-j",
+        "city.building-k",
+        "city.building-l",
+        "city.building-m",
+        "city.building-n",
+        "city.building-o",
+        "city.building-p",
+        "city.building-q",
+        "city.building-r",
+        "city.building-s",
+        "city.building-t"
+      ],
+      "lods": {
+        "low": "city.building-a",
+        "medium": "city.building-a",
+        "high": "city.building-a",
+        "ultra": "city.building-a"
+      },
+      "note": ""
+    },
+    "port.container": {
+      "id": "port.container",
+      "category": "port_buildings",
+      "variants": [
+        "city.shipping-container-a",
+        "city.shipping-container-b",
+        "city.shipping-container-c"
+      ],
+      "lods": {
+        "low": "city.shipping-container-a",
+        "medium": "city.shipping-container-a",
+        "high": "city.shipping-container-a",
+        "ultra": "city.shipping-container-a"
+      },
+      "note": ""
+    },
+    "port.industrial": {
+      "id": "port.industrial",
+      "category": "port_buildings",
+      "variants": [
+        "city.water-tower",
+        "city.detail-tank",
+        "city.chimney-medium",
+        "city.windmill"
+      ],
+      "lods": {
+        "low": "city.water-tower",
+        "medium": "city.water-tower",
+        "high": "city.water-tower",
+        "ultra": "city.water-tower"
+      },
+      "note": ""
+    },
+    "market.goods": {
+      "id": "market.goods",
+      "category": "shop",
+      "variants": [
+        "shop.display-fruit",
+        "shop.display-flowers",
+        "shop.display-bread",
+        "shop.shelf-boxes",
+        "shop.shelf-bags"
+      ],
+      "lods": {
+        "low": "shop.display-fruit",
+        "medium": "shop.display-fruit",
+        "high": "shop.display-fruit",
+        "ultra": "shop.display-fruit"
+      },
+      "note": ""
+    },
+    "market.cart": {
+      "id": "market.cart",
+      "category": "shop",
+      "variants": [
+        "shop.shopping-cart",
+        "shop.hand-truck"
+      ],
+      "lods": {
+        "low": "shop.shopping-cart",
+        "medium": "shop.shopping-cart",
+        "high": "shop.shopping-cart",
+        "ultra": "shop.shopping-cart"
+      },
+      "note": ""
+    },
+    "prop.workbench": {
+      "id": "prop.workbench",
+      "category": "tools",
+      "variants": [
+        "survival.workbench",
+        "survival.workbench-anvil"
+      ],
+      "lods": {
+        "low": "survival.workbench",
+        "medium": "survival.workbench",
+        "high": "survival.workbench",
+        "ultra": "survival.workbench"
+      },
+      "note": ""
+    },
+    "prop.fishstand": {
+      "id": "prop.fishstand",
+      "category": "tools",
+      "variants": [
+        "survival.campfire-fishing-stand"
+      ],
+      "lods": {
+        "low": "survival.campfire-fishing-stand",
+        "medium": "survival.campfire-fishing-stand",
+        "high": "survival.campfire-fishing-stand",
+        "ultra": "survival.campfire-fishing-stand"
+      },
+      "note": ""
+    },
+    "fish.small": {
+      "id": "fish.small",
+      "category": "fish",
+      "variants": [
+        "survival.fish"
+      ],
+      "lods": {
+        "low": "survival.fish",
+        "medium": "survival.fish",
+        "high": "survival.fish",
+        "ultra": "survival.fish"
+      },
+      "note": ""
+    },
+    "fish.large": {
+      "id": "fish.large",
+      "category": "fish",
+      "variants": [
+        "survival.fish-large"
+      ],
+      "lods": {
+        "low": "survival.fish-large",
+        "medium": "survival.fish-large",
+        "high": "survival.fish-large",
+        "ultra": "survival.fish-large"
+      },
+      "note": ""
+    },
+    "tool.axe": {
+      "id": "tool.axe",
+      "category": "tools",
+      "variants": [
+        "survival.tool-axe",
+        "survival.tool-axe-upgraded"
+      ],
+      "lods": {
+        "low": "survival.tool-axe",
+        "medium": "survival.tool-axe",
+        "high": "survival.tool-axe",
+        "ultra": "survival.tool-axe"
+      },
+      "note": ""
+    },
+    "tool.pickaxe": {
+      "id": "tool.pickaxe",
+      "category": "tools",
+      "variants": [
+        "survival.tool-pickaxe",
+        "survival.tool-pickaxe-upgraded"
+      ],
+      "lods": {
+        "low": "survival.tool-pickaxe",
+        "medium": "survival.tool-pickaxe",
+        "high": "survival.tool-pickaxe",
+        "ultra": "survival.tool-pickaxe"
+      },
+      "note": ""
+    },
+    "tool.shovel": {
+      "id": "tool.shovel",
+      "category": "tools",
+      "variants": [
+        "survival.tool-shovel"
+      ],
+      "lods": {
+        "low": "survival.tool-shovel",
+        "medium": "survival.tool-shovel",
+        "high": "survival.tool-shovel",
+        "ultra": "survival.tool-shovel"
+      },
+      "note": ""
+    },
+    "tool.hammer": {
+      "id": "tool.hammer",
+      "category": "tools",
+      "variants": [
+        "survival.tool-hammer"
+      ],
+      "lods": {
+        "low": "survival.tool-hammer",
+        "medium": "survival.tool-hammer",
+        "high": "survival.tool-hammer",
+        "ultra": "survival.tool-hammer"
+      },
+      "note": ""
+    },
+    "npc.idle": {
+      "id": "npc.idle",
+      "category": "characters",
+      "variants": [
+        "chars.idle"
+      ],
+      "lods": {
+        "low": "chars.idle",
+        "medium": "chars.idle",
+        "high": "chars.idle",
+        "ultra": "chars.idle"
+      },
+      "note": "animasyonlu (idle)"
+    },
+    "npc.walk": {
+      "id": "npc.walk",
+      "category": "characters",
+      "variants": [
+        "chars.walk"
+      ],
+      "lods": {
+        "low": "chars.walk",
+        "medium": "chars.walk",
+        "high": "chars.walk",
+        "ultra": "chars.walk"
+      },
+      "note": "animasyonlu (walk)"
+    }
+  },
+  "missing": [
+    {
+      "id": "island.terrain.<biome>",
+      "category": "island",
+      "status": "missing",
+      "reason": "Ada arazi/kıyı taban meshleri prosedürel motordan (PROJECT ARCHIPELAGO) üretilmeye devam ediyor. Hazır yarı-gerçekçi ada/arazi GLB seti bu turda eklenmedi."
+    },
+    {
+      "id": "island.cave",
+      "category": "island",
+      "status": "missing",
+      "reason": "Mağara iç modelleri sağlanmadı. Nature Kit cliff_cave_rock yalnızca dış kaya bloğu verir."
+    },
+    {
+      "id": "veg.lod.tiers",
+      "category": "vegetation",
+      "status": "missing",
+      "reason": "Kenney modellerinde LOD sürümleri yok; tek model tüm kalite seviyelerinde kullanılır (fallback kuralı)."
+    },
+    {
+      "id": "fish.species",
+      "category": "fish",
+      "status": "missing",
+      "reason": "Yalnız 2 statik balık GLB (survival fish/fish-large) var; tür çeşitliliği + yüzme animasyonlu okul balıkları için lisansı doğrulanmış 3D set sağlanamadı. Okul balıkları prosedürel animasyonlu instancing olarak korunuyor."
+    },
+    {
+      "id": "ship.semireal.<0-23>",
+      "category": "ship",
+      "status": "missing",
+      "reason": "Filo orijinal prosedürel modellerle (fleet-models.js) çalışır; dış GLB gemi entegrasyonu kullanıcı isteğiyle geri alındı."
+    }
+  ],
+  "failed": []
+}

@@ -71,7 +71,7 @@ function openPanel() {
   renderWorlds();
   renderPlayers();
   renderChat();
-  setMpTab(_mpTab);
+  setMpTab('connect');
   refreshUI();
   S.ui.panel.classList.add('open');
   if (S.socketReady) requestList();
@@ -108,7 +108,9 @@ function refreshUI() {
   if (S.ui.shareBtn) S.ui.shareBtn.disabled = !S.socketReady || S.joined;
   if (S.ui.joinBtn) S.ui.joinBtn.style.display = S.joined ? 'none' : '';
   if (S.ui.hostCfg) S.ui.hostCfg.style.display = S.joined ? 'none' : '';
-  if (S.ui.hostTools) S.ui.hostTools.style.display = (S.isHost && S.joined) ? '' : 'none';
+  if (S.ui.manageTab) S.ui.manageTab.style.display = (S.isHost && S.joined) ? '' : 'none';
+  if (_mpTab === 'manage' && !(S.isHost && S.joined)) setMpTab('captains');
+  renderManagePlayers();
   updateHudCount();
 }
 function updateJoinBtn() {
@@ -321,6 +323,7 @@ function handleMessage(m) {
     }
     case 'ship': { const p = S.peers.get(m.id); if (p) setPeerShip(p, m.ship); break; }
     case 'chat': { pushChat(m.name || 'Kaptan', m.msg, m.id === S.myId); break; }
+    case 'alert': { if (S.deps && S.deps.showAlert) { try { S.deps.showAlert(m.name || 'Kaptan', String(m.msg || '')); } catch (_) {} } break; }
     case 'horn': { if (m.id !== S.myId && S.deps && S.deps.playHorn) { try { S.deps.playHorn(); } catch (_) {} } break; }
     case 'world': { if (!S.isHost && S.joined && S.deps && S.deps.applyWorldState) { try { S.deps.applyWorldState(m); } catch (_) {} } break; }
     case 'treasureTaken': { if (S.deps && S.deps.markTreasureTaken) { try { S.deps.markTreasureTaken(m.idx | 0); } catch (_) {} } break; }
@@ -328,7 +331,8 @@ function handleMessage(m) {
     case 'money': {
       const amt = Math.max(0, Math.floor(+m.amount || 0));
       if (amt && S.deps && S.deps.addMoney) S.deps.addMoney(amt);
-      if (S.deps && S.deps.toast) S.deps.toast('💰 ' + (m.fromName || 'Bir kaptan') + ' sana ' + amt + ' ₺ gönderdi');
+      if (amt && S.deps && S.deps.showMoneyReceived) S.deps.showMoneyReceived(m.fromName || 'Bir kaptan', amt);
+      else if (S.deps && S.deps.toast) S.deps.toast('💰 ' + (m.fromName || 'Bir kaptan') + ' sana ' + amt + ' ₺ gönderdi');
       break;
     }
     case 'moneySent': {
@@ -517,39 +521,60 @@ function playerRow(ico, name, ship, self) {
 function renderPlayers() {
   updatePayList();
   const box = S.ui.players; if (!box) return;
-  if (!S.joined) { box.innerHTML = '<div class="mp-empty">Bir dünyaya bağlı değilsin</div>'; if (S.ui.count) S.ui.count.textContent = '0'; return; }
+  if (!S.joined) { box.innerHTML = '<div class="mp-empty">Bir dünyaya bağlı değilsin</div>'; if (S.ui.count) S.ui.count.textContent = '0'; renderManagePlayers(); return; }
   const rows = [playerRow('🧭', displayName(), shipLabel(shipIdx()), true)];
   for (const p of S.peers.values()) {
-    const extra = S.isHost
-      ? '<button class="mp-kick" data-id="' + esc(p.id) + '" title="Odadan at">⛔</button><button class="mp-ban" data-id="' + esc(p.id) + '" title="Banla">🚫</button>'
-      : '';
-    rows.push('<div class="mp-player"><span class="mp-pico">⛵</span><div class="mp-pmain"><div class="mp-pname">' + esc(p.name) + '</div><div class="mp-pship">' + esc(shipLabel(p.ship)) + '</div></div>' + extra + '</div>');
+    rows.push('<div class="mp-player"><span class="mp-pico">⛵</span><div class="mp-pmain"><div class="mp-pname">' + esc(p.name) + '</div><div class="mp-pship">' + esc(shipLabel(p.ship)) + '</div></div></div>');
   }
   box.innerHTML = rows.join('');
   if (S.ui.count) S.ui.count.textContent = String(1 + S.peers.size);
+  renderManagePlayers();
   renderBoard();
+}
+// Yönetim sekmesi (yalnız dünya sahibi): kaptanları at / banla
+function renderManagePlayers() {
+  const box = S.ui.managePlayers; if (!box) return;
+  if (!S.isHost || !S.joined) { box.innerHTML = '<div class="mp-empty">Yönetim yalnız dünya sahibinde görünür.</div>'; return; }
+  const rows = ['<div class="mp-player me"><span class="mp-pico">👑</span><div class="mp-pmain"><div class="mp-pname">' + esc(displayName()) + ' <i>(kurucu)</i></div><div class="mp-pship">Dünya sahibi</div></div></div>'];
+  for (const p of S.peers.values()) {
+    rows.push('<div class="mp-player"><span class="mp-pico">⛵</span><div class="mp-pmain"><div class="mp-pname">' + esc(p.name) + '</div><div class="mp-pship">' + esc(shipLabel(p.ship)) + '</div></div>'
+      + '<button class="mp-kick" data-id="' + esc(p.id) + '" title="Odadan at">⛔ At</button>'
+      + '<button class="mp-ban" data-id="' + esc(p.id) + '" title="Banla">🚫 Ban</button></div>');
+  }
+  box.innerHTML = rows.join('');
 }
 
 /* ============================================================
    LİDERLİK TABLOSU — tüm kaptanlar: para / hazine / balık
    ============================================================ */
 let _boardT = 0;
-let _mpTab = 'players';
+let _mpTab = 'connect';
 function numShort(n) {
   n = Math.max(0, Math.round(+n || 0));
   if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.0', '') + 'M';
   if (n >= 1e3) return (n / 1e3).toFixed(1).replace('.0', '') + 'k';
   return String(n);
 }
+let _mpSub = 'players';
 function setMpTab(tab) {
-  _mpTab = tab === 'board' ? 'board' : 'players';
-  if (S.ui.players) S.ui.players.style.display = (_mpTab === 'players') ? '' : 'none';
-  if (S.ui.board) S.ui.board.hidden = (_mpTab !== 'board');
+  if (tab !== 'connect' && tab !== 'captains' && tab !== 'manage') tab = 'connect';
+  if (tab === 'manage' && !(S.isHost && S.joined)) tab = 'captains';
+  _mpTab = tab;
+  const panes = S.ui.panes || [];
+  for (let i = 0; i < panes.length; i++) panes[i].hidden = (panes[i].getAttribute('data-mppane') !== tab);
   if (S.ui.tabs) {
-    const tabs = S.ui.tabs.querySelectorAll('.mp-tab');
-    for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].dataset.mptab === _mpTab);
+    const tb = S.ui.tabs.querySelectorAll('.mp-tab');
+    for (let i = 0; i < tb.length; i++) tb[i].classList.toggle('active', tb[i].dataset.mptab === tab);
   }
-  if (_mpTab === 'board') renderBoard();
+  if (tab === 'captains') { renderPlayers(); setMpSub(_mpSub); }
+  if (tab === 'manage') renderManagePlayers();
+}
+function setMpSub(sub) {
+  _mpSub = (sub === 'board') ? 'board' : 'players';
+  if (S.ui.players) S.ui.players.style.display = (_mpSub === 'players') ? '' : 'none';
+  if (S.ui.board) S.ui.board.hidden = (_mpSub !== 'board');
+  if (S.ui.subTabs) { const tb = S.ui.subTabs.querySelectorAll('.mp-tab'); for (let i = 0; i < tb.length; i++) tb[i].classList.toggle('active', tb[i].dataset.mpsub === _mpSub); }
+  if (_mpSub === 'board') renderBoard();
 }
 function renderBoard() {
   const box = S.ui.board; if (!box) return;
@@ -650,6 +675,19 @@ function sendMoney() {
   send({ t: 'sendmoney', to, amount: amt });
   if (S.ui.payAmt) S.ui.payAmt.value = '';
 }
+/* Uyarı mesajı: 2000 ₺ → tüm kaptanlara ekran üstünde 10 sn büyük yazı */
+function sendAlert() {
+  if (!S.joined) { setStatus('Uyarı için önce bir dünyaya bağlan', 'err'); return; }
+  const msg = ((S.ui.alertMsg && S.ui.alertMsg.value) || '').trim();
+  if (!msg) { setStatus('Uyarı mesajı yaz', 'warn'); return; }
+  const COST = 2000;
+  const have = S.deps && S.deps.getMoney ? S.deps.getMoney() : 0;
+  if (have < COST) { setStatus('Uyarı için ' + COST + ' ₺ gerekli', 'err'); return; }
+  if (S.deps && S.deps.addMoney) S.deps.addMoney(-COST);
+  send({ t: 'alert', msg });
+  if (S.ui.alertMsg) S.ui.alertMsg.value = '';
+  setStatus('📢 Uyarı gönderildi (−' + COST + ' ₺)', 'ok');
+}
 
 /* ============================================================
    BAŞLATMA
@@ -693,6 +731,12 @@ export function init(deps) {
   ui.maxPlayers = $id('mpMaxPlayers');
   ui.hostCfg = $id('mpHostCfg');
   ui.hostTools = $id('mpHostTools');
+  ui.manageTab = $id('mpManageTab');
+  ui.managePlayers = $id('mpManagePlayers');
+  ui.alertMsg = $id('mpAlertMsg');
+  ui.alertSend = $id('mpAlertSend');
+  ui.subTabs = $id('mpSubTabs');
+  ui.panes = document.querySelectorAll('.mp-pane');
   ui.clearBans = $id('mpClearBans');
   ui.closeRoom = $id('mpCloseRoom');
   ui.chatHudClose = $id('mpChatHudClose');
@@ -713,6 +757,15 @@ export function init(deps) {
   });
   if (ui.paySend) ui.paySend.addEventListener('click', sendMoney);
   if (ui.payAmt) ui.payAmt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendMoney(); } });
+  if (ui.alertSend) ui.alertSend.addEventListener('click', sendAlert);
+  if (ui.alertMsg) ui.alertMsg.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendAlert(); } });
+  if (ui.subTabs) ui.subTabs.addEventListener('click', e => {
+    const b = e.target.closest('.mp-tab'); if (b && b.dataset.mpsub) setMpSub(b.dataset.mpsub);
+  });
+  if (ui.managePlayers) ui.managePlayers.addEventListener('click', e => {
+    const k = e.target.closest('.mp-kick'); if (k && k.dataset.id) send({ t: 'kick', to: k.dataset.id });
+    const b = e.target.closest('.mp-ban'); if (b && b.dataset.id) send({ t: 'ban', to: b.dataset.id });
+  });
   if (ui.clearBans) ui.clearBans.addEventListener('click', () => send({ t: 'clearbans' }));
   if (ui.closeRoom) ui.closeRoom.addEventListener('click', stopMP);
   if (ui.chatHudClose) ui.chatHudClose.addEventListener('click', () => { S.chatHidden = true; updateChatHud(true); });

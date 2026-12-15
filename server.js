@@ -167,6 +167,15 @@ wss.on('connection', (ws) => {
         break;
       }
 
+      /* Uyarı mesajı: tüm kaptanlara 10 sn büyük yazı (ücret istemcide düşülür) */
+      case 'alert': {
+        if (!room || !room.alive) return;
+        const msg = String(m.msg || '').slice(0, 160);
+        if (!msg) return;
+        broadcast(room, { t: 'alert', id, name, msg });
+        break;
+      }
+
       case 'horn': {
         if (!room || !room.alive) return;
         broadcast(room, { t: 'horn', id }, id);

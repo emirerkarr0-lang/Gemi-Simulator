@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Saira+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=52">
+<link rel="stylesheet" href="style.css?v=58">
 <link rel="stylesheet" href="theme.css?v=4">
 <link rel="stylesheet" href="motion.css?v=13">
 <link rel="stylesheet" href="mobile.css?v=10">
@@ -19,6 +19,7 @@
 </script>
 </head>
 <body class="in-menu">
+<div id="mpAlertBanner" aria-live="polite"></div>
 
 <!-- ================= OYUN İÇİ HUD (SADE) ================= -->
 <!-- ÜST SAĞ: kasa + zaman + ince durum çubukları -->
@@ -165,7 +166,7 @@
 <!-- GÖREV TAMAMLANDI — ÖDÜL EKRANI -->
 <div id="questDone">
   <div class="qd-card">
-    <div class="qd-title">🎉 Görev Tamamlandı!</div>
+    <div class="qd-title" id="qdTitle">🎉 Görev Tamamlandı!</div>
     <div class="qd-stage" id="qdStage"></div>
     <div class="qd-name" id="qdQuest">—</div>
     <div class="qd-desc" id="qdSub">—</div>
@@ -209,67 +210,93 @@
     <button id="mpClose" class="wc-x" type="button" title="Kapat">✕</button>
     <div class="mp-titlewrap">
       <div class="wc-title"><svg class="logo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg><span>Çok Oyunculu</span></div>
-      <div class="wc-sub">Sunucuya bağlan, paylaşılan bir dünyayı seç, oyuncu ismini ve şifreyi girip katıl. Kendi dünyanı “Paylaş” ile açıp arkadaşlarını bekleyebilirsin.</div>
+      <div class="wc-sub">Sekmelerden seç: <b>Bağlan</b> · <b>Kaptanlar</b> · <b>Yönetim</b> (yalnız dünya sahibi).</div>
     </div>
-    <div class="mp-grid">
-      <div class="mp-col">
-        <label class="wc-lbl" for="mpUrl">Sunucu Adresi</label>
-        <div class="mp-urlrow">
-          <input id="mpUrl" class="wc-input" type="text" placeholder="wss://..." autocomplete="off">
-          <button id="mpUrlReset" class="mp-mini" type="button" title="Varsayılan adrese sıfırla">↺</button>
-          <button id="mpConnect" class="wc-create mp-connectbtn" type="button">🔌 Bağlan</button>
-        </div>
-        <div class="mp-whead">
-          <span class="wc-lbl" style="margin:0">Paylaşılan Dünyalar</span>
-          <button id="mpRefresh" class="mp-mini" type="button" title="Yenile">↻</button>
-        </div>
-        <div id="mpWorlds" class="mp-worlds"></div>
-        <div id="mpHostBox" class="mp-hostbox" style="display:none">
-          <div class="mp-hosttitle">📤 Paylaşılacak dünya</div>
-          <div id="mpHostName" class="mp-hostname">—</div>
-        </div>
-        <div id="mpHostCfg" class="mp-hostcfg" style="display:none">
-          <label class="mp-check"><input type="checkbox" id="mpFresh"> Herkes sıfırdan başlasın (eşit koşullar)</label>
-          <div class="mp-row2"><span>Maks. oyuncu</span><input id="mpMaxPlayers" class="wc-input mp-num" type="number" min="2" max="12" value="8"></div>
-        </div>
-      </div>
-      <div class="mp-col">
-        <label class="wc-lbl" for="mpName">Oyuncu İsmi</label>
-        <input id="mpName" class="wc-input" type="text" maxlength="18" placeholder="Kaptan" autocomplete="off">
-        <label class="wc-lbl" for="mpPass">Şifre <span class="mp-opt">(paylaşırken boş = şifresiz)</span></label>
-        <input id="mpPass" class="wc-input" type="password" maxlength="32" placeholder="••••" autocomplete="off">
-        <button id="mpJoin" class="wc-create" type="button" disabled>🎮 Dünyaya Bağlan</button>
-        <button id="mpShare" class="menu-btn mp-share" type="button" disabled>📤 Bu Dünyayı Paylaş ve Bekle</button>
-        <button id="mpLeave" class="menu-btn mp-leave" type="button" style="display:none">⛔ Dünyadan Ayrıl</button>
-        <div class="mp-tabs" id="mpTabs">
-          <button class="mp-tab active" data-mptab="players" type="button">👥 Kaptanlar <span id="mpCount" class="mp-badge">0</span></button>
-          <button class="mp-tab" data-mptab="board" type="button">🏆 Liderlik</button>
-        </div>
-        <div id="mpPlayers" class="mp-players"></div>
-        <div id="mpBoard" class="mp-board" hidden></div>
-        <div class="wc-lbl">Sohbet</div>
-        <div id="mpChat" class="mp-chat"></div>
-        <div class="mp-chatrow">
-          <input id="mpChatInput" class="wc-input" type="text" maxlength="160" placeholder="Mesaj yaz... (Enter)" autocomplete="off">
-          <button id="mpChatSend" class="mp-send" type="button" title="Gönder">➤</button>
-        </div>
-        <div class="wc-lbl" style="margin-top:8px">Para Gönder</div>
-        <div class="mp-pay">
-          <select id="mpPayTo" class="wc-input mp-select"></select>
-          <div class="mp-payrow">
-            <input id="mpPayAmt" class="wc-input" type="number" min="1" step="1" placeholder="Miktar ₺" autocomplete="off">
-            <button id="mpPaySend" class="mp-send" type="button" title="Gönder">💸</button>
+    <div class="mp-tabs mp-topbar" id="mpTabs">
+      <button class="mp-tab active" data-mptab="connect" type="button">🔌 Bağlan</button>
+      <button class="mp-tab" data-mptab="captains" type="button">👥 Kaptanlar <span id="mpCount" class="mp-badge">0</span></button>
+      <button class="mp-tab" data-mptab="manage" type="button" id="mpManageTab" style="display:none">🛡️ Yönetim</button>
+    </div>
+
+    <div class="mp-pane" data-mppane="connect">
+      <div class="mp-grid">
+        <div class="mp-col">
+          <label class="wc-lbl" for="mpUrl">Sunucu Adresi</label>
+          <div class="mp-urlrow">
+            <input id="mpUrl" class="wc-input" type="text" placeholder="wss://..." autocomplete="off">
+            <button id="mpUrlReset" class="mp-mini" type="button" title="Varsayılan adrese sıfırla">↺</button>
+            <button id="mpConnect" class="wc-create mp-connectbtn" type="button">🔌 Bağlan</button>
+          </div>
+          <div class="mp-whead">
+            <span class="wc-lbl" style="margin:0">Paylaşılan Dünyalar</span>
+            <button id="mpRefresh" class="mp-mini" type="button" title="Yenile">↻</button>
+          </div>
+          <div id="mpWorlds" class="mp-worlds"></div>
+          <div id="mpHostBox" class="mp-hostbox" style="display:none">
+            <div class="mp-hosttitle">📤 Paylaşılacak dünya</div>
+            <div id="mpHostName" class="mp-hostname">—</div>
+          </div>
+          <div id="mpHostCfg" class="mp-hostcfg" style="display:none">
+            <label class="mp-check"><input type="checkbox" id="mpFresh"> Herkes sıfırdan başlasın (eşit koşullar)</label>
+            <div class="mp-row2"><span>Maks. oyuncu</span><input id="mpMaxPlayers" class="wc-input mp-num" type="number" min="2" max="12" value="8"></div>
           </div>
         </div>
-        <div id="mpHostTools" class="mp-hosttools" style="display:none">
-          <div class="wc-lbl" style="margin-top:8px">Kurucu Araçları</div>
-          <div class="mp-hostrow">
-            <button id="mpClearBans" class="menu-btn mp-tool" type="button">🧹 Banları Temizle</button>
-            <button id="mpCloseRoom" class="menu-btn mp-tool mp-danger" type="button">⛔ Dünyayı Kapat</button>
-          </div>
+        <div class="mp-col">
+          <label class="wc-lbl" for="mpName">Oyuncu İsmi</label>
+          <input id="mpName" class="wc-input" type="text" maxlength="18" placeholder="Kaptan" autocomplete="off">
+          <label class="wc-lbl" for="mpPass">Şifre <span class="mp-opt">(paylaşırken boş = şifresiz)</span></label>
+          <input id="mpPass" class="wc-input" type="password" maxlength="32" placeholder="••••" autocomplete="off">
+          <button id="mpJoin" class="wc-create" type="button" disabled>🎮 Dünyaya Bağlan</button>
+          <button id="mpShare" class="menu-btn mp-share" type="button" disabled>📤 Bu Dünyayı Paylaş ve Bekle</button>
+          <button id="mpLeave" class="menu-btn mp-leave" type="button" style="display:none">⛔ Dünyadan Ayrıl</button>
         </div>
       </div>
     </div>
+
+    <div class="mp-pane" data-mppane="captains" hidden>
+      <div class="mp-grid">
+        <div class="mp-col">
+          <div class="mp-tabs mp-subtabs" id="mpSubTabs">
+            <button class="mp-tab active" data-mpsub="players" type="button">👥 Liste</button>
+            <button class="mp-tab" data-mpsub="board" type="button">🏆 Liderlik</button>
+          </div>
+          <div id="mpPlayers" class="mp-players"></div>
+          <div id="mpBoard" class="mp-board" hidden></div>
+        </div>
+        <div class="mp-col">
+          <div class="wc-lbl">Sohbet</div>
+          <div id="mpChat" class="mp-chat"></div>
+          <div class="mp-chatrow">
+            <input id="mpChatInput" class="wc-input" type="text" maxlength="160" placeholder="Mesaj yaz... (Enter)" autocomplete="off">
+            <button id="mpChatSend" class="mp-send" type="button" title="Gönder">➤</button>
+          </div>
+          <div class="wc-lbl" style="margin-top:8px">Para Gönder</div>
+          <div class="mp-pay">
+            <select id="mpPayTo" class="wc-input mp-select"></select>
+            <div class="mp-payrow">
+              <input id="mpPayAmt" class="wc-input" type="number" min="1" step="1" placeholder="Miktar ₺" autocomplete="off">
+              <button id="mpPaySend" class="mp-send" type="button" title="Gönder">💸</button>
+            </div>
+          </div>
+          <div class="wc-lbl" style="margin-top:8px">📢 Uyarı Mesajı · 2000 ₺</div>
+          <div class="mp-alertrow">
+            <input id="mpAlertMsg" class="wc-input" type="text" maxlength="120" placeholder="Tüm kaptanlara duyuru..." autocomplete="off">
+            <button id="mpAlertSend" class="mp-send" type="button" title="Uyarı gönder (2000 ₺)">📢</button>
+          </div>
+          <div class="mp-hint">Gönderince tüm kaptanların ekranının üstünde 10 sn boyunca büyük yazı görünür · ücret 2000 ₺.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mp-pane" data-mppane="manage" hidden>
+      <div class="wc-lbl">🛡️ Kaptan Yönetimi</div>
+      <div id="mpManagePlayers" class="mp-players"></div>
+      <div class="mp-hostrow" style="margin-top:10px">
+        <button id="mpClearBans" class="menu-btn mp-tool" type="button">🧹 Banları Temizle</button>
+        <button id="mpCloseRoom" class="menu-btn mp-tool mp-danger" type="button">⛔ Dünyayı Kapat</button>
+      </div>
+    </div>
+
     <div id="mpStatus" class="mp-status">Bağlı değil</div>
   </div>
 </div>
@@ -391,6 +418,7 @@
 
 <div id="cutscene">
   <div id="csGlow" aria-hidden="true"></div>
+  <div id="csDrops" aria-hidden="true"></div>
   <div id="csCard">
     <div id="csTitle">Hazine Açılıyor...</div>
     <div id="csSub">Sandığın kilidi kırılıyor...</div>
@@ -475,7 +503,7 @@
   </div>
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
   <!-- Sürüm notu (sol alt): metin script.js'teki GAME_VERSION'dan yazılır. Aşağıdaki değer yalnızca ilk kare (JS yüklenmeden önce) içindir. -->
-  <div id="menuVersion" title="Açık Deniz sürümü">v1.36.00</div>
+  <div id="menuVersion" title="Açık Deniz sürümü">v1.48.00</div>
 </div>
 
 <!-- ============================================================
@@ -536,6 +564,6 @@
 
 <script src="motion.js?v=4"></script>
 <script src="mobile.js?v=10"></script>
-<script type="module" src="script.js?v=108"></script>
+<script type="module" src="script.js?v=122"></script>
 </body>
 </html>

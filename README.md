@@ -26,7 +26,21 @@ Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşes
 
 ### Sürüm günlüğü
 
-- **1.36.00** — Sürümleme sistemi tanımlandı; ana menü sol alt köşesine sürüm notu (`#menuVersion`) eklendi. Numara, oyunun geçmiş güncellemelerine göre belirlendi (README içerik sürümleri v25→v36 + git geçmişi).
+- **1.48.00** — Gemi Hazinesi önizleme/ikonu artık Kraliyet İncisi yerine ortanca bir gemi gösteriyor (hata düzeltildi) · Gemi/Olta/Kürek hazinelerinde **fiyat arttıkça nadirlik**: en pahalı öğe ≈ %0.1 (Kraliyet İncisi dahil), rastgele değil ağırlıklı olasılık
+- **1.47.00** — Mitik hazinede cevher görselleri kaldırıldı (reel ve liste artık yalnız KÜLÇE) · Mitik'e %5 Olta Hazinesi (mitik-yeşil) + %5 Kürek Hazinesi (mitik-kırmızı) eklendi · Gemi Hazinesi envanterde gemi fotoğrafı/3D modeliyle ayrı gösteriliyor (mitikten ayrıldı)
+- **1.46.00** — Gemi Hazinesi artık normal hazine altyapısını kullanıyor (aynı sandık modeli, aynı açılış reel/GUI, aynı Envanter kartı ve "Aç" akışı) · Özel roll animasyonu ve ayrı model kaldırıldı · İçinden yalnızca gemi çıkar
+- **1.45.00** — Çok oyunculu menüsü sekmeli oldu (üst sekmeler) · Bağlan / Kaptanlar / Yönetim ayrıldı · Kaptanlar sekmesine uyarı mesajı eklendi (2000 ₺, ekran üstünde 10 sn) · Kick/ban Yönetim sekmesine taşındı
+- **1.44.00** — Külçe fiyatı değişti (6 katı → 3 katı) · Fren Sistemi yükseltmesi eklendi · Motorlu gemide S önce gazı keser, bırakıp tekrar S geri gider · Sandbox hazineleri artık kazılıp açılabiliyor · MP para ekranı eklendi (üstte gönderen, altta miktar)
+- **1.43.00** — Gemi hazinesi roll animasyonu eklendi · Gemi hazinesi modeli değişti (mitik sandık + RGB döngü) · Mitik hazine 3 çevirme oldu · Efsanevi hazine külçe şansı %5 oldu · Günlük sözleşmeler ve acil işler kaldırıldı · Kargo ilanı 5 oldu · Deniz feneri gerçek ışık yayıyor (değişti) · Yüksek/Ultra öğle parlaması azaltıldı · Sürüm notları sadeleştirildi
+- **1.42.00** — Gemi hazinesi eklendi · Sürüm notları menüsü eklendi · Ayarlar 3D Modeller kategorisi eklendi · Hazine olası ödül listesi eklendi · Hazine sonuç fotoğrafları değişti · Külçe işçi süreleri değişti · Adalarda 3D model arttı · WebGL bug düzeltildi
+- **1.41.01** — Dinamik çözünürlük değişti (profillerden çıktı) · Turbo durdurma eklendi · Gemi detayları bug düzeltildi
+- **1.41.00** — Gemi GLB geri alındı (değişti) · Gemiler prosedürel modele döndü · Çevre/liman/NPC GLB korundu
+- **1.40.01** — Gemi görünmeme bug düzeltildi · Mağaza kart fotoğrafları düzeltildi
+- **1.40.00** — Gemiler harici GLB oldu (değişti) · Lisans atıfları eklendi
+- **1.39.00** — Gemiler GLB gövdeye geçti (deneme) · Prosedürel animasyon korundu
+- **1.38.00** — 60 yeni GLB model eklendi · Animasyonlu NPC eklendi · GLB kategori ayarları eklendi
+- **1.37.00** — GLB çevre yerleşimi değişti (zemine oturma)
+- **1.36.00** — Sürüm sistemi eklendi
 
 ## Model sistemi
 
@@ -287,7 +301,7 @@ Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açık
 Grafik ayarlarına **Kalite Profili** eklendi (`GFX_PROFILES`, `applyGfxProfile`): **Yüksek Performans** (verimli render, görsel kalite korunur), **Dahili GPU** (entegre GPU'da gereksiz GPU/CPU yükünü azaltır — düşük kalite DEMEK DEĞİLDİR; tüm güneş/ay efektleri açık kalır), **Ultra Görsel**, **Özel**. Bir bireysel ayar değiştirilince profil otomatik «Özel»e düşer → kullanıcı kontrolü korunur.
 
 - **Donanım algılama** (`detectHardware`): `WEBGL_debug_renderer_info` ile gerçek GPU adı, WebGL2 ve `MAX_TEXTURE_SIZE` okunur. İlk açılışta (kayıtlı ayar yoksa) `initAutoProfile` uygun profili seçer; mevcut kullanıcının kayıtlı ayarlarına dokunulmaz. «🔍 Donanıma Göre Optimize Et» düğmesi algılamayı elle tetikler.
-- **Dinamik çözünürlük** (`updateDynamicRes` + `DYN`): `renderer.setPixelRatio` başlangıçta tam (×1.0). Yalnız FPS uzun süre (<45) düşük VE darboğaz GPU ise (CPU payı kare süresinin <%55'i) 0.05 adımlarla iner (en çok %60); FPS >57 olunca yavaşça geri çıkar. Cooldown salınımı önler. 30/50 FPS sınırında devre dışı. «Dinamik Çözünürlük: Kapalı» ile sabitlenebilir; post-processing (`resizeAtmosphere`) da ölçeklenir.
+- **Dinamik çözünürlük** (`updateDynamicRes` + `DYN`): `renderer.setPixelRatio` başlangıçta tam (×1.0). Yalnız FPS uzun süre (<45) düşük VE darboğaz GPU ise (CPU payı kare süresinin <%55'i) 0.05 adımlarla iner (en çok %60); FPS >57 olunca yavaşça geri çıkar. Cooldown salınımı önler. 30/50 FPS sınırında devre dışı. Artık **profil bağımsızdır** (hiçbir kalite profili zorlamaz, varsayılan **KAPALI**); kullanıcı Ayarlar → Performans → "Dinamik Çözünürlük" ile kendisi açar. post-processing (`resizeAtmosphere`) da ölçeklenir.
 - **Performans paneli** (`#perfPanel`, varsayılan KAPALI, 2 Hz): anlık/ortalama FPS, **1% low**, kare süresi, **CPU ana iş parçacığı süresi**, draw call, üçgen, görünür/kayıtlı nesne, aktif parçacık, doku/geometri, render çözünürlüğü + pixel ratio, dinamik ölçek, aktif post-process pass sayısı, JS heap (destekleniyorsa). Veriler `renderer.info`'dan (`autoReset=false; kare başına bir kez reset`) ve `CULL`'dan gelir.
 - **CPU hot-path**: `updateShip` ada çarpışmasında **geniş-faz** erken çıkış (`I.broadR` = ada merkezinden kıyıya/iskele ucuna en büyük uzaklık → iskele ucu asla atlanmaz), paylaşımlı `SHIP_PROBES` sabiti, bayrak deformasyonu 30 Hz (buffer yüklemesi ↓); işçi AI'da kare başına `filter/some` tahsisi kaldırıldı. **WebGL context-loss/restore** dinleyicileri eklendi (sürücü sıfırlamasında oyun donmaz).
 
