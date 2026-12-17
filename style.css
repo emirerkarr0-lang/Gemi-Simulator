@@ -1528,7 +1528,7 @@ body.in-menu #sandboxPanel{display:none !important}
 #sandboxPanel .sb-x{padding:2px 9px; font-size:12px}
 #sandboxPanel .sb-scroll{display:flex; flex-direction:column; gap:6px; max-height:calc(100vh - 140px); overflow-y:auto; scrollbar-width:thin}
 #sandboxPanel .sb-mini{font-size:10px; font-weight:800; opacity:.82; min-width:66px}
-#sandboxPanel #sbSpeed,#sandboxPanel #sbHull{min-width:46px; text-align:center; font-weight:900; color:#ffd24a; font-variant-numeric:tabular-nums}
+#sandboxPanel #sbSpeed,#sandboxPanel #sbHull,#sandboxPanel #sbPrestigeLv{min-width:46px; text-align:center; font-weight:900; color:#ffd24a; font-variant-numeric:tabular-nums}
 #sandboxPanel #sbClock{min-width:48px; text-align:center; font-weight:900; color:#ffd24a; font-variant-numeric:tabular-nums}
 #sandboxPanel .sb-danger{color:#ffdede; background:rgba(200,40,40,.28); border-color:rgba(255,120,120,.42)}
 #sandboxPanel .sb-danger:hover{background:rgba(230,60,60,.42)}

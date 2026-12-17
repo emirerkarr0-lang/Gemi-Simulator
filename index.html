@@ -161,6 +161,13 @@
     <div class="sb-row"><button type="button" id="sbInvAdd">➕ Rastgele Eşya</button><button type="button" id="sbInvClear">🗑 Boşalt</button></div>
     <div class="sb-lbl">Teleport (Liman)</div>
     <div class="sb-row" id="sbPorts"></div>
+    <div class="sb-lbl">Prestij</div>
+    <div class="sb-row">
+      <span class="sb-mini">Seviye</span>
+      <span id="sbPrestigeLv">0 / 10</span>
+      <button type="button" id="sbPrestigeLevel" title="Prestij seviyesini +1 artır">⬆ Prestij +1</button>
+      <button type="button" id="sbPrestigeUnlock" title="Prestij 5'e çıkar — tüm gemi/yükseltme/işçi/atölye kilitlerini açar">🔓 Tüm Kilitleri Aç</button>
+    </div>
     <div class="sb-lbl">Reset</div>
     <div class="sb-row"><button type="button" id="sbReset" class="sb-danger">♻ Dünyayı Sıfırla</button></div>
   </div>
@@ -533,7 +540,7 @@
   </div>
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
   <!-- Sürüm notu (sol alt): metin script.js'teki GAME_VERSION'dan yazılır. Aşağıdaki değer yalnızca ilk kare (JS yüklenmeden önce) içindir. -->
-  <div id="menuVersion" title="Açık Deniz sürümü">v1.50.00</div>
+  <div id="menuVersion" title="Açık Deniz sürümü">v1.51.01</div>
 </div>
 
 <!-- ============================================================

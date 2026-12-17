@@ -25,7 +25,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.50.00';
+const GAME_VERSION = '1.51.01';
 
 /* ============================================================
    YARDIMCILAR
@@ -8045,8 +8045,37 @@ function updateSandbox(dt) {
 function sbRefreshVals() {
   const sp = $('sbSpeed'); if (sp) sp.textContent = '\u00d7' + sbSpeedMul.toFixed(2);
   const hb = $('sbHull'); if (hb) hb.textContent = String(Math.round(ship.hullMax));
+  const pp = $('sbPrestigeLv'); if (pp) pp.textContent = Prestige.level() + ' / ' + Prestige.MAX_PRESTIGE;
   const pb = $('sbPause'); if (pb) { pb.textContent = sbTimePaused ? '\u25b6 Devam' : '\u23f8 Durdur'; pb.classList.toggle('on', sbTimePaused); }
   document.querySelectorAll('#sandboxPanel [data-sbts]').forEach(b => b.classList.toggle('on', (+b.dataset.sbts) === sbTimeMul));
+}
+/* Sandbox: Prestij SEVİYESİNİ artır → yeni seviyeye kadar tüm içerik kilitleri açılır.
+   Kalıcı prestij profiline yazar; dünya sıfırlama/prestij sıfırlaması seviyeyi silmez. */
+function sbAddPrestigeLevel(n) {
+  const add = Math.max(1, Math.round(+n || 1));
+  const before = Prestige.level();
+  const lv = Prestige.addLevel(add);
+  sbRefreshVals();
+  try { applyItems(); applyUpgrades(); updateActionBar(); } catch (_) {}
+  if (lv === before) {
+    toast('🧪 Sandbox: Prestij zaten maksimum (' + lv + '/' + Prestige.MAX_PRESTIGE + ')', 'warn');
+  } else {
+    toast('🧪 Sandbox: Prestij ' + lv + '/' + Prestige.MAX_PRESTIGE + ' — tüm içerik kilitleri açık');
+  }
+}
+/* Sandbox: tüm içerik kilitlerini tek tıkla aç → Prestij 5 (tüm gemi/yükseltme/işçi/atölye) */
+const PRESTIGE_UNLOCK_LEVEL = 5;
+function sbUnlockAllPrestige() {
+  const need = PRESTIGE_UNLOCK_LEVEL - Prestige.level();
+  if (need <= 0) {
+    sbRefreshVals();
+    toast('🧪 Sandbox: tüm kilitler zaten açık (Prestij ' + Prestige.level() + ')');
+    return;
+  }
+  const lv = Prestige.addLevel(need);
+  sbRefreshVals();
+  try { applyItems(); applyUpgrades(); updateActionBar(); } catch (_) {}
+  toast('🔓 Sandbox: Prestij ' + lv + ' — tüm gemi/yükseltme/işçi/atölye kilitleri açıldı');
 }
 function sbPop(what) { toast('🧪 Sandbox: ' + what + ' eklendi'); }
 function sbSpawnFish() {
@@ -8165,6 +8194,8 @@ function sbInit() {
   document.querySelectorAll('#sandboxPanel [data-sbgear]').forEach(b =>
     b.addEventListener('click', () => sbGiveGear(b.dataset.sbgear)));
   const as = $('sbAllShips'); if (as) as.addEventListener('click', () => sbAllShips());
+  const spp = $('sbPrestigeLevel'); if (spp) spp.addEventListener('click', () => sbAddPrestigeLevel(1));
+  const spu = $('sbPrestigeUnlock'); if (spu) spu.addEventListener('click', () => sbUnlockAllPrestige());
   document.querySelectorAll('#sandboxPanel [data-sbs]').forEach(b =>
     b.addEventListener('click', () => {
       const k = b.dataset.sbs;
@@ -8177,7 +8208,8 @@ function sbInit() {
   const rs = $('sbReset'); if (rs) rs.addEventListener('click', () => sbReset());
   const cx = $('sbClose'); if (cx) cx.addEventListener('click', () => sbTogglePanel(false));
   const tg = $('sbToggle'); if (tg) tg.addEventListener('click', () => {
-    const p = $('sandboxPanel'); if (p) sbTogglePanel(p.dataset.open !== '1');
+    const p = $('sandboxPanel');
+    if (p) { const on = p.dataset.open !== '1'; sbTogglePanel(on); if (on) sbRefreshVals(); }
   });
   }  // tek seferlik dinleyici bloğu sonu
   sbRefreshWeatherBtns(); sbRefreshClock(); sbRefreshVals();
@@ -14172,13 +14204,13 @@ Prestige.init({
 GamePass.init({
   storage: window.localStorage,
   getPrestigeLevel: () => Prestige.level(),
-  getMoney: () => (sandbox ? 0 : Math.round(money)),
+  getMoney: () => Math.max(0, Math.round(money)),
   spendMoney: (amount) => {
     amount = Math.round(+amount || 0);
-    if (sandbox || amount <= 0 || money < amount) return false;
+    if (amount <= 0 || money < amount) return false;
     money -= amount;
     updateMoney(); saveGame();
-    try { flushSave(); } catch (_) {}      // harcama anında dünya kaydına yaz (GamePass sahipliğiyle uyumlu)
+    try { flushSave(); } catch (_) {}      // harcama anında yaz (sandbox'ta collectSave gerçek kasayı/moneyBS'yi korur)
     return true;
   },
   moneyWarn: () => { try { moneyWarn(); } catch (_) {} },

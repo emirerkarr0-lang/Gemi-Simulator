@@ -378,6 +378,24 @@ function rewardsFor(nextLevel) {
    ============================================================ */
 function level() { return profile ? profile.prestige.level : 0; }
 function points() { return profile ? profile.prestige.points : 0; }
+/* Prestij SEVİYESİNİ artırır (sandbox / test kancası). Yeni seviyeye kadar tüm içerik
+   kilitlerini (gemi/yükseltme/işçi/atölye) kalıcı olarak açar; puanlara dokunmaz.
+   Yarım kalan prestij işlemi (pending) varsa seviyeyi değiştirmez. Yeni seviyeyi döner. */
+function addLevel(n) {
+  n = Math.floor(+n || 0);
+  if (!profile || n <= 0) return level();
+  const pr = profile.prestige;
+  if (pr.pending) return pr.level;                       // animasyon/yarım işlem sürerken dokunma
+  const from = pr.level | 0;
+  const to = Math.min(MAX_PRESTIGE, from + n);
+  if (to <= from) return from;
+  pr.level = to;
+  unlockUpTo(to);
+  saveProfileNow();
+  try { if (deps && deps.onPrestigeApplied) deps.onPrestigeApplied({ sandbox: true, from, to, points: 0 }); } catch (_) {}
+  refreshLive();
+  return to;
+}
 function pendingTx() { return profile && profile.prestige.pending ? profile.prestige.pending : null; }
 function canPrestige() {
   if (!profile || _anim) return false;
@@ -907,7 +925,7 @@ export const Prestige = {
   // ekonomi
   moneyMul, multiplierFor, mulLabel, gain, recordEarn, pointsGain,
   // durum
-  level, points, profile: () => profile, requirementsFor, rewardsFor, canPrestige, isBusy,
+  level, points, addLevel, MAX_PRESTIGE, profile: () => profile, requirementsFor, rewardsFor, canPrestige, isBusy,
   // kilitler
   shipReq, shipUnlocked, workerReq, workerUnlocked, ingotWorkerReq, ingotWorkerUnlocked,
   upgradeReq, upgradeUnlocked, workshopUnlocked, lockText,
@@ -920,6 +938,6 @@ export const Prestige = {
     migrateIfNeeded, finishMigration, applyGrant, completeResetAndGrant, resumePending,
     requirementsFor, rewardsFor, multiplierFor, pointsGain, contentIdsForLevel, saveProfileNow,
     setDeps: d => { deps = d || {}; }, setProfile: p => { profile = normalizeProfile(p); }, getProfile: () => profile,
-    normalizeProfile, defaultProfile, gain, canPrestige, isContentUnlocked, upgradeReq
+    normalizeProfile, defaultProfile, gain, canPrestige, isContentUnlocked, upgradeReq, addLevel
   }
 };
