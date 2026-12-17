@@ -26,6 +26,7 @@ Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşes
 
 ### Sürüm günlüğü
 
+- **1.49.00** — **Prestij sistemi** eklendi (Kaptanlık → 🏆 Prestij sekmesi): Prestij seviyesi/puanı/kalıcı para çarpanı (×1.0 → ×1.2 ×1.3 ×1.4 ×1.5 ×1.6 … en fazla ×1.85), dinamik gereksinim çubukları, ödül listesi ve 4 aşamalı prestij animasyonu (sıfırlama listesi → seviye yükseltme → ödüller → tamamlandı) · **Yeni kayıt dönemi (saveVersion 2)**: eski ilerleme kayıtları yedeklenip bir kez sıfırlanır, ayarlar korunur, eski oyunculara tek seferlik "YENİ DÖNEM BAŞLADI!" bildirimi gösterilir · Gemi / yükseltme / işçi / atölye içerikleri Prestij seviyesine göre kilitlenir (kilitli içerik görünür, satın alınamaz) · Prestij çarpanı tüm para kazançlarına (balıkçılık, borsa, kargo, işçi, görev, sözleşme, turnuva, kariyer) tek noktadan uygulanır
 - **1.48.00** — Gemi Hazinesi önizleme/ikonu artık Kraliyet İncisi yerine ortanca bir gemi gösteriyor (hata düzeltildi) · Gemi/Olta/Kürek hazinelerinde **fiyat arttıkça nadirlik**: en pahalı öğe ≈ %0.1 (Kraliyet İncisi dahil), rastgele değil ağırlıklı olasılık
 - **1.47.00** — Mitik hazinede cevher görselleri kaldırıldı (reel ve liste artık yalnız KÜLÇE) · Mitik'e %5 Olta Hazinesi (mitik-yeşil) + %5 Kürek Hazinesi (mitik-kırmızı) eklendi · Gemi Hazinesi envanterde gemi fotoğrafı/3D modeliyle ayrı gösteriliyor (mitikten ayrıldı)
 - **1.46.00** — Gemi Hazinesi artık normal hazine altyapısını kullanıyor (aynı sandık modeli, aynı açılış reel/GUI, aynı Envanter kartı ve "Aç" akışı) · Özel roll animasyonu ve ayrı model kaldırıldı · İçinden yalnızca gemi çıkar
@@ -70,6 +71,19 @@ Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşes
 - **Kaptanlık sekmeleri:** **Başarımlar** ve **Görevler** artık ayrı menü düğmesi değil; **Kaptanlık** ekranının üstündeki 3 sekmede yer alır. (Hızlı Seyahat tamamen kaldırıldı.)
 - **Mini oyun derinliği (J):** kazmada **“Kaya”** riski (o sırada tıklamak cezayı ve hızlı boşalmayı getirir); balıkta **seri (combo)** değer bonusu.
 - **Juice (M):** uçan **+XP** balonları, seviye atlama parlaması, FOV'un hızla ölçeklenmesi, seri göstergesi.
+
+## Prestij Sistemi (v1.49)
+
+- **Modül:** `prestige.js` (+ `prestige.css`), `script.js` içinde `Prestige.init({...})` ile başlatılır (multiplayer.js ile aynı deps deseni).
+- **Kalıcı profil:** `acikdeniz_profile_v2` — Prestij seviyesi (0–10), Prestij puanı, bu dönem/ömür boyu kazanç, açılan kalıcı içerikler, yarım kalan prestij işlemi (`pending`) ve bildirim durumu. Dünya kayıtları sıfırlansa da bu kayıt korunur.
+- **Yeni kayıt dönemi (saveVersion 2):** İlk açılışta eski ilerleme anahtarları (`acikdeniz_worlds_v1`, `acikdeniz_world_save_*`, `acikdeniz_save_v1`, `acikdeniz_lastworld_v1`) **bir kez** silinir. Silmeden önce tüm `acikdeniz_*` kayıtları `acikdeniz_backup_v2_<zaman>` anahtarına yedeklenir (yedek yazılamazsa silme yapılmaz). `acikdeniz_settings_v1` ve `acikdeniz_mp_v1` korunur. İşlem yarıda kalırsa (`migration.done=false`) sonraki açılışta kaldığı yerden tamamlanır.
+- **Bildirim:** Geçiş yapan oyuncuya ana menüde bir kez “YENİ DÖNEM BAŞLADI!” kutusu gösterilir; **Tamam** sonrası bir daha çıkmaz.
+- **Kalıcı para çarpanı:** Prestij 0→×1.0, 1→×1.2, 2→×1.3, 3→×1.4, 4→×1.5, 5→×1.6, sonrası her seviye +×0.05 (üst sınır ×1.85). Çarpan **tüm olumlu para kazançlarına** (balık/maden/külçe satışı, borsa, kargo, işçi teslimatı, görev, sözleşme, acil iş, turnuva, kariyer, hazine avı) `prestigeGain()` üzerinden **tek kez** uygulanır. MP para transferleri, iade/geri ödemeler ve sandbox kapsam dışıdır.
+- **Ekran:** Menü → Kaptanlık → **🏆 Prestij** sekmesi: üst bölüm (seviye, toplam puan, sonraki seviye, çarpan, dönem kazancı), dinamik gereksinim çubukları (yeşil tik), sonraki prestij ödülleri ve **PRESTİJ YAP** butonu. Ekran açıkken 450 ms'de bir + her para değişiminde canlı güncellenir.
+- **Animasyon:** 4 aşama — sıfırlama listesi (maddeler sırayla + ~3.4 sn sonra tik) → Prestij yükseltme (altın parçacık/konfeti/ışık patlaması) → “YENİ ÖDÜLLER KAZANILDI!” → “PRESTİJ BAŞARILI!” + TAMAM. Grafik kalitesi (`SETTINGS.quality`) parçacık sayısını belirler; `prefers-reduced-motion` desteklenir.
+- **Güvenlik:** İşlem başlarken `prestige.pending` yazılır; sıfırlama ve ödül verme atomik/idempotenttir (aynı `to` seviyesi ikinci kez ödül vermez). Animasyon sırasında sayfa kapanırsa sonraki açılışta işlem güvenle tamamlanır; oyuncu içerikleri iki kez almaz. Animasyon sırasında klavye/oyun girişleri kilitlenir.
+- **Prestij kilitleri (gemi/yükseltme/işçi/atölye):** P0 başlangıç gemileri, P1 gelişmiş gemiler + Otopilot/Hazine Ustası + Tecrübeli Kaptan, P2 ağır/savaş gemileri + tüm yükseltmelerin Lv3 kademesi + Atölye + Usta Kaptan/Usta Külçeci, P3 büyük gemiler + Sürat Kaptanı + Baş Dökümcü, P4 Mega Yat, P5 Kraliyet İncisi. Kilitli içerik mağazada görünür, satın alınamaz; açılan içerik kalıcı olarak `prestige.unlocked` içine yazılır.
+- **Testler:** `node tools/prestige-test.mjs` (mantık + entegrasyon, 15 test) ve `node tools/prestige-ui-test.mjs` (Chromium ile bildirim/ekran/animasyon/mobil, 10 test). UI testi `tools/prestige-harness.html` kullanır.
 
 ## Kurtarma (Rescue)
 

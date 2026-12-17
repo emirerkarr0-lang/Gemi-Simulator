@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=32';
 import { SHIP_BUILDERS } from './fleet-models.js?v=3';
 import { MP } from './multiplayer.js?v=8';
+import { Prestige } from './prestige.js?v=1';
 import { AssetManager } from './asset-manager.js?v=1';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -23,7 +24,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.48.00';
+const GAME_VERSION = '1.49.00';
 
 /* ============================================================
    YARDIMCILAR
@@ -3275,6 +3276,8 @@ addEventListener('keydown', e => {
     if (e.code === 'Escape') e.target.blur();
     return;
   }
+  // Prestij bildirimi / animasyonu açıkken hiçbir oyun tuşu işlenmesin
+  if (Prestige.isBusy()) { if (e.code === 'Escape') e.preventDefault(); return; }
   // Görev ödülü / dünya oluşturma modalları açıkken klavye oyuna gitmesin
   if ($('questDone') && $('questDone').classList.contains('open')) {
     if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') claimQuestReward();
@@ -4856,6 +4859,25 @@ function toastThrottle(key, ms, msg, type, cat) {
 }
 /* Para yetersiz uyarısı: 12 ayrı çağrı yerine tek, throttle'lı mesaj */
 function moneyWarn() { toastThrottle('cash', 1400, '💰 Yeterli paran yok!'); }
+/* ---- PRESTİJ PARA ÇARPANI ----
+   Bütün OLUMLU para kazançları (balıkçılık, ticaret/borsa, kargo, işçi,
+   görev, sözleşme, turnuva, kariyer, hazine avı) tek noktadan geçer:
+   çarpan burada BİR KEZ uygulanır ve "bu dönem kazanılan" sayacına yazılır.
+   MP para transferleri ve iade/geri ödemeler buradan geçmez (para yaratmaz). */
+function prestigeGain(base) {
+  base = Math.max(0, Math.round(+base || 0));
+  if (!base) return 0;
+  if (sandbox) return base;                 // sandbox: ∞ para, sayaç/çarpan yok
+  try { return Prestige.gain(base); } catch (_) { return base; }
+}
+/* Prestij ekranı açıkken ilerleme çubukları anında güncellensin */
+function prestigeTouchUi() { try { Prestige.refreshLive(); } catch (_) {} }
+/* Ödül önizlemesi (görev ekranında gösterilen tutar) — çarpan burada YALNIZ gösterim içindir */
+function prestigePreview(base) {
+  base = Math.max(0, Math.round(+base || 0));
+  if (!base || sandbox) return base;
+  try { return Math.max(1, Math.round(base * Prestige.moneyMul())); } catch (_) { return base; }
+}
 
 /* ---- (OLAY GÜNLÜĞÜ / BİLDİRİM MERKEZİ KALDIRILDI) ---- */
 
@@ -4891,6 +4913,8 @@ function updateMoney(animate = true) {
     else moneyShown = money;                      // dünya/mod yüklemesi → sayaç atlar
     moneyKnown = money;
   }
+  // Prestij ekranı açıksa ilerleme/şart göstergeleri anında güncellenir
+  prestigeTouchUi();
   // Maaş borcu kapandı: eksi kasa artıya geçtiğinde tek seferlik bilgi
   if (!sandbox) {
     if (money < 0) moneyWasNeg = true;
@@ -5170,9 +5194,10 @@ function updateContract() {
   const c = contracts; if (!c) return;
   if (contractProg() >= c.need) {
     contracts = null;
-    money += c.reward; addHarborRep(c.harborId, c.rep);
+    const gain = prestigeGain(c.reward);
+    money += gain; addHarborRep(c.harborId, c.rep);
     addSideXp(c.xp); updateMoney(); saveGame();
-    toast('📜 Sözleşme tamamlandı: +' + fmt(c.reward) + ' ₺ · +' + c.rep + ' itibar', 'success', 'para');
+    toast('📜 Sözleşme tamamlandı: +' + fmt(gain) + ' ₺ · +' + c.rep + ' itibar', 'success', 'para');
     return;
   }
   if (gameHours() > c.deadline) {
@@ -5218,8 +5243,8 @@ function updateHarborEvent() {
   const cur = e.kind === 'deliver' ? (cargoDelivered | 0) : (stats.treasure | 0);
   if (cur - e.base >= e.need) {
     harborEvent = null;
-    money += e.reward; addSideXp(e.xp); updateMoney(); saveGame();
-    toast('⚡ Acil iş tamamlandı: +' + fmt(e.reward) + ' ₺', 'success', 'para');
+    const gain = prestigeGain(e.reward); money += gain; addSideXp(e.xp); updateMoney(); saveGame();
+    toast('⚡ Acil iş tamamlandı: +' + fmt(gain) + ' ₺', 'success', 'para');
   }
 }
 function claimHarborEvent(I) {
@@ -5233,8 +5258,8 @@ function claimHarborEvent(I) {
     if (k >= 0) inv.splice(k, 1);
   }
   harborEvent = null;
-  money += e.reward; addSideXp(e.xp); updateMoney(); saveGame();
-  toast('⚡ Acil erzak teslim edildi: +' + fmt(e.reward) + ' ₺', 'success', 'para');
+  const gain = prestigeGain(e.reward); money += gain; addSideXp(e.xp); updateMoney(); saveGame();
+  toast('⚡ Acil erzak teslim edildi: +' + fmt(gain) + ' ₺', 'success', 'para');
   renderHarbor();
 }
 
@@ -5262,10 +5287,11 @@ function updateCareer() {
   try { ok = !!st.ok(); } catch (_) {}
   if (!ok) return;
   career.stage++;
-  money += st.money;
+  const gain = prestigeGain(st.money);
+  money += gain;
   addSideXp(st.xp);
   updateMoney(); saveGame();
-  toast('🎖️ Kariyer: ' + st.name + '! +' + fmt(st.money) + ' ₺', 'success', 'sistem');
+  toast('🎖️ Kariyer: ' + st.name + '! +' + fmt(gain) + ' ₺', 'success', 'sistem');
 }
 
 /* ---------- TURNUVA v2: BOT KAPTANLAR / LİDERLİK ---------- */
@@ -5319,7 +5345,7 @@ function finalizeTourney() {
   tourneyFinal = { day: tourney.day, name: top.name, count: top.count | 0, me: !!top.me, prize: TOURNEY_PRIZES[0] };
   if ((tourney.my | 0) > 0) {                        // oyuncu bu turda balık tuttuysa sonuç/ödül bildir
     if (rank >= 1 && rank <= 3) {
-      const prize = TOURNEY_PRIZES[rank - 1];
+      const prize = prestigeGain(TOURNEY_PRIZES[rank - 1]);
       money += prize;
       if (rank === 1) stats.tourneyWins = (stats.tourneyWins || 0) + 1;
       updateMoney();
@@ -7544,8 +7570,10 @@ function showShipStats(i) {
       + '<div class="ss-v">' + txt + '</div></div>';
   }).join('');
   const owner = owned.has(i);
+  const locked = !Prestige.shipUnlocked(i);
   el.innerHTML = '<div class="ss-head"><span class="ss-name">' + esc(s.name) + '</span>'
-    + '<span class="ss-price">' + (owner ? '✔ Sahipsin' : (shipPrice(i) ? fmt(shipPrice(i)) + ' ₺' : 'Başlangıç gemisi')) + '</span></div>'
+    + '<span class="ss-price">' + (locked ? Prestige.lockText(Prestige.shipReq(i))
+      : (owner ? '✔ Sahipsin' : (shipPrice(i) ? fmt(shipPrice(i)) + ' ₺' : 'Başlangıç gemisi'))) + '</span></div>'
     + '<div class="ss-desc">' + esc(sd.desc) + '</div>' + rows
     + '<div class="ss-foot">Boy ' + s.L.toFixed(1) + ' m · Genişlik ' + s.B.toFixed(1) + ' m · '
     + (s.kind === 'sail' ? 'Yelkenli' : 'Motorlu') + ' · Tonaj ~' + Math.round(s.L * s.B * 1.4) + ' t · '
@@ -7587,11 +7615,14 @@ function renderShips(body) {
       + ((cat.id === 'war' && !isUnlocked('shop:war')) ? ' <span class="shop-badge" style="color:#ff8c1a">🔒 Seviye 10 gerekli</span>' : '');
     const grid = document.createElement('div'); grid.className = 'ship-grid';
     idxs.forEach(i => {
+      const locked = !Prestige.shipUnlocked(i);
       const card = document.createElement('button');
-      card.className = 'ship-card'; card.dataset.i = i;
-      card.innerHTML = `<img alt=""><div class="ship-card-info"><div class="ship-card-name">${getModel(i).name}</div><div class="ship-card-price"></div></div>`;
+      card.className = 'ship-card' + (locked ? ' prestige-locked' : ''); card.dataset.i = i;
+      card.innerHTML = `<img alt=""><div class="ship-card-info"><div class="ship-card-name">${getModel(i).name}</div><div class="ship-card-price"></div></div>`
+        + (locked ? `<span class="pr-lock-flag">${Prestige.lockText(Prestige.shipReq(i))}</span>` : '');
       lazyPhoto(card.querySelector('img'), 'ship' + i, () => cloneNoLights(getModel(i).group));
       card.addEventListener('click', () => {
+        if (locked) toast('🔒 ' + getModel(i).name + ' — Prestij ' + Prestige.shipReq(i) + ' seviyesinde açılır', 'info', 'sistem');
         if (owned.has(i)) selectShip(i);
         menuSel = { kind:'ship', i };
         try { if (GLB) GLB.loadShip(i); } catch (_) {}
@@ -7625,8 +7656,9 @@ function showCaptainStats(tier) {
     + '<div class="ss-bar"><i style="width:' + w + '"></i></div>'
     + '<div class="ss-v">' + txt + '</div></div>').join('');
   const hired = workers.filter(w => w.tier === t.tier).length;
+  const lockReq = Prestige.workerUnlocked(t.tier) ? 0 : Prestige.workerReq(t.tier);
   el.innerHTML = '<div class="ss-head"><span class="ss-name">👷 ' + esc(t.name) + '</span>'
-    + '<span class="ss-price">' + fmt(t.price) + ' ₺</span></div>'
+    + '<span class="ss-price">' + (lockReq ? Prestige.lockText(lockReq) : fmt(t.price) + ' ₺') + '</span></div>'
     + '<div class="ss-desc">Limanlar arasında 1\'er paket taşır · oyuncu gemisinden yavaş · günlük maaş</div>'
     + rows
     + '<div class="ss-foot">Gemi: ' + esc(ship.name) + ' · ' + (hired ? 'Alınan: ×' + hired : 'Henüz alınmadı')
@@ -7647,18 +7679,21 @@ function renderWorkerCaptains(body) {
   const list = document.createElement('div'); list.className = 'invx-sec';
   WORKER_TIERS.forEach(t => {
     const hired = workers.filter(w => w.tier === t.tier).length;
+    const lockReq = Prestige.workerUnlocked(t.tier) ? 0 : Prestige.workerReq(t.tier);
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'wcap' + (workerSelTier === t.tier ? ' sel' : '');
+    card.className = 'wcap' + (workerSelTier === t.tier ? ' sel' : '') + (lockReq ? ' prestige-locked' : '');
     const img = document.createElement('img'); img.alt = '';
     lazyPhoto(img, 'captain' + t.tier, () => buildCaptainModel(t.tier));
     const info = document.createElement('div'); info.className = 'wcap-info';
     info.innerHTML = '<div class="wcap-name">' + esc(t.name) + (hired ? ' <span class="whired">×' + hired + ' alındı</span>' : '') + '</div>'
       + '<div class="wcap-meta">' + esc(getModel(t.shipIdx).name) + ' · hız ' + (t.speedLabel || ('%' + Math.round(t.speed * 100)))
       + ' · 💼 ' + fmt(t.salary) + ' ₺/gün</div>'
-      + '<div class="wcap-price">' + fmt(t.price) + ' ₺</div>';
+      + (lockReq ? '<span class="pr-lock-flag">' + Prestige.lockText(lockReq) + '</span>' : '')
+      + '<div class="wcap-price">' + (lockReq ? Prestige.lockText(lockReq) : fmt(t.price) + ' ₺') + '</div>';
     card.append(img, info);
     card.addEventListener('click', () => {
+      if (lockReq) toast('🔒 ' + t.name + ' — Prestij ' + lockReq + ' seviyesinde açılır', 'info', 'sistem');
       workerSelTier = t.tier;
       menuSel = { kind:'worker', tier:t.tier };
       showPreview(buildCaptainModel(t.tier));
@@ -7746,12 +7781,14 @@ function renderPaddles(body) {
 function renderUpg(body) {
   Object.entries(UPGRADES).forEach(([k, u]) => {
     const lv = upg[k];
-    const div = document.createElement('div'); div.className = 'shop-row';
+    const lockLv = (lv < u.max && !Prestige.upgradeUnlocked(k, lv + 1)) ? Prestige.upgradeReq(k, lv + 1) : 0;
+    const div = document.createElement('div'); div.className = 'shop-row' + (lockLv ? ' prestige-locked' : '');
     if (menuSel && menuSel.kind === 'upg' && menuSel.k === k) div.classList.add('sel');
-    div.innerHTML = `<img class="shop-photo" alt=""><div><div class="s-name">${u.name} — Lv ${lv}/${u.max} ${'●'.repeat(lv)}${'○'.repeat(u.max-lv)}${(k === 'turbo' && !isUnlocked('upg:turbo')) ? ' <span class="shop-badge" style="color:#ff8c1a">🔒 Seviye 5 gerekli</span>' : ''}</div>
+    div.innerHTML = `<img class="shop-photo" alt=""><div><div class="s-name">${u.name} — Lv ${lv}/${u.max} ${'●'.repeat(lv)}${'○'.repeat(u.max-lv)}${(k === 'turbo' && !isUnlocked('upg:turbo')) ? ' <span class="shop-badge" style="color:#ff8c1a">🔒 Seviye 5 gerekli</span>' : ''}${lockLv ? ' <span class="shop-badge prestige-badge">' + Prestige.lockText(lockLv) + '</span>' : ''}</div>
       <div class="s-sub">${u.desc}</div></div>`;
     lazyPhoto(div.querySelector('.shop-photo'), 'upg' + k, () => buildUpgModel(k));
     div.addEventListener('click', () => {
+      if (lockLv) toast('🔒 ' + u.name + ' Lv' + (lv + 1) + ' — Prestij ' + lockLv + ' seviyesinde açılır', 'info', 'sistem');
       menuSel = { kind:'upg', k };
       showPreview(buildUpgModel(k));
       body.querySelectorAll('.shop-row').forEach(x => x.classList.remove('sel'));
@@ -8143,8 +8180,8 @@ function updateHunt(dt) {
   hunt.t += dt;
   const bh = $('modeHud');
   if (bh) bh.textContent = '💰 Hazine: ' + hunt.got + '/' + hunt.target + ' · Süre: ' + Math.max(0, Math.ceil(hunt.need - hunt.t)) + ' sn';
-  if (hunt.got >= hunt.target) { money += 5000; updateMoney(); toast('🏆 Hazine Avı bitti! +5.000 TL'); clearMode(); }
-  else if (hunt.t >= hunt.need) { money += hunt.got * 250; updateMoney(); toast('⌛ Süre bitti! → +' + (hunt.got*250) + ' TL'); clearMode(); }
+  if (hunt.got >= hunt.target) { const g = prestigeGain(5000); money += g; updateMoney(); toast('🏆 Hazine Avı bitti! +' + fmt(g) + ' TL'); clearMode(); }
+  else if (hunt.t >= hunt.need) { const g = prestigeGain(hunt.got * 250); money += g; updateMoney(); toast('⌛ Süre bitti! → +' + fmt(g) + ' TL'); clearMode(); }
 }
 /* ============================================================
    BAŞARIMLAR (geri getirildi) — her başarım XP + bildirim verir
@@ -9006,7 +9043,7 @@ function renderCaptain(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const tabs = document.createElement('div'); tabs.className = 'cap-tabs';
   [['level','⭐ Seviye'], ['ach','🏅 Başarımlar'], ['quests','📋 Görevler'],
-   ['career','🎖️ Kariyer'], ['board','🏆 Liderlik']].forEach(([id, label]) => {
+   ['career','🎖️ Kariyer'], ['prestige','🏆 Prestij'], ['board','🏆 Liderlik']].forEach(([id, label]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'cap-tab' + (captainTab === id ? ' sel' : '');
     b.textContent = label;
@@ -9020,6 +9057,7 @@ function renderCaptain(body) {
 
   if (captainTab === 'quests') { renderQuests(host); return; }   // görevler artık bu sekmelerin içinde
   if (captainTab === 'career') { renderCareerTab(host); return; }
+  if (captainTab === 'prestige') { Prestige.renderScreen(host); const bb = $('buyBtn'); if (bb) bb.style.display = 'none'; updateActionBar(); return; }
   if (captainTab === 'board') { renderBoardTab(host); return; }
 
   const need = xpNeeded(level);
@@ -10552,10 +10590,11 @@ function deliverCargo(I) {
     cargo.splice(i, 1);
   }
   if (!n) return 0;
-  money += sum; cargoDelivered += n; addHarborRep(I.harborId, n);
+  const gain = prestigeGain(sum);
+  money += gain; cargoDelivered += n; addHarborRep(I.harborId, n);
   addSideXp(Math.max(6, Math.round(sum / 50)) + n * 4);       // teslimat XP (görev dışı)
   updateMoney(); checkAchievements(); saveGame();
-  toast('📦 ' + n + ' paket teslim edildi: +' + fmt(sum) + ' ₺' + (vipN ? ' · 💎 VIP ×' + vipN : '') + (late ? ' · ⏱ ' + late + ' gecikti' : ''));
+  toast('📦 ' + n + ' paket teslim edildi: +' + fmt(gain) + ' ₺' + (vipN ? ' · 💎 VIP ×' + vipN : '') + (late ? ' · ⏱ ' + late + ' gecikti' : ''));
   return n;
 }
 // TEK paket teslimi (kargo listesindeki satırlar bunu çağırır)
@@ -10564,10 +10603,11 @@ function deliverCargoOne(I, item) {
   if (idx < 0 || !I || item.toId !== I.harborId) return;
   cargo.splice(idx, 1);
   const r = cargoPay(item);
-  money += r.pay; cargoDelivered++; addHarborRep(I.harborId, 1);
+  const gain = prestigeGain(r.pay);
+  money += gain; cargoDelivered++; addHarborRep(I.harborId, 1);
   addSideXp(Math.max(5, Math.round(r.pay / 50)) + 4);         // teslimat XP (görev dışı)
   updateMoney(); checkAchievements(); saveGame();
-  toast((item.vip ? '💎 VIP' : '📦') + ' 1 paket teslim edildi: +' + fmt(r.pay) + ' ₺' + (r.onTime ? ' · ⏱ zamanında' : ' · ⏱ geç kaldı'));
+  toast((item.vip ? '💎 VIP' : '📦') + ' 1 paket teslim edildi: +' + fmt(gain) + ' ₺' + (r.onTime ? ' · ⏱ zamanında' : ' · ⏱ geç kaldı'));
   if (harborOpen) renderHarbor();
 }
 function cargoDestMarks() {
@@ -10819,6 +10859,7 @@ function hireWorker(tierIdx) {
   if (!activeWorld) { toast('🌍 İşçi almak için önce bir dünya oluştur'); return; }
   const t = WORKER_TIERS[clamp(tierIdx | 0, 0, WORKER_TIERS.length - 1)];
   if (workers.length >= WORKER_MAX) { toast('👷 En fazla ' + WORKER_MAX + ' işçi kaptan alabilirsin'); return; }
+  if (!Prestige.workerUnlocked(t.tier)) { toast('🔒 ' + t.name + ' — Prestij ' + Prestige.workerReq(t.tier) + ' seviyesinde açılır', 'warn', 'sistem'); return; }
   if (money < t.price) { moneyWarn(); return; }
   if (!harborIslands.length) { toast('⚓ İşe alım için liman gerekli'); return; }
   money -= t.price;
@@ -10868,14 +10909,15 @@ function chooseWorkerRoute(w) {
 function deliverWorker(w, to) {
   const job = w.job;
   if (!job || !to) { w.state = 'loading'; w.t = 1.5; w.toId = null; return; }
-  money += job.reward;
-  w.earned += job.reward; w.deliveries++;
+  const gain = prestigeGain(job.reward);
+  money += gain;
+  w.earned += gain; w.deliveries++;
   stats.workerDeliveries = (stats.workerDeliveries || 0) + 1;
   addHarborRep(to.harborId, 1);
   cargoDelivered++;
   updateMoney();
-  logNote('👷 ' + w.name + ': ' + (job.vip ? '💎 VIP' : '📦') + ' teslimat → ' + (to.harborName || to.name) + ' +' + fmt(job.reward) + ' ₺');
-  showWorkerPop(w.name + ' · +' + fmt(job.reward) + ' ₺', (to.harborName || to.name || 'Liman') + ' · ' + (job.vip ? '💎 VIP kargo' : '📦 kargo'));
+  logNote('👷 ' + w.name + ': ' + (job.vip ? '💎 VIP' : '📦') + ' teslimat → ' + (to.harborName || to.name) + ' +' + fmt(gain) + ' ₺');
+  showWorkerPop(w.name + ' · +' + fmt(gain) + ' ₺', (to.harborName || to.name || 'Liman') + ' · ' + (job.vip ? '💎 VIP kargo' : '📦 kargo'));
   w.x = to.dock.x; w.z = to.dock.z; w.v = 0;
   w.fromId = to.harborId; w.toId = null; w.job = null;
   w.state = 'loading'; w.t = 2.5;
@@ -11597,9 +11639,10 @@ function harborSellCount(type, name, count) {
     if (g) { const st = ensureMarket(I).goods[g.key]; if (st) st.stock = Math.min(st.cap, st.stock + 1); }
   }
   if (!n) return;
-  money += sum; stats.sold = (stats.sold || 0) + n;
+  const gain = prestigeGain(sum);
+  money += gain; stats.sold = (stats.sold || 0) + n;
   updateMoney(); checkAchievements(); saveGame(); renderHarbor();
-  toast('💰 ' + n + '× ' + name + ' satıldı: +' + fmt(sum) + ' ₺');
+  toast('💰 ' + n + '× ' + name + ' satıldı: +' + fmt(gain) + ' ₺');
 }
 function harborSellGroup(type, name) {
   const I = harborIsland; if (!I) return;
@@ -11613,9 +11656,10 @@ function harborSellGroup(type, name) {
     if (g) { const st = ensureMarket(I).goods[g.key]; if (st) st.stock = Math.min(st.cap, st.stock + 1); }
   }
   if (!n) return;
-  money += sum; stats.sold = (stats.sold || 0) + n;
+  const gain = prestigeGain(sum);
+  money += gain; stats.sold = (stats.sold || 0) + n;
   updateMoney(); checkAchievements(); saveGame(); renderHarbor();
-  toast('💰 ' + n + '× ' + name + ' satıldı: +' + fmt(sum) + ' ₺');
+  toast('💰 ' + n + '× ' + name + ' satıldı: +' + fmt(gain) + ' ₺');
 }
 function harborSellAll() {
   const I = harborIsland; if (!I) return;
@@ -11629,9 +11673,10 @@ function harborSellAll() {
       sum += harborItemPrice(I, it); n++; inv.splice(i, 1);
     }
     if (!n) return;
-    money += sum; stats.sold = (stats.sold || 0) + n;
+    const gain = prestigeGain(sum);
+    money += gain; stats.sold = (stats.sold || 0) + n;
     updateMoney(); checkAchievements(); saveGame(); renderHarbor();
-    toast('💰 ' + n + ' eşya satıldı: +' + fmt(sum) + ' ₺');
+    toast('💰 ' + n + ' eşya satıldı: +' + fmt(gain) + ' ₺');
   };
   // Envanter kartları teker teker hızlıca silinsin
   const cards = Array.prototype.slice.call(document.querySelectorAll('#harborBody .hb-prod'));
@@ -13125,7 +13170,8 @@ function updateActionBar() {
   const b = $('buyBtn');
   if (kinds === 'ship') {
     const pr = shipPrice(menuSel.i);
-    if (owned.has(menuSel.i)) { b.disabled = true; b.textContent = '✔ Bu gemiye sahipsin'; }
+    if (!Prestige.shipUnlocked(menuSel.i)) { b.disabled = true; b.textContent = Prestige.lockText(Prestige.shipReq(menuSel.i)); }
+    else if (owned.has(menuSel.i)) { b.disabled = true; b.textContent = '✔ Bu gemiye sahipsin'; }
     else { b.disabled = false; b.textContent = '🛒 Satın Al — ' + fmt(pr) + ' ₺'; }
   } else if (kinds === 'rod') {
     const i = menuSel.i, r = RODS[i];
@@ -13149,6 +13195,7 @@ function updateActionBar() {
   } else if (kinds === 'upg') {
     const u = UPGRADES[menuSel.k], lv = upg[menuSel.k];
     if (lv >= u.max) { b.disabled = true; b.textContent = 'MAX ✔'; }
+    else if (!Prestige.upgradeUnlocked(menuSel.k, lv + 1)) { b.disabled = true; b.textContent = Prestige.lockText(Prestige.upgradeReq(menuSel.k, lv + 1)); }
     else { b.disabled = false; b.textContent = '🔧 Yükselt — ' + fmt(u.prices[lv]) + ' ₺'; }
   } else if (kinds === 'item') {
     if (menuSel.id === 'bait') { b.disabled = false; b.textContent = '🪱 Satın Al +10 — ' + fmt(200) + ' ₺'; }
@@ -13166,11 +13213,13 @@ function updateActionBar() {
   } else if (kinds === 'worker') {
     const t = WORKER_TIERS[clamp(menuSel.tier | 0, 0, WORKER_TIERS.length - 1)];
     if (workers.length >= WORKER_MAX) { b.disabled = true; b.textContent = '✔ Kapasite dolu (' + WORKER_MAX + '/' + WORKER_MAX + ')'; }
+    else if (!Prestige.workerUnlocked(t.tier)) { b.disabled = true; b.textContent = Prestige.lockText(Prestige.workerReq(t.tier)); }
     else if (money < t.price) { b.disabled = true; b.textContent = '👷 İşe Al — ' + fmt(t.price) + ' ₺ (para yok)'; }
     else { b.disabled = false; b.textContent = '👷 İşe Al — ' + fmt(t.price) + ' ₺'; }
   } else if (kinds === 'ingotworker') {
     const t = INGOT_TIERS[clamp(menuSel.tier | 0, 0, INGOT_TIERS.length - 1)];
     if (ingotWorkers.length >= INGOT_MAX) { b.disabled = true; b.textContent = '✔ Kapasite dolu (' + INGOT_MAX + '/' + INGOT_MAX + ')'; }
+    else if (!Prestige.ingotWorkerUnlocked(t.tier)) { b.disabled = true; b.textContent = Prestige.lockText(Prestige.ingotWorkerReq(t.tier)); }
     else if (money < t.price) { b.disabled = true; b.textContent = '🔥 İşe Al — ' + fmt(t.price) + ' ₺ (para yok)'; }
     else { b.disabled = false; b.textContent = '🔥 İşe Al — ' + fmt(t.price) + ' ₺'; }
   }
@@ -13182,8 +13231,9 @@ function refreshShipCards() {
     const sel = (menuSel && menuSel.kind === 'ship' && menuSel.i === i) || (!menuSel && ship.idx === i);
     c.classList.toggle('sel', sel);
     const pr = c.querySelector('.ship-card-price');
-    if (pr) pr.textContent = owned.has(i) ? '✔ Sahipsin' :
-      (shipPrice(i) ? shipPrice(i).toLocaleString('tr-TR') + ' ₺' : 'Başlangıç gemisi');
+    if (pr) pr.textContent = !Prestige.shipUnlocked(i) ? Prestige.lockText(Prestige.shipReq(i)) :
+      (owned.has(i) ? '✔ Sahipsin' :
+      (shipPrice(i) ? shipPrice(i).toLocaleString('tr-TR') + ' ₺' : 'Başlangıç gemisi'));
   });
 }
 /* ---- BALIK DEFTERİ (D8) — "Balıklar" ve "Madenler" sekmeleri ----
@@ -13321,6 +13371,7 @@ $('buyBtn').addEventListener('click', () => {
   if (menuSel.kind === 'ship') {
     const i = menuSel.i, pr = shipPrice(i);
     if (SHIP_CAT[i] === 'war' && !isUnlocked('shop:war')) { toast('🔒 Savaş gemileri için Seviye 10 gerekli'); return; }
+    if (!Prestige.shipUnlocked(i)) { toast('🔒 ' + models[i].name + ' — Prestij ' + Prestige.shipReq(i) + ' seviyesinde açılır', 'warn', 'sistem'); return; }
     if (owned.has(i)) return;
     if (money < pr) { moneyWarn(); return; }
     money -= pr; owned.add(i);
@@ -13373,6 +13424,7 @@ $('buyBtn').addEventListener('click', () => {
   } else if (menuSel.kind === 'upg') {
     const u = UPGRADES[menuSel.k], lv = upg[menuSel.k];
     if (menuSel.k === 'turbo' && !isUnlocked('upg:turbo')) { toast('🔒 Turbo için Seviye 5 gerekli'); return; }
+    if (!Prestige.upgradeUnlocked(menuSel.k, lv + 1)) { toast('🔒 ' + u.name + ' Lv' + (lv + 1) + ' — Prestij ' + Prestige.upgradeReq(menuSel.k, lv + 1) + ' seviyesinde açılır', 'warn', 'sistem'); return; }
     if (lv >= u.max) return;
     if (money < u.prices[lv]) { moneyWarn(); return; }
     money -= u.prices[lv]; upg[menuSel.k]++;
@@ -13764,7 +13816,7 @@ function showQuestDone() {
   const cl = $('qdClaim'); if (cl) cl.textContent = '🎁 Ödülü Al';
   $('qdQuest').textContent = pr.title;
   $('qdSub').textContent = pr.desc;
-  $('qdReward').textContent = fmt(pr.amount) + ' ₺';
+  $('qdReward').textContent = fmt(pr.received ? (pr.amount || 0) : prestigePreview(pr.amount || 0)) + ' ₺';
   el.classList.add('open');
   requestAnimationFrame(() => mountMiniViewer($('qdStage'), buildMoneyModel(), { speed: 0.45 }));
 }
@@ -13790,10 +13842,11 @@ function claimQuestReward() {
   const el = $('questDone'), pr = pendingQuestReward;
   if (pr) {
     const received = !!pr.received;                 // MP para ekranı: para zaten eklendi
-    if (!received) money += pr.amount || 0;
+    const gain = received ? 0 : prestigeGain(pr.amount || 0);
+    if (!received) money += gain;
     pendingQuestReward = null;
     updateMoney(); saveGame();
-    if (!received) toast('🎁 Görev ödülü alındı: +' + fmt(pr.amount || 0) + ' ₺');
+    if (!received) toast('🎁 Görev ödülü alındı: +' + fmt(gain) + ' ₺');
   }
   if (el) el.classList.remove('open');
   unmountMiniViewer($('qdStage'));
@@ -13830,7 +13883,7 @@ function updateQuestTrack(force) {
 function settlePendingQuestReward() {
   if (!pendingQuestReward) return;
   const rec = !!pendingQuestReward.received;          // MP para ekranı: para zaten kasada
-  const amt = pendingQuestReward.amount || 0;
+  const amt = rec ? 0 : prestigeGain(pendingQuestReward.amount || 0);
   if (!rec) money += amt;
   pendingQuestReward = null;
   if (!rec) logNote('🎁 Bekleyen görev ödülü kasaya eklendi: +' + fmt(amt) + ' ₺');
@@ -13949,6 +14002,98 @@ function doCreateWorld() {
    ANA DÖNGÜ
 ============================================================ */
 let frameNo = 0;   // kare sayacı (seyrek güncellenen işler için: yelken normalleri vb.)
+/* ============================================================
+   PRESTİJ ENTEGRASYONU (script.js ↔ prestige.js)
+   ------------------------------------------------------------
+   Prestij modülü profil/migrasyon/arayüzü yönetir; oyun durumuna
+   erişim ve gerçek sıfırlama buradaki köprülerle yapılır.
+   ============================================================ */
+/* Gereksinim değerlendirmesi için anlık oyun durumu */
+function prestigeRunState() {
+  let upgTotal = 0;
+  for (const k in upg) upgTotal += Math.max(0, upg[k] | 0);
+  return {
+    active: !!activeWorld,
+    money: sandbox ? moneyBS : Math.round(money),
+    ownedCount: owned ? owned.size : 0,
+    upgradeLevels: upgTotal,
+    careerStage: career.stage | 0,
+    level: level | 0,
+    workers: workers.length,
+    ingotWorkers: ingotWorkers.length,
+    workshopOwned: !!(workshop && workshop.owned),
+    cargoDelivered: cargoDelivered | 0
+  };
+}
+/* Prestij sıfırlaması: TÜM normal ilerleme ve dünya kayıtları silinir.
+   Ayarlar (acikdeniz_settings_v1), MP yapılandırması (acikdeniz_mp_v1) ve
+   Prestij profili (acikdeniz_profile_v2) korunur. */
+function prestigeResetProgress() {
+  try { flushSave(); } catch (_) {}
+  // MP odasındaysa güvenle ayrıl (sunucu yalnız anlık durum tutar; kalıcı ilerleme istemcide)
+  try { if (MP && MP.isJoined && MP.isJoined()) MP.stopMP(); } catch (_) {}
+  try { resetRun(); } catch (_) {}
+  // resetRun kapsamı dışında kalan normal ilerleme alanları
+  career = { stage: 0 };
+  collSets = {};
+  contracts = null;
+  contractDone = {};
+  harborEvent = null;
+  // tüm dünya kayıt anahtarları (MP geçici dünyaları dahil) silinir
+  try {
+    const rm = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf('acikdeniz_world_save_') === 0) rm.push(k);
+    }
+    for (const k of rm) localStorage.removeItem(k);
+    localStorage.removeItem(LASTW_KEY);
+    localStorage.removeItem(WORLDS_KEY);
+    localStorage.removeItem(SAVE_KEY);
+  } catch (_) {}
+  worlds.length = 0;
+  activeWorld = null;
+  mpTempWorldId = null; mpPrevWorldId = null;
+  money = 500; moneyKnown = null; moneyShown = 500;
+  // temiz bir dünyayla yeni dönem başlar
+  const w = newWorld('Yeni Dönem', 'normal');
+  applyWorld(w);
+  try { saveGame(); flushSave(); } catch (_) {}
+  return true;
+}
+/* Prestij seviyesi verildiği an (ör. çökme sonrası devam): seviyeye bağlı içerikler */
+function prestigeAfterApply() {
+  try { applyItems(); applyUpgrades(); } catch (_) {}
+  try { updateMoney(false); } catch (_) {}
+}
+/* Animasyon bitti (TAMAM): menü/ekran tazele */
+function prestigeAfterDone() {
+  try {
+    if (!started) { started = false; menuOpen = true; document.body.classList.add('in-menu'); }
+    if (curSub === 'Kaptanlık' && $('subBody')) renderCaptain($('subBody'));
+    else if (curSub) openSub(curSub, true);
+    updateMoney(false);
+    updateMenuWorldTag();
+    updateWorkerHud();
+    syncMenuWorldButtons();
+    const ms = $('menuStart'); if (ms && !everStarted) ms.textContent = 'Oyuna Başla';
+  } catch (_) {}
+  try { Prestige.refreshLive(); } catch (_) {}
+}
+/* ---- PRESTİJ: profil + tek seferlik kayıt geçişi (dünyalar yüklenmeden ÖNCE) ---- */
+Prestige.init({
+  storage: window.localStorage,
+  getRunState: prestigeRunState,
+  resetAllProgress: prestigeResetProgress,
+  onPrestigeApplied: prestigeAfterApply,
+  onPrestigeDone: prestigeAfterDone,
+  gfxQuality: () => (SETTINGS && SETTINGS.quality) || 'high',
+  shipName: i => (getModel(i) && getModel(i).name) || 'Gemi',
+  toast: (m, t, c) => { try { toast(m, t, c); } catch (_) {} },
+  sfxTick: () => { try { uiClick(); } catch (_) {} },
+  sfxPrestige: () => { try { beep(); hornSound(); } catch (_) {} },
+  uiClick: () => { try { uiClick(); } catch (_) {} }
+});
 loadWorlds();
 loadSettings();
 initAutoProfile();   // ilk açılış: donanım/WebGL yeteneğine göre profil (kayıtlı ayar varsa atlanır)
@@ -13999,6 +14144,8 @@ if (everStarted) $('menuStart').textContent = 'Devam Et';
 syncMenuWorldButtons();
 updateWorkerHud();
 onFov(); updateMoney(); applyItems();
+// Prestij: yarım kalan prestij işlemini tamamla / yeni dönem bildirimini göster
+try { Prestige.afterBoot(); } catch (_) {}
 /* ============================================================
    ÇOK OYUNCULU BAŞLATMA
    ------------------------------------------------------------
@@ -16073,6 +16220,7 @@ function hireIngotWorker(tierIdx) {
   if (!activeWorld) { toast('🌍 Külçe işçisi almak için önce bir dünya oluştur'); return; }
   const t = INGOT_TIERS[clamp(tierIdx | 0, 0, INGOT_TIERS.length - 1)];
   if (ingotWorkers.length >= INGOT_MAX) { toast('🔥 En fazla ' + INGOT_MAX + ' külçe işçisi alabilirsin'); return; }
+  if (!Prestige.ingotWorkerUnlocked(t.tier)) { toast('🔒 ' + t.name + ' — Prestij ' + Prestige.ingotWorkerReq(t.tier) + ' seviyesinde açılır', 'warn', 'sistem'); return; }
   if (money < t.price) { moneyWarn(); return; }
   money -= t.price;
   const w = {
@@ -16175,8 +16323,9 @@ function showIngotWorkerStats(tier) {
     + '<div class="ss-bar"><i style="width:' + w + '"></i></div>'
     + '<div class="ss-v">' + txt + '</div></div>').join('');
   const hired = ingotWorkers.filter(w => w.tier === t.tier).length;
+  const lockReq = Prestige.ingotWorkerUnlocked(t.tier) ? 0 : Prestige.ingotWorkerReq(t.tier);
   el.innerHTML = '<div class="ss-head"><span class="ss-name">🔥 ' + esc(t.name) + '</span>'
-    + '<span class="ss-price">' + fmt(t.price) + ' ₺</span></div>'
+    + '<span class="ss-price">' + (lockReq ? Prestige.lockText(lockReq) : fmt(t.price) + ' ₺') + '</span></div>'
     + '<div class="ss-desc">Atölyede envanterdeki cevherleri saf külçeye çevirir · günlük maaş</div>'
     + rows
     + '<div class="ss-foot">' + (hired ? 'Alınan: ×' + hired : 'Henüz alınmadı')
@@ -16197,16 +16346,19 @@ function renderIngotWorkers(body) {
   const list = document.createElement('div'); list.className = 'invx-sec';
   INGOT_TIERS.forEach(t => {
     const hired = ingotWorkers.filter(w => w.tier === t.tier).length;
+    const lockReq = Prestige.ingotWorkerUnlocked(t.tier) ? 0 : Prestige.ingotWorkerReq(t.tier);
     const card = document.createElement('button'); card.type = 'button';
-    card.className = 'wcap' + (ingotSelTier === t.tier ? ' sel' : '');
+    card.className = 'wcap' + (ingotSelTier === t.tier ? ' sel' : '') + (lockReq ? ' prestige-locked' : '');
     const img = document.createElement('img'); img.alt = '';
     lazyPhoto(img, 'ingotworker' + t.tier, () => buildIngotWorkerModel(t.tier));
     const info = document.createElement('div'); info.className = 'wcap-info';
     info.innerHTML = '<div class="wcap-name">' + esc(t.name) + (hired ? ' <span class="whired">×' + hired + ' alındı</span>' : '') + '</div>'
       + '<div class="wcap-meta">işleme ' + t.speed.toFixed(1) + ' sn/cevher · 💼 ' + fmt(t.salary) + ' ₺/gün</div>'
-      + '<div class="wcap-price">' + fmt(t.price) + ' ₺</div>';
+      + (lockReq ? '<span class="pr-lock-flag">' + Prestige.lockText(lockReq) + '</span>' : '')
+      + '<div class="wcap-price">' + (lockReq ? Prestige.lockText(lockReq) : fmt(t.price) + ' ₺') + '</div>';
     card.append(img, info);
     card.addEventListener('click', () => {
+      if (lockReq) toast('🔒 ' + t.name + ' — Prestij ' + lockReq + ' seviyesinde açılır', 'info', 'sistem');
       ingotSelTier = t.tier;
       menuSel = { kind:'ingotworker', tier:t.tier };
       showPreview(buildIngotWorkerModel(t.tier));
@@ -16340,6 +16492,7 @@ function syncWorkshopBadge() {
 /* ---------- LİMAN: ATÖLYE EKRANI (satın alma / teslimat) ---------- */
 function buyWorkshop() {
   if (workshop.owned) { openWorkshop(); return; }
+  if (!Prestige.workshopUnlocked()) { toast('🔒 Atölye — Prestij 2 seviyesinde açılır', 'warn', 'sistem'); return; }
   if (money < WORKSHOP_PRICE) { moneyWarn(); return; }
   money -= WORKSHOP_PRICE;
   workshop.owned = true;
@@ -16353,7 +16506,7 @@ function renderHarborWorkshop(body, I) {
   if (!workshop.owned) {
     wrap.innerHTML = `<div class="hb-sum">
         <div class="hb-sumcard"><div class="s-k">Atölye</div><div class="s-v" style="color:#ff9a4d">Kilitli</div><div class="s-d">Külçe işleme tesisi</div></div>
-        <div class="hb-sumcard"><div class="s-k">Fiyat</div><div class="s-v" style="color:#ffd24a">${fmt(WORKSHOP_PRICE)} ₺</div><div class="s-d">Kasa: ${sandbox ? '∞' : fmt(money) + ' ₺'}</div></div>
+        <div class="hb-sumcard"><div class="s-k">Fiyat</div><div class="s-v" style="color:#ffd24a">${Prestige.workshopUnlocked() ? fmt(WORKSHOP_PRICE) + ' ₺' : Prestige.lockText(2)}</div><div class="s-d">${Prestige.workshopUnlocked() ? 'Kasa: ' + (sandbox ? '∞' : fmt(money) + ' ₺') : 'Prestij 2 seviyesinde açılır'}</div></div>
         <div class="hb-sumcard"><div class="s-k">Kazanç</div><div class="s-v">×3</div><div class="s-d">külçe = cevherin tam 3 katı</div></div>
         <div class="hb-sumcard"><div class="s-k">Külçe İşçisi</div><div class="s-v">${ingotWorkers.length} / ${INGOT_MAX}</div><div class="s-d">dökümcü çalıştır</div></div>
       </div>
@@ -16403,13 +16556,15 @@ function syncHarborWorkshopStage(I) {
   rail.innerHTML = '';
   const card = document.createElement('div'); card.className = 'hb-actioncard';
   if (!workshop.owned) {
+    const wsLocked = !Prestige.workshopUnlocked();
     card.innerHTML = '<div class="hb-act-k">Atölye Fiyatı</div>'
-      + '<div class="hb-act-v">' + fmt(WORKSHOP_PRICE) + ' ₺</div>'
-      + '<div class="hb-act-d">Kasa: <b>' + (sandbox ? '∞' : fmt(money) + ' ₺') + '</b> · külçe işleme tesisini satın al</div>';
+      + '<div class="hb-act-v">' + (wsLocked ? Prestige.lockText(2) : fmt(WORKSHOP_PRICE) + ' ₺') + '</div>'
+      + '<div class="hb-act-d">' + (wsLocked ? 'Atölye Prestij 2 seviyesinde açılır' : 'Kasa: <b>' + (sandbox ? '∞' : fmt(money) + ' ₺') + '</b> · külçe işleme tesisini satın al') + '</div>';
     rail.appendChild(card);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'stage-sell';
-    b.innerHTML = '<span>🛒 Atölye Satın Al</span><span class="pr">' + fmt(WORKSHOP_PRICE) + ' ₺</span>';
-    b.disabled = !sandbox && money < WORKSHOP_PRICE;
+    b.innerHTML = wsLocked ? '<span>🔒 Atölye Kilitli</span><span class="pr">Prestij 2</span>'
+      : '<span>🛒 Atölye Satın Al</span><span class="pr">' + fmt(WORKSHOP_PRICE) + ' ₺</span>';
+    b.disabled = wsLocked || (!sandbox && money < WORKSHOP_PRICE);
     b.addEventListener('click', buyWorkshop);
     rail.appendChild(b);
     return;

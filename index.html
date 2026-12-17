@@ -14,12 +14,34 @@
 <link rel="stylesheet" href="motion.css?v=13">
 <link rel="stylesheet" href="mobile.css?v=10">
 <link rel="stylesheet" href="workshop.css?v=5">
+<link rel="stylesheet" href="prestige.css?v=1">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
 </head>
 <body class="in-menu">
 <div id="mpAlertBanner" aria-live="polite"></div>
+
+<!-- ============================================================
+     PRESTİJ — YENİ DÖNEM BİLGİLENDİRMESİ (tek seferlik)
+     Kayıt geçişinde sıfırlama olan oyunculara bir kez gösterilir.
+     ============================================================ -->
+<div id="prestigeNotice" aria-hidden="true">
+  <div class="pr-notice-card" role="dialog" aria-modal="true" aria-labelledby="prNoticeTitle">
+    <div class="pr-notice-ico" aria-hidden="true">
+      <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 5.5 39 19.5l15.5 2.3-11.2 11 2.6 15.4L32 41.4 18.1 48.2l2.6-15.4-11.2-11L25 19.5 32 5.5Z"/>
+        <path d="M32 21v9"/><circle cx="32" cy="35" r="1.7"/>
+      </svg>
+    </div>
+    <div class="pr-notice-title" id="prNoticeTitle">YENİ DÖNEM BAŞLADI!</div>
+    <div class="pr-notice-text">Yeni Prestij sistemi ve ilerleme mekanikleri nedeniyle eski oyun kayıtları yeni sisteme uyumlu hâle getirilmek üzere sıfırlandı. Artık yeni gemiler, yükseltmeler ve özel ödüller kazanabileceğin yepyeni bir ilerleme sistemi seni bekliyor. Açık deniz maceran yeniden başlıyor!</div>
+    <button id="prNoticeOk" class="pr-btn pr-notice-btn" type="button">Tamam</button>
+  </div>
+</div>
+
+<!-- PRESTİJ ANİMASYONU — 4 aşamalı tam ekran (prestige.js doldurur) -->
+<div id="prestigeOverlay" aria-hidden="true" data-stage="0"></div>
 
 <!-- ================= OYUN İÇİ HUD (SADE) ================= -->
 <!-- ÜST SAĞ: kasa + zaman + ince durum çubukları -->
@@ -503,7 +525,7 @@
   </div>
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
   <!-- Sürüm notu (sol alt): metin script.js'teki GAME_VERSION'dan yazılır. Aşağıdaki değer yalnızca ilk kare (JS yüklenmeden önce) içindir. -->
-  <div id="menuVersion" title="Açık Deniz sürümü">v1.48.00</div>
+  <div id="menuVersion" title="Açık Deniz sürümü">v1.49.00</div>
 </div>
 
 <!-- ============================================================
