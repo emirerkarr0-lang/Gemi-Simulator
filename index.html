@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="mobile.css?v=10">
 <link rel="stylesheet" href="workshop.css?v=5">
 <link rel="stylesheet" href="prestige.css?v=1">
+<link rel="stylesheet" href="gamepass.css?v=1">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -42,6 +43,9 @@
 
 <!-- PRESTİJ ANİMASYONU — 4 aşamalı tam ekran (prestige.js doldurur) -->
 <div id="prestigeOverlay" aria-hidden="true" data-stage="0"></div>
+
+<!-- GAMEPASS SATIN ALMA ONAYI — gamepass.js doldurur -->
+<div id="gpConfirm" aria-hidden="true"></div>
 
 <!-- ================= OYUN İÇİ HUD (SADE) ================= -->
 <!-- ÜST SAĞ: kasa + zaman + ince durum çubukları -->
@@ -95,6 +99,8 @@
 <div id="rainLens"></div>
 <div id="dmgFlash"></div>
 <div id="boostLines"></div>
+<!-- NITRO TURBO — yalnız Nitro GamePass'i aktifken görünen mavi ekran efekti -->
+<div id="nitroFx" aria-hidden="true"></div>
 <!-- FPS SAYACI — Ayarlar > "FPS Sayacı" ile açılır. Menü açıkken de göründüğü için
      grafik ayarının etkisi anında izlenebilir. -->
 <div id="fpsRow" style="display:none">FPS: <b id="fpsTxt">—</b> <span id="fpsMs"></span></div>
@@ -302,10 +308,11 @@
           </div>
           <div class="wc-lbl" style="margin-top:8px">📢 Uyarı Mesajı · 2000 ₺</div>
           <div class="mp-alertrow">
-            <input id="mpAlertMsg" class="wc-input" type="text" maxlength="120" placeholder="Tüm kaptanlara duyuru..." autocomplete="off">
+            <select id="mpAlertTo" class="wc-input mp-select" title="Alıcı kaptan" aria-label="Uyarı alıcısı"></select>
+            <input id="mpAlertMsg" class="wc-input" type="text" maxlength="120" placeholder="Uyarı mesajı..." autocomplete="off">
             <button id="mpAlertSend" class="mp-send" type="button" title="Uyarı gönder (2000 ₺)">📢</button>
           </div>
-          <div class="mp-hint">Gönderince tüm kaptanların ekranının üstünde 10 sn boyunca büyük yazı görünür · ücret 2000 ₺.</div>
+          <div class="mp-hint">Alıcı <b>Tüm kaptanlar</b> ise ekranın üstünde 10 sn büyük yazı görünür · ücret 2000 ₺. <b>Belirli bir kaptanı</b> seçip ona özel uyarı göndermek için <b>Kaptan Uyarı Mesajı</b> GamePass'i gerekir (mesaj yalnız seçilen kaptana ulaşır).</div>
         </div>
       </div>
     </div>
@@ -509,6 +516,7 @@
       <button class="menu-btn" data-shop="Gemi Yükseltmeleri">Gemi Yükseltmeleri</button>
       <button class="menu-btn" data-shop="İşçiler">İşçiler</button>
       <button class="menu-btn" data-shop="Eşyalar">Eşyalar</button>
+      <button class="menu-btn" data-shop="GamePass">GamePass</button>
     </div>
     <div class="menu-screen" id="menuSub">
       <div class="menu-logo" id="subTitle">Gemi Mağazası</div>
@@ -525,7 +533,7 @@
   </div>
   <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
   <!-- Sürüm notu (sol alt): metin script.js'teki GAME_VERSION'dan yazılır. Aşağıdaki değer yalnızca ilk kare (JS yüklenmeden önce) içindir. -->
-  <div id="menuVersion" title="Açık Deniz sürümü">v1.49.00</div>
+  <div id="menuVersion" title="Açık Deniz sürümü">v1.50.00</div>
 </div>
 
 <!-- ============================================================

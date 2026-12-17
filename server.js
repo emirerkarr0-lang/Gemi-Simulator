@@ -167,12 +167,38 @@ wss.on('connection', (ws) => {
         break;
       }
 
-      /* Uyarı mesajı: tüm kaptanlara 10 sn büyük yazı (ücret istemcide düşülür) */
+      /* Uyarı mesajı: tüm kaptanlara VEYA seçilen kaptana (GamePass istemcide kontrol edilir).
+         Sunucu doğrulaması: boş/uzun mesaj, kendine gönderme, geçersiz hedef ve spam limiti.
+         Ücret istemcide doğrulanmış gönderimden (alertSent) sonra düşülür. */
       case 'alert': {
         if (!room || !room.alive) return;
-        const msg = String(m.msg || '').slice(0, 160);
-        if (!msg) return;
-        broadcast(room, { t: 'alert', id, name, msg });
+        const p = room.players.get(id); if (!p) return;
+        const now = Date.now();
+        if (p.lastAlertAt && now - p.lastAlertAt < 4000) {
+          send(ws, { t: 'error', code: 'alertrate', msg: 'Çok hızlı uyarı gönderiyorsun — biraz bekle.' });
+          return;
+        }
+        p.alertTimes = (Array.isArray(p.alertTimes) ? p.alertTimes : []).filter(t => now - t < 30000);
+        if (p.alertTimes.length >= 4) {
+          send(ws, { t: 'error', code: 'alertrate', msg: 'Uyarı limiti aşıldı — biraz bekle.' });
+          return;
+        }
+        const msg = String(m.msg == null ? '' : m.msg).replace(/\s+/g, ' ').trim();
+        if (!msg) { send(ws, { t: 'error', code: 'badmsg', msg: 'Uyarı mesajı boş olamaz.' }); return; }
+        if (msg.length > 160) { send(ws, { t: 'error', code: 'badmsg', msg: 'Uyarı mesajı çok uzun (en fazla 160 karakter).' }); return; }
+        const to = (m.to != null && String(m.to) !== '') ? String(m.to) : '';
+        if (to) {
+          if (to === id) { send(ws, { t: 'error', code: 'badto', msg: 'Kendine uyarı gönderemezsin.' }); return; }
+          const tp = room.players.get(to);
+          if (!tp) { send(ws, { t: 'error', code: 'notarget', msg: 'Hedef kaptan odada değil.' }); return; }
+          p.lastAlertAt = now; p.alertTimes.push(now);
+          send(tp.ws, { t: 'alert', id, name: p.name, msg, to, toName: tp.name });   // YALNIZ hedefe
+          send(ws, { t: 'alertSent', toName: tp.name, to });
+        } else {
+          p.lastAlertAt = now; p.alertTimes.push(now);
+          broadcast(room, { t: 'alert', id, name: p.name, msg }, id);                 // mevcut davranış
+          send(ws, { t: 'alertSent', toName: '' });
+        }
         break;
       }
 

@@ -1,0 +1,166 @@
+/* ==================================================================
+   AÇIK DENİZ — GAMEPASS MAĞAZASI + NITRO EFEKTİ
+   theme.css / prestige.css'ten sonra yüklenir. Yeni tasarım sistemi
+   değil: mevcut cam panel + mercan/altın vurgu dili korunur.
+   ================================================================== */
+
+/* ---------- MAĞAZA EKRANI ---------- */
+.gp-wrap{display:flex; flex-direction:column; gap:10px; padding-bottom:4px}
+.gp-head{display:flex; flex-direction:column; gap:5px}
+.gp-headline{display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap}
+.gp-title{
+  font-family:var(--font-display,inherit); font-size:17px; font-weight:700; letter-spacing:.05em; color:#eaf6ff;
+}
+.gp-count{
+  font-family:var(--font-mono,monospace); font-size:11.5px; font-weight:700; color:#ffd24a;
+  padding:3px 10px; border-radius:999px; background:rgba(255,210,74,.10); border:1px solid rgba(255,210,74,.28);
+}
+.gp-list{display:flex; flex-direction:column; gap:8px; margin-top:2px}
+.gp-card{
+  display:flex; align-items:flex-start; gap:12px; width:100%; text-align:left; cursor:pointer;
+  padding:11px 12px; border-radius:13px; font-family:inherit; color:inherit;
+  background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.02));
+  border:1px solid rgba(255,255,255,.09);
+  transition:transform .2s cubic-bezier(.2,.7,.2,1), border-color .2s, background .2s, box-shadow .25s, opacity .2s;
+  -webkit-tap-highlight-color:transparent;
+}
+.gp-card:hover{transform:translateX(3px); border-color:rgba(255,210,74,.35); background:rgba(255,210,74,.07)}
+.gp-card:focus-visible{outline:2px solid #ffd24a; outline-offset:2px}
+.gp-ico{
+  flex-shrink:0; width:46px; height:46px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+  font-size:23px; background:rgba(255,210,74,.10); border:1px solid rgba(255,210,74,.25);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+}
+.gp-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+.gp-top{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap}
+.gp-name{font-size:13.5px; font-weight:800; color:#eaf6ff; letter-spacing:.01em}
+.gp-state{
+  margin-left:auto; flex-shrink:0; font-size:10px; font-weight:900; letter-spacing:.06em; text-transform:uppercase;
+  padding:2px 9px; border-radius:999px; color:#ffd24a; background:rgba(255,210,74,.10);
+  border:1px solid rgba(255,210,74,.28); white-space:nowrap;
+}
+.gp-desc{font-size:11px; line-height:1.5; color:#a9c6dd; opacity:.92}
+.gp-meta{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:2px}
+.gp-req{font-size:10px; font-weight:800; color:#8fa6b4; letter-spacing:.03em}
+.gp-price{font-family:var(--font-mono,monospace); font-size:12px; font-weight:700; color:#ffd24a; margin-left:auto}
+.gp-foot{opacity:.8}
+
+/* durumlar */
+.gp-card.gp-buyable{border-color:rgba(255,255,255,.13)}
+.gp-card.gp-buyable .gp-state{color:#04263a; background:linear-gradient(135deg,#ffd24a,#ff8c1a); border-color:transparent}
+.gp-card.gp-poor{opacity:.82}
+.gp-card.gp-poor .gp-price{color:#ffb0a0}
+.gp-card.gp-poor .gp-state{color:#cfe6ff; background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.14)}
+.gp-card.gp-locked{opacity:.62; border-style:dashed}
+.gp-card.gp-locked .gp-ico{filter:grayscale(.55)}
+.gp-card.gp-locked .gp-state{color:#ffd24a; background:rgba(255,210,74,.08)}
+.gp-card.gp-locked .gp-req{color:#ffd24a}
+.gp-card.gp-owned{
+  border-color:rgba(92,243,193,.38);
+  background:linear-gradient(135deg,rgba(55,201,143,.12),rgba(55,201,143,.03));
+}
+.gp-card.gp-owned .gp-ico{background:rgba(55,201,143,.12); border-color:rgba(92,243,193,.35); filter:none}
+.gp-card.gp-owned .gp-state{color:#04263a; background:linear-gradient(135deg,#5cf3c1,#1fbf7f); border-color:transparent}
+.gp-card.gp-owned .gp-price{color:#5cf3c1}
+.gp-card.just-bought{animation:gpBought .9s cubic-bezier(.2,1.2,.3,1)}
+@keyframes gpBought{
+  0%{transform:scale(1); box-shadow:0 0 0 0 rgba(92,243,193,.55)}
+  35%{transform:scale(1.015); box-shadow:0 0 0 9px rgba(92,243,193,0)}
+  100%{transform:scale(1); box-shadow:0 0 0 0 rgba(92,243,193,0)}
+}
+/* ---------- ONAY PENCERESİ ---------- */
+#gpConfirm{
+  position:fixed; inset:0; z-index:95; display:none; align-items:center; justify-content:center;
+  padding:18px; background:rgba(3,9,14,.72);
+  backdrop-filter:blur(8px) saturate(115%); -webkit-backdrop-filter:blur(8px) saturate(115%);
+}
+#gpConfirm.open{display:flex; animation:gpFadeIn .24s ease both}
+.gp-confirm-card{
+  position:relative; width:min(430px,100%); max-height:calc(100vh - 36px); overflow:auto;
+  padding:22px 22px 18px; border-radius:16px; text-align:center;
+  background:linear-gradient(180deg,rgba(26,42,53,.97),rgba(12,22,29,.98));
+  border:1px solid rgba(255,210,74,.3);
+  box-shadow:0 26px 64px -28px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.06), 0 0 46px -22px rgba(255,173,60,.4);
+  animation:gpCardIn .32s cubic-bezier(.2,.8,.2,1) both;
+}
+.gp-confirm-ico{
+  width:58px; height:58px; margin:0 auto 10px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-size:28px; background:radial-gradient(circle at 50% 35%,rgba(255,210,74,.26),rgba(10,20,27,.85) 72%);
+  border:1px solid rgba(255,210,74,.42); box-shadow:0 0 28px -8px rgba(255,190,60,.55);
+}
+.gp-confirm-title{
+  font-family:var(--font-display,inherit); font-size:19px; font-weight:700; letter-spacing:.03em; color:#eaf6ff;
+}
+.gp-confirm-desc{font-size:11.5px; line-height:1.55; color:#a9c6dd; margin-top:7px}
+.gp-confirm-rows{
+  display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;
+}
+.gp-crow{
+  display:flex; flex-direction:column; gap:2px; padding:9px 11px; border-radius:10px; text-align:left;
+  background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.08);
+}
+.gp-crow span{font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; color:#8fa6b4; font-weight:700}
+.gp-crow b{font-family:var(--font-mono,monospace); font-size:14px; color:#ffd24a}
+.gp-confirm-note{
+  margin-top:11px; font-size:11px; line-height:1.5; color:#cfe6ff; opacity:.9;
+  padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.04); border:1px dashed rgba(255,255,255,.12);
+}
+.gp-confirm-btns{display:flex; gap:9px; margin-top:15px; justify-content:center; flex-wrap:wrap}
+.gp-cancel{
+  flex:1 1 130px; padding:12px 16px; border-radius:11px; cursor:pointer; font-family:inherit;
+  font-size:13px; font-weight:800; color:#cfe6ff; background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.14); transition:background .2s, border-color .2s;
+}
+.gp-cancel:hover{background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.25)}
+.gp-ok{flex:1 1 190px; padding:12px 16px; font-size:14px; letter-spacing:.03em}
+@keyframes gpFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes gpCardIn{from{opacity:0; transform:translateY(14px) scale(.97)}to{opacity:1; transform:none}}
+
+/* ---------- NITRO EKRAN EFEKTİ ---------- */
+#nitroFx{
+  position:fixed; inset:0; pointer-events:none; z-index:8; opacity:0;
+  transition:opacity .35s ease;
+  background:
+    radial-gradient(125% 95% at 50% 50%,rgba(90,190,255,0) 40%,rgba(70,170,255,.18) 76%,rgba(35,135,255,.34) 100%),
+    linear-gradient(180deg,rgba(120,210,255,.10),rgba(40,130,255,.05));
+  mix-blend-mode:screen;
+}
+body.nitro-on #nitroFx{opacity:1; animation:gpNitroPulse 1.05s ease-in-out infinite}
+@keyframes gpNitroPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.22)}}
+body.nitro-on #boostLines{filter:hue-rotate(160deg) saturate(1.35)}
+body.nitro-on #boostRow #boostState{color:#8fe1ff!important; text-shadow:0 0 10px rgba(110,200,255,.8)}
+body.nitro-on #boostRow .boost-bar > div{background:linear-gradient(90deg,#4fc3ff,#8fe1ff)}
+body.nitro-on #speedTxt{color:#bfeeff; text-shadow:0 0 12px rgba(90,190,255,.65)}
+
+/* ---------- ÇOK OYUN CULU: UYARI ALICI SEÇİMİ ---------- */
+#mpAlertBanner .mab-to{color:#8fe1ff; font-weight:900; letter-spacing:.04em; text-transform:none; margin-left:6px}
+.mp-alertrow #mpAlertTo{flex:0 0 118px; max-width:118px; min-width:92px; padding-left:7px; padding-right:7px}
+@media (max-width:600px){
+  .mp-alertrow{flex-wrap:wrap}
+  .mp-alertrow #mpAlertTo{flex:1 1 100%; max-width:none}
+}
+
+/* ---------- MOBİL / DAR EKRAN ---------- */
+@media (max-width:900px){
+  .gp-card{padding:10px; gap:10px}
+  .gp-ico{width:40px; height:40px; font-size:20px; border-radius:11px}
+  .gp-name{font-size:12.5px}
+  .gp-desc{font-size:10.5px}
+  .gp-price{font-size:11.5px}
+  .gp-state{font-size:9px; padding:2px 7px}
+}
+@media (max-width:600px){
+  #gpConfirm{padding:12px}
+  .gp-confirm-card{padding:18px 15px 15px; border-radius:14px}
+  .gp-confirm-title{font-size:17px}
+  .gp-confirm-rows{grid-template-columns:1fr}
+  .gp-confirm-btns{flex-direction:column-reverse}
+  .gp-cancel,.gp-ok{flex:1 1 auto; width:100%}
+  .gp-card{gap:9px}
+  .gp-meta{gap:6px}
+}
+@media (prefers-reduced-motion: reduce){
+  .gp-card,.gp-confirm-card{animation:none!important; transition:none!important}
+  body.nitro-on #nitroFx{animation:none!important}
+  #gpConfirm.open{animation:none!important}
+}

@@ -5,6 +5,7 @@ import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detai
 import { SHIP_BUILDERS } from './fleet-models.js?v=3';
 import { MP } from './multiplayer.js?v=8';
 import { Prestige } from './prestige.js?v=1';
+import { GamePass } from './gamepass.js?v=1';
 import { AssetManager } from './asset-manager.js?v=1';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -24,7 +25,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.49.00';
+const GAME_VERSION = '1.50.00';
 
 /* ============================================================
    YARDIMCILAR
@@ -2949,7 +2950,8 @@ let wxTimer = rnd(300, 360);   // hava ~5–6 dk sabit kalır (çok sık değiş
 const TIME_SCALE = 4;
 function setWeather(n) {
   wxName = n; tgt = WEATHER[n];
-  wxTimer = rnd(300, 360);             // yeni hava 5–6 dk sabit kalır
+  // GamePass "Hava Durumu Süresi %50 Azaltma": yalnız fırtına/sis/yağmur süreleri yarıya iner
+  wxTimer = GamePass.weatherDuration(rnd(300, 360), n);
   document.querySelectorAll('#wxBtns .btn').forEach(b => b.classList.toggle('active', b.dataset.w === n));
   logNote(({clear:'☀️ Hava açıldı',cloudy:'⛅ Gökyüzü kapanıyor',rain:'🌧️ Yağmur başladı',storm:'⛈️ Fırtına yaklaşıyor!',fog:'🌫️ Sis çöküyor'})[n]);
 }
@@ -3014,7 +3016,9 @@ function updateEnvironment(dt) {
   const cl = cur.cloud*0.9; zen.lerp(gz,cl); hor.lerp(gh,cl*0.85);
   const fogMix = smooth(0.003,0.014,cur.fogD);
   tmpC.copy(fogGray).multiplyScalar(0.1+0.9*dayF); hor.lerp(tmpC,fogMix*0.9); zen.lerp(tmpC,fogMix*0.55);
-  U.uFogColor.value.copy(hor); scene.fog.color.copy(hor); scene.fog.density = cur.fogD; U.uFogDensity.value = cur.fogD;
+  // GamePass "Sisli Havada %50 Fazla Görüş": yalnız sisli havada yoğunluk ↓ (görüş mesafesi +%50)
+  const fogD = cur.fogD * GamePass.fogVisionMul(wxName);
+  U.uFogColor.value.copy(hor); scene.fog.color.copy(hor); scene.fog.density = fogD; U.uFogDensity.value = fogD;
   U.uSunDir.value.copy(sunDir); skyMat.uniforms.uMoonDir.value.copy(sunDir).negate();
   U.uSunColor.value.setRGB(1.0,0.92,0.78).lerp(cSunset,1-smooth(0.0,0.35,elev));
   U.uCloud.value = cur.cloud; U.uStorm.value = cur.storm; U.uAmp.value = waveAmp;
@@ -3416,6 +3420,8 @@ function updateShip(dt) {
       } else {
         autopilot = false;
         document.body.classList.remove('auto-on');
+        // GamePass "Akıllı Otopilot": hedefe ulaşınca gazı kes → gemi otomatik olarak durur
+        if (GamePass.has('smartauto')) { ship.thr = 0; ship._revArmed = false; }
         try { updateNavLine(); } catch (_) {}
         toast('🧭 Seyir tamamlandı');
       }
@@ -3510,7 +3516,8 @@ function updateShip(dt) {
     // Gövde sağlığı düştükçe hız düşer; 0 olduğunda gemi tamamen durur.
     const hpMul = Math.pow(clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1), 0.62);
     // Her yöne eşit hız; dalga/fırtına gemi hızını düşürür (dalgaya karşı daha çok).
-    const boostMul = boostT > 0 ? BOOST_MUL : 1;
+    // GamePass "Nitro Turbo": turbo aktifken hız çarpanı 2 katına çıkar (tek çarpan → üst üste binmez)
+    const boostMul = boostT > 0 ? GamePass.nitroBoost(BOOST_MUL) : 1;
     const headSea = Math.max(0, Math.cos(ship.th - windAng));
     const seaPenalty = clamp(waveAmp * 0.05 + cur.storm * 0.16, 0, 0.34) * (0.55 + 0.45 * headSea);
     const target = (ship.hull > 0) ? ship.thr*m.maxSpeed*speedMul()*hpMul*(1-0.07*waveAmp)*(1-seaPenalty)*boostMul*(sandbox ? sbSpeedMul : 1) : 0;
@@ -3609,13 +3616,14 @@ function updateShip(dt) {
   // 15 knot ve altında seyreden gemiler fırtınada hasar ALMAZ (HUD'da kalıcı uyarı).
   const knotsNow = Math.abs(ship.v) * 1.944;
   const sailShip = sail && m.sails.length > 0;         // YELKENSİZ (motorlu) gemiler fırtınada hasar ALMAZ
-  if (started && !menuOpen && !harborOpen && knotsNow > 15 && sailShip) {
+  const stormShield = sailShip && GamePass.has('stormshield');   // GamePass: yalnız fırtına kaynaklı hasarı engeller
+  if (started && !menuOpen && !harborOpen && knotsNow > 15 && sailShip && !stormShield) {
     const stormRate = cur.storm > 0.6 ? (cur.storm - 0.55) * 0.55 : (cur.rain > 0.75 ? 0.02 : 0);
     if (stormRate > 0) {
       ship.stormAcc += dt * stormRate;
       if (ship.stormAcc >= 1) { const dmg = ship.stormAcc; ship.stormAcc = 0; damageHull(dmg, 'storm'); }
     }
-  } else if (knotsNow <= 15 || !sailShip) ship.stormAcc = 0;
+  } else if (knotsNow <= 15 || !sailShip || stormShield) ship.stormAcc = 0;
   // şamandıra / kaldırma
   const c = Math.cos(ship.th), s = Math.sin(ship.th);
   const hs = (lx,lz) => waveH(ship.x+lx*c+lz*s, ship.z-lx*s+lz*c, T);
@@ -4622,7 +4630,11 @@ function updateStormWarn() {
   if ((el.style.display === 'block') !== show) el.style.display = show ? 'block' : 'none';
   document.body.classList.toggle('storm-on', show);
   if (!show || !tx) return;
-  if (kn <= 15) {
+  const shielded = sailShip && GamePass.has('stormshield');   // GamePass "Fırtına Koruması"
+  if (shielded) {
+    el.classList.add('safe');
+    tx.textContent = '🛡️ Fırtına Koruması: hasar almıyorsun';
+  } else if (kn <= 15) {
     el.classList.add('safe');
     tx.textContent = '⛈️ Fırtına · 15 knot altı: hasar almıyorsun';
   } else {
@@ -4657,17 +4669,21 @@ function updateHUD(dt) {
     if (bRow) { const want = lv > 0 ? '' : 'none'; if (bRow.style.display !== want) bRow.style.display = want; }
     if (lv > 0 && bRow) {
       const dur = Math.max(1, BOOST_DUR[lv]), cdTot = Math.max(1, BOOST_CD[lv]);
+      const nitroOwned = GamePass.has('nitro');
       let pct, state, cls;
-      if (boostT > 0) { pct = boostT / dur; state = 'AKTİF'; cls = 'active'; }
+      if (boostT > 0) { pct = boostT / dur; state = nitroOwned ? 'NİTRO' : 'AKTİF'; cls = nitroOwned ? 'active nitro' : 'active'; }
       else if (boostCd > 0) { pct = 1 - boostCd / cdTot; state = 'DOLUYOR'; cls = 'cd'; }
-      else { pct = 1; state = 'HAZIR'; cls = ''; }
+      else { pct = 1; state = nitroOwned ? 'HAZIR ⚡' : 'HAZIR'; cls = ''; }
       const wantCls = 'text-xs mt-2 opacity-80' + (cls ? ' ' + cls : '');
       if (bRow.className !== wantCls) bRow.className = wantCls;
       hudCss('boostFill', 'width', (clamp(pct, 0, 1) * 100).toFixed(1) + '%');
       hudText('boostState', state);
     }
   }
-  { const bo = boostT > 0 && !menuOpen && !harborOpen; if (document.body.classList.contains('boost-on') !== bo) document.body.classList.toggle('boost-on', bo); }
+  { const bo = boostT > 0 && !menuOpen && !harborOpen;
+    if (document.body.classList.contains('boost-on') !== bo) document.body.classList.toggle('boost-on', bo);
+    const nOn = bo && GamePass.has('nitro');
+    if (document.body.classList.contains('nitro-on') !== nOn) document.body.classList.toggle('nitro-on', nOn); }
   updateStormWarn();
   const windTo = Math.atan2(Math.cos(windAng), -Math.sin(windAng));
   hudText('windTxt', (cur.wind*1.944).toFixed(0) + ' knot · ' + WEATHER[wxName].name);
@@ -4868,7 +4884,12 @@ function prestigeGain(base) {
   base = Math.max(0, Math.round(+base || 0));
   if (!base) return 0;
   if (sandbox) return base;                 // sandbox: ∞ para, sayaç/çarpan yok
-  try { return Prestige.gain(base); } catch (_) { return base; }
+  try {
+    // GamePass "Para Çarpanı" (×1.3) önce, sonra Prestij çarpanı — her biri BİR kez uygulanır
+    const gp = GamePass.moneyMul();
+    const withGp = gp > 1 ? Math.max(1, Math.round(base * gp)) : base;
+    return Prestige.gain(withGp);
+  } catch (_) { return base; }
 }
 /* Prestij ekranı açıkken ilerleme çubukları anında güncellensin */
 function prestigeTouchUi() { try { Prestige.refreshLive(); } catch (_) {} }
@@ -4876,7 +4897,11 @@ function prestigeTouchUi() { try { Prestige.refreshLive(); } catch (_) {} }
 function prestigePreview(base) {
   base = Math.max(0, Math.round(+base || 0));
   if (!base || sandbox) return base;
-  try { return Math.max(1, Math.round(base * Prestige.moneyMul())); } catch (_) { return base; }
+  try {
+    const gp = GamePass.moneyMul();
+    const withGp = gp > 1 ? Math.max(1, Math.round(base * gp)) : base;
+    return Math.max(1, Math.round(withGp * Prestige.moneyMul()));
+  } catch (_) { return base; }
 }
 
 /* ---- (OLAY GÜNLÜĞÜ / BİLDİRİM MERKEZİ KALDIRILDI) ---- */
@@ -4915,6 +4940,8 @@ function updateMoney(animate = true) {
   }
   // Prestij ekranı açıksa ilerleme/şart göstergeleri anında güncellenir
   prestigeTouchUi();
+  // GamePass mağazası açıksa kart durumları (bakiye/prestij) anında güncellenir
+  try { GamePass.refreshShop(); } catch (_) {}
   // Maaş borcu kapandı: eksi kasa artıya geçtiğinde tek seferlik bilgi
   if (!sandbox) {
     if (money < 0) moneyWasNeg = true;
@@ -5481,6 +5508,7 @@ function collectSave() {
       earned:w.earned, deliveries:w.deliveries, homeId:w.homeId, rest:!!w.rest
     })),
     workerSeq,
+    wfT: +workerFishT.toFixed(1),
     // --- Atölye & külçe işçileri ---
     workshop: { owned: !!workshop.owned },
     ingotWorkers: ingotWorkers.map(w => ({
@@ -5636,6 +5664,7 @@ function loadFrom(d) {
     earned: Math.max(0, +w.earned || 0), deliveries: Math.max(0, w.deliveries | 0), homeId: w.homeId || null
   })) : [];
   workerSeq = Math.max(1, d.workerSeq | 0, ...workers.map(w => w.id + 1), 1);
+  workerFishT = (typeof d.wfT === 'number' && isFinite(d.wfT)) ? clamp(+d.wfT, 0, 59.9) : 0;
   for (const w of workers) spawnWorkerModel(w);
   updateWorkerHud();
   // --- Atölye & külçe işçileri (yeni sistem; eski kayıtlarda alan yok → varsayılan) ---
@@ -5730,7 +5759,7 @@ function resetRun() {
   Object.keys(oreSeen).forEach(k => delete oreSeen[k]);
   Object.keys(harborRep).forEach(k => delete harborRep[k]);
   resetTourney();
-  clearWorkerModels(); workers = []; workerSeq = 1; updateWorkerHud(); resetWorkshopState();
+  clearWorkerModels(); workers = []; workerSeq = 1; workerFishT = 0; updateWorkerHud(); resetWorkshopState();
   Object.keys(quests).forEach(k => delete quests[k]);
   questIdx = 0; activeQuest = null; activeQuestBase = 0; pendingQuestReward = null;
   score = 0; everStarted = false;
@@ -10564,14 +10593,17 @@ function acceptCargoJob(job) {
   const free = cargoSpaceLeft();
   if (free <= 0) { toast('📦 Kargo kapasitesi dolu (' + cargoCap() + ' paket)'); return; }
   const take = Math.min(free, job.n);
+  // GamePass "Kargo Süresi +2 Saat": süre kabul anında BİR kez hesaplanır (job.hours değiştirilmez → tekrar eklenmez)
+  const hours = GamePass.cargoHours(job.hours || 4);
+  const gpBonusH = GamePass.cargoBonusHours();
   for (let i = 0; i < take; i++)
     cargo.push({ toId:job.toId, toName:job.toName, tons:job.tons, reward:job.reward, fromName:job.fromName,
-      vip:!!job.vip, expires: gameHours() + (job.hours || 4), bonus: job.bonus || 0 });
+      vip:!!job.vip, expires: gameHours() + hours, bonus: job.bonus || 0 });
   job.n -= take;
   if (job.n <= 0) job.done = true;
   saveGame();
   toast('📦 ' + take + ' paket yüklendi → ' + job.toName + ' (' + fmt(job.reward * take) + ' ₺)'
-    + (job.vip ? ' · 💎 VIP' : '') + ' · ⏱ ' + (job.hours || 4) + ' sa');
+    + (job.vip ? ' · 💎 VIP' : '') + ' · ⏱ ' + hours + ' sa' + (gpBonusH ? ' (+' + gpBonusH + ' sa GamePass)' : ''));
   if (harborOpen) renderHarbor();
 }
 /* Teslim ödemesi: süresinde → bonus, gecikirse ceza (%40 kesinti) */
@@ -10633,6 +10665,7 @@ const WORKER_TIERS = [
 ];
 const CAPTAIN_NAMES = ['Barbaros','Piri','Seydi','Kılıç','Turgut','Uluç','Seyfullah','Hızır','Murat','Cezayirli','Kemal','Rauf'];
 let workers = [], workerSeq = 1, workerSelTier = 0, workerHudT = 0, _mwpSig = '';
+let workerFishT = 0;   // GamePass "Gemi İşçileri Balık Tutma" zamanlayıcısı (sn, çevrimdışı kazanç YOK)
 
 /* ============================================================
    KÜLÇE ÜRETİMİ — VERİ MODELİ (atölye + külçe işçileri)
@@ -11064,7 +11097,29 @@ function workerSeparate() {
   if (workers.length >= WORKER_SEP_GRID_MIN) workerSeparationGrid();
   else workerSeparationPairs();
 }
+/* ---- GAMEPASS: GEMİ İŞÇİLERİ BALIK TUTMA ----
+   Yalnız çevrimiçi simülasyonda (updateWorkers çağrılırken) çalışır; çevrimdışı
+   kazanç üretmez. Çalışan (görevde, rest olmayan) en az bir işçi varken her
+   60 saniyede 1 rastgele balık oyuncunun envanterine eklenir. Aynı GamePass
+   birden fazla balık üretmez (tek sayaç, dakikada en fazla 1). */
+function updateWorkerFishing(dt) {
+  const step = GamePass.workerFishStep(workerFishT, dt, workers.some(w => !w.rest));
+  workerFishT = step.acc;
+  if (!step.catch) return;
+  const pool = FISH.filter(f => !f.special);      // mevcut türler (Köpek Balığı özel avdır)
+  if (!pool.length) return;
+  const f = pool[(Math.random() * pool.length) | 0];
+  inv.push({ t:'fish', name:f.name, value: Math.round(f.value * FISH_VALUE_MUL), fresh: gameHours() });
+  caught[f.name] = (caught[f.name] | 0) + 1;
+  stats.fish = (stats.fish || 0) + 1;
+  checkAchievements();
+  saveGame();
+  if (harborOpen && harborScreen === 'sell') { try { renderHarbor(); } catch (_) {} }
+  showWorkerPop('🎣 İşçi balık tuttu: ' + f.name, 'Envantere eklendi · ' + fmt(Math.round(f.value * FISH_VALUE_MUL)) + ' ₺');
+}
 function updateWorkers(dt) {
+  // GamePass "Gemi İşçileri Balık Tutma": çalışan işçi varsa dakikada 1 balık (işçi yoksa sayaç sıfırlanır)
+  updateWorkerFishing(dt);
   if (!workers.length) return;
   /* ---- İSKELE TRAFİK YÖNETİCİSİ (Phase 2) ----
      Önceden her seyreden işçi, "aynı iskeleye giden/kimin önce varacağı" bilgisini bulmak için
@@ -11371,9 +11426,11 @@ function syncHarborCargoStage(I) {
   if (stageModelKey !== key) { stageModelKey = key; showPreview(buildCargoBox(j.n, j.vip)); }
   const take = Math.min(cargoSpaceLeft(), j.n);
   const card = document.createElement('div'); card.className = 'hb-actioncard';
+  const shownHours = GamePass.cargoHours(j.hours || 4);
+  const gpH = GamePass.cargoBonusHours();
   card.innerHTML = `<div class="hb-act-k">Ödül</div><div class="hb-act-v">${fmt(j.reward * j.n)} ₺</div>`
     + `<div class="hb-act-d">${esc(j.fromName)} → <b>${esc(j.toName)}</b><br>`
-    + `<b>${j.n}</b> paket · <b>${j.tons}</b> ton/paket · ⏱ ${j.hours} sa · +%${Math.round((j.bonus || 0) * 100)} zamanında bonus`
+    + `<b>${j.n}</b> paket · <b>${j.tons}</b> ton/paket · ⏱ ${shownHours} sa${gpH ? ` <span style="color:#5cf3c1">(GamePass +${gpH})</span>` : ''} · +%${Math.round((j.bonus || 0) * 100)} zamanında bonus`
     + `<br>Kapasite <b>${cargo.length}/${cargoCap()}</b></div>`;
   sell.appendChild(card);
   const b = document.createElement('button'); b.className = 'stage-sell'; b.type = 'button';
@@ -12587,6 +12644,7 @@ function spinReel(ore, onDone) {
 // Sırayla her ödül için bandı çevirir; bitince cutscene tamamlanır
 function spinNextReel() {
   const cs = cutscene; if (!cs || cs.done || cs.reeling) return;
+  if (GamePass.has('rollskip')) { skipChestCutsceneRolls(); return; }   // GamePass: çevirme animasyonu atlanır
   if (cs.idx >= cs.queue.length) return;
   cs.reeling = true;
   const ore = cs.queue[cs.idx];
@@ -12627,7 +12685,22 @@ function startChestCutscene(chestObj) {
   const rh0 = $('csReelHead'); if (rh0) rh0.textContent = '🎰 Ödül Kaydırma Bandı · Kalan çevirme: ' + n;
   beep();
 }
-function setFastBtn(on) { const b = $('csFast'); if (b) b.style.display = on ? 'inline-block' : 'none'; }
+function setFastBtn(on) {
+  if (GamePass.has('rollskip')) on = false;   // GamePass: ⚡ yerine açılış otomatik atlanır
+  const b = $('csFast'); if (b) b.style.display = on ? 'inline-block' : 'none';
+}
+/* GamePass "Hazine Roll Atlaması": çevirme animasyonunu atlar, ödülleri AYNEN verir.
+   Ödül kuyruğu startChestCutscene sırasında zaten hesaplanmıştır → miktar/tür değişmez,
+   ekstra çevirme veya ekstra ödül eklenmez. */
+function skipChestCutsceneRolls() {
+  const cs = cutscene; if (!cs || cs.done) return;
+  clearReelTicks();
+  const rp = $('csReelPanel'); if (rp) rp.classList.remove('open');
+  const rw = $('csReel'); if (rw) rw.classList.remove('spinning');
+  const rs = $('csReelStrip'); if (rs) rs.innerHTML = '';
+  cs.reeling = false;
+  finishChestCutscene();
+}
 /* Birden çok hazineyi tek seferde açar: tüm sandıkların çevirme sayısı toplanır */
 function startChestCutsceneAll() {
   if (cutscene) return;
@@ -13321,13 +13394,13 @@ function openSub(name, keepSel) {
   _gfxCat = null;
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
-  const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Borsa':'📈',
+  const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'GamePass':'🎫', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Borsa':'📈',
     'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Atmosfer':'🌅', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçiler':'👷', 'Gemi İşçileri':'🚢', 'Külçe İşçileri':'🔥', 'Fısfıs Mağazası':'🧴', 'Kaptanlık':'⭐' };
   const label = name.indexOf('Ayarlar: ') === 0 ? name.slice(9) : name;   // Ayarlar alt ekranları
   $('subTitle').textContent = (icons[name] || '') + ' ' + label;
   // geniş ekranlar (envanter / görev / dünya / borsa) için panel genişletilir
   const ms = $('menuSub');
-  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','Envanter','Dünyalar','Borsa','Ayarlar: Kontroller','Balık Defteri','İşçiler','Gemi İşçileri','Külçe İşçileri','Fısfıs Mağazası','Fırın Mağazası','Kaptanlık'].includes(name));
+  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','GamePass','Envanter','Dünyalar','Borsa','Ayarlar: Kontroller','Balık Defteri','İşçiler','Gemi İşçileri','Külçe İşçileri','Fısfıs Mağazası','Fırın Mağazası','Kaptanlık'].includes(name));
   body.innerHTML = '';
   if (name === 'Gemi Mağazası') renderShips(body);
   else if (name === 'Olta Mağazası') renderRods(body);
@@ -13339,6 +13412,7 @@ function openSub(name, keepSel) {
   else if (name === 'Gemi İşçileri') renderWorkerCaptains(body);
   else if (name === 'Külçe İşçileri') renderIngotWorkers(body);
   else if (name === 'Eşyalar') renderItems(body);
+  else if (name === 'GamePass') GamePass.renderShop(body);
   else if (name === 'Fanus') renderFanus(body);
   else if (name === 'Envanter') renderInventory(body);
   else if (name === 'Borsa') renderBorsaMenu(body);
@@ -14094,6 +14168,25 @@ Prestige.init({
   sfxPrestige: () => { try { beep(); hornSound(); } catch (_) {} },
   uiClick: () => { try { uiClick(); } catch (_) {} }
 });
+/* ---- GAMEPASS: kalıcı sahiplik kaydı (prestij/dünya sıfırlamasından bağımsız) ---- */
+GamePass.init({
+  storage: window.localStorage,
+  getPrestigeLevel: () => Prestige.level(),
+  getMoney: () => (sandbox ? 0 : Math.round(money)),
+  spendMoney: (amount) => {
+    amount = Math.round(+amount || 0);
+    if (sandbox || amount <= 0 || money < amount) return false;
+    money -= amount;
+    updateMoney(); saveGame();
+    try { flushSave(); } catch (_) {}      // harcama anında dünya kaydına yaz (GamePass sahipliğiyle uyumlu)
+    return true;
+  },
+  moneyWarn: () => { try { moneyWarn(); } catch (_) {} },
+  saveGame: () => { try { saveGame(); } catch (_) {} },
+  toast: (m, t, c) => { try { toast(m, t, c); } catch (_) {} },
+  uiClick: () => { try { uiClick(); } catch (_) {} },
+  onBuy: (g) => { try { toast('🎫 ' + g.name + ' aktifleştirildi! (kalıcı)', 'success', 'sistem'); } catch (_) {} }
+});
 loadWorlds();
 loadSettings();
 initAutoProfile();   // ilk açılış: donanım/WebGL yeteneğine göre profil (kayıtlı ayar varsa atlanır)
@@ -14233,9 +14326,10 @@ function mpFreshStart() {
 function mpAddMoney(d) { d = Math.round(+d || 0); if (!d) return; money += d; updateMoney(); saveGame(); }
 /* MP uyarı: ekranın üstünde 10 sn boyunca kocaman mesaj */
 let _mpAlertTimer = 0;
-function showMpAlert(fromName, msg) {
+function showMpAlert(fromName, msg, toName, targeted) {
   const el = $('mpAlertBanner'); if (!el) return;
-  el.innerHTML = '<div class="mab-from">📢 ' + esc(fromName || 'Kaptan') + '</div><div class="mab-msg">' + esc(msg || '') + '</div>';
+  const toTxt = (targeted && toName) ? ' <span class="mab-to">→ ' + esc(toName) + '</span>' : '';
+  el.innerHTML = '<div class="mab-from">📢 ' + esc(fromName || 'Kaptan') + toTxt + '</div><div class="mab-msg">' + esc(msg || '') + '</div>';
   el.classList.add('show');
   clearTimeout(_mpAlertTimer);
   _mpAlertTimer = setTimeout(() => el.classList.remove('show'), 10000);
@@ -14275,7 +14369,8 @@ MP.init({
   getMoney: () => money,
   addMoney: mpAddMoney,
   showMoneyReceived: (from, amt) => { try { showMoneyReceived(from, amt); } catch (_) {} },
-  showAlert: (from, msg) => { try { showMpAlert(from, msg); } catch (_) {} },
+  showAlert: (from, msg, toName, targeted) => { try { showMpAlert(from, msg, toName, targeted); } catch (_) {} },
+  hasGamePass: (id) => { try { return GamePass.has(id); } catch (_) { return false; } },
   applyWorldState: mpApplyWorldState,
   setMirror: (v) => { mpMirror = !!v; },
   spawnBarrelAt: mpSpawnBarrelAt,
@@ -14973,6 +15068,8 @@ function animate() {
   updateTourneyBots(dt);                              // turnuva bot kaptanları balık tutar (menü/Liderlik açıkken de sürer)
   if (boardRowsEl) { boardLiveT += dt; if (boardLiveT >= 1) { boardLiveT = 0; paintBoardRows(); } }   // Liderlik tablosu canlı yenilenir
   const paused = menuOpen && !autopilot;              // oto seyirde menüdeyken de simülasyon sürer
+  // GamePass "Nitro": menü/liman/oyun dışı veya turbo bitince mavi ekran efekti anında kalksın
+  if (document.body.classList.contains('nitro-on') && (paused || harborOpen || boostT <= 0)) document.body.classList.remove('nitro-on');
   // Menü / liman / mini oyun / harita açılınca imleç kilidi bırakılır (tıklanabilir arayüz)
   if (document.pointerLockElement && (menuOpen || harborOpen || miniG || digG || mapOpen || cutscene || castG.active || sharkG || krakenActive)) {
     try { document.exitPointerLock(); } catch (_) {}
@@ -15060,7 +15157,11 @@ water.position.set(camera.position.x, 0, camera.position.z);
     }
     const _csEl = $('cutscene');
     if (_csEl) _csEl.classList.toggle('chest-open', !cutscene.barrel && cutscene.t > 0.9);   // sandıktan sarı ışık
-    if (!cutscene.done && !cutscene.reeling && cutscene.t > 1.15) spinNextReel();
+    if (!cutscene.done) {
+      // GamePass "Hazine Roll Atlaması": ödül bandı animasyonunu atla (ödüller/çevirme sayısı değişmez)
+      if (GamePass.has('rollskip') && cutscene.t > 0.22) skipChestCutsceneRolls();
+      else if (!cutscene.reeling && cutscene.t > 1.15) spinNextReel();
+    }
   }
   if (mapOpen) { mapT += dt; if (mapT > 0.4) { mapT = 0; drawBigMap(); } }
   if (repairJob) updateRepair(dt);                    // limanda süreli tamir + çekiç animasyonu

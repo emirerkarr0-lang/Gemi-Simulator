@@ -11,6 +11,7 @@ import * as THREE from 'three';
 const CFG_KEY = 'acikdeniz_mp_v1';
 const SEND_HZ = 12, SEND_DT = 1 / SEND_HZ;
 const PEER_TIMEOUT = 8, MAX_CHAT = 40;
+const ALERT_COST = 2000;          // uyarı mesajı ücreti (istemcide düşülür; sunucu yalnız doğrular)
 const DEFAULT_URL = 'wss://gemi-simulator.onrender.com/';
 const PEER_COLORS = ['#ff6b6b', '#ffd24a', '#7ef0b0', '#8fd8ff', '#c08cff', '#ff9f45', '#4ad6ff', '#ff7ad9', '#b6ff6b', '#ff8fb1'];
 
@@ -323,7 +324,23 @@ function handleMessage(m) {
     }
     case 'ship': { const p = S.peers.get(m.id); if (p) setPeerShip(p, m.ship); break; }
     case 'chat': { pushChat(m.name || 'Kaptan', m.msg, m.id === S.myId); break; }
-    case 'alert': { if (S.deps && S.deps.showAlert) { try { S.deps.showAlert(m.name || 'Kaptan', String(m.msg || '')); } catch (_) {} } break; }
+    case 'alert': {
+      if (S.deps && S.deps.showAlert) {
+        try { S.deps.showAlert(m.name || 'Kaptan', String(m.msg || ''), String(m.toName || ''), !!m.to); } catch (_) {}
+      }
+      break;
+    }
+    case 'alertSent': {
+      // Sunucu mesajı doğruladı → ücret ŞİMDİ düşülür (reddedilen mesajda para gitmez)
+      if (S.deps && S.deps.addMoney) S.deps.addMoney(-ALERT_COST);
+      const toName = String(m.toName || '');
+      const txt = toName
+        ? ('📢 Uyarı → ' + toName + ' gönderildi (−' + ALERT_COST + ' ₺)')
+        : ('📢 Uyarı tüm kaptanlara gönderildi (−' + ALERT_COST + ' ₺)');
+      setStatus(txt, 'ok');
+      if (S.deps && S.deps.toast) S.deps.toast(txt);
+      break;
+    }
     case 'horn': { if (m.id !== S.myId && S.deps && S.deps.playHorn) { try { S.deps.playHorn(); } catch (_) {} } break; }
     case 'world': { if (!S.isHost && S.joined && S.deps && S.deps.applyWorldState) { try { S.deps.applyWorldState(m); } catch (_) {} } break; }
     case 'treasureTaken': { if (S.deps && S.deps.markTreasureTaken) { try { S.deps.markTreasureTaken(m.idx | 0); } catch (_) {} } break; }
@@ -520,6 +537,7 @@ function playerRow(ico, name, ship, self) {
 
 function renderPlayers() {
   updatePayList();
+  updateAlertList();
   const box = S.ui.players; if (!box) return;
   if (!S.joined) { box.innerHTML = '<div class="mp-empty">Bir dünyaya bağlı değilsin</div>'; if (S.ui.count) S.ui.count.textContent = '0'; renderManagePlayers(); return; }
   const rows = [playerRow('🧭', displayName(), shipLabel(shipIdx()), true)];
@@ -664,6 +682,15 @@ function updatePayList() {
   sel.innerHTML = opts.join('');
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
+/* Uyarı alıcısı: boş = tüm kaptanlar; belirli kaptan → GamePass gerekir */
+function updateAlertList() {
+  const sel = S.ui.alertTo; if (!sel) return;
+  const cur = sel.value;
+  const opts = ['<option value="">📢 Tüm kaptanlar</option>'];
+  for (const p of S.peers.values()) opts.push('<option value="' + esc(p.id) + '">👤 ' + esc(p.name) + '</option>');
+  sel.innerHTML = opts.join('');
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
 function sendMoney() {
   if (!S.joined) { setStatus('Para göndermek için bir dünyaya bağlan', 'err'); return; }
   const to = S.ui.payTo && S.ui.payTo.value;
@@ -675,18 +702,25 @@ function sendMoney() {
   send({ t: 'sendmoney', to, amount: amt });
   if (S.ui.payAmt) S.ui.payAmt.value = '';
 }
-/* Uyarı mesajı: 2000 ₺ → tüm kaptanlara ekran üstünde 10 sn büyük yazı */
+/* Uyarı mesajı: 2000 ₺. Boş alıcı = tüm kaptanlara (mevcut davranış);
+   belirli kaptan seçildiyse yalnız ona gönderilir ve "Kaptan Uyarı Mesajı" GamePass'i gerekir.
+   Ücret sunucu doğrulamasından sonra (alertSent) düşülür → reddedilen mesaj para kaybettirmez. */
 function sendAlert() {
   if (!S.joined) { setStatus('Uyarı için önce bir dünyaya bağlan', 'err'); return; }
   const msg = ((S.ui.alertMsg && S.ui.alertMsg.value) || '').trim();
   if (!msg) { setStatus('Uyarı mesajı yaz', 'warn'); return; }
-  const COST = 2000;
+  if (msg.length > 120) { setStatus('Uyarı mesajı çok uzun (en fazla 120 karakter)', 'err'); return; }
+  const to = (S.ui.alertTo && S.ui.alertTo.value) || '';
+  if (to && S.deps && S.deps.hasGamePass && !S.deps.hasGamePass('alert')) {
+    setStatus('🔒 Belirli kaptana uyarı için "Kaptan Uyarı Mesajı" GamePass gerekli', 'err');
+    if (S.deps && S.deps.toast) S.deps.toast('🔒 Kaptan Uyarı Mesajı GamePass\'i gerekli — Mağaza → GamePass');
+    return;
+  }
   const have = S.deps && S.deps.getMoney ? S.deps.getMoney() : 0;
-  if (have < COST) { setStatus('Uyarı için ' + COST + ' ₺ gerekli', 'err'); return; }
-  if (S.deps && S.deps.addMoney) S.deps.addMoney(-COST);
-  send({ t: 'alert', msg });
+  if (have < ALERT_COST) { setStatus('Uyarı için ' + ALERT_COST + ' ₺ gerekli', 'err'); return; }
+  send({ t: 'alert', msg, to: to || undefined });
   if (S.ui.alertMsg) S.ui.alertMsg.value = '';
-  setStatus('📢 Uyarı gönderildi (−' + COST + ' ₺)', 'ok');
+  setStatus('📢 Uyarı gönderiliyor…', 'wait');
 }
 
 /* ============================================================
@@ -734,6 +768,7 @@ export function init(deps) {
   ui.manageTab = $id('mpManageTab');
   ui.managePlayers = $id('mpManagePlayers');
   ui.alertMsg = $id('mpAlertMsg');
+  ui.alertTo = $id('mpAlertTo');
   ui.alertSend = $id('mpAlertSend');
   ui.subTabs = $id('mpSubTabs');
   ui.panes = document.querySelectorAll('.mp-pane');
