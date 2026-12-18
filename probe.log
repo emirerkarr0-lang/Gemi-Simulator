@@ -1,0 +1,147 @@
+{
+  "log": [
+    {
+      "t": 1,
+      "cls": "open fx-enter"
+    },
+    {
+      "t": 1,
+      "cls": "open fx-enter"
+    },
+    {
+      "t": 713,
+      "cls": "open"
+    }
+  ],
+  "samples": [
+    {
+      "t": 281,
+      "cls": "open fx-enter",
+      "vis": "hidden",
+      "op": "0",
+      "anims": [
+        {
+          "p": "opacity",
+          "st": "running",
+          "ct": 0
+        },
+        {
+          "p": "visibility",
+          "st": "running",
+          "ct": 0
+        }
+      ]
+    },
+    {
+      "t": 543,
+      "cls": "open fx-enter",
+      "vis": "hidden",
+      "op": "0",
+      "anims": [
+        {
+          "p": "opacity",
+          "st": "running",
+          "ct": 0
+        },
+        {
+          "p": "visibility",
+          "st": "running",
+          "ct": 0
+        }
+      ]
+    },
+    {
+      "t": 808,
+      "cls": "open",
+      "vis": "hidden",
+      "op": "0",
+      "anims": [
+        {
+          "p": "opacity",
+          "st": "running",
+          "ct": 0
+        },
+        {
+          "p": "visibility",
+          "st": "running",
+          "ct": 0
+        }
+      ]
+    },
+    {
+      "t": 1087,
+      "cls": "open",
+      "vis": "hidden",
+      "op": "0",
+      "anims": [
+        {
+          "p": "opacity",
+          "st": "running",
+          "ct": 0
+        },
+        {
+          "p": "visibility",
+          "st": "running",
+          "ct": 0
+        }
+      ]
+    },
+    {
+      "t": 2965,
+      "cls": "open",
+      "vis": "hidden",
+      "op": "0",
+      "anims": [
+        {
+          "p": "opacity",
+          "st": "running",
+          "ct": 0
+        },
+        {
+          "p": "visibility",
+          "st": "running",
+          "ct": 0
+        }
+      ]
+    },
+    {
+      "t": 3235,
+      "cls": "open",
+      "vis": "visible",
+      "op": "1",
+      "anims": []
+    },
+    {
+      "t": 3496,
+      "cls": "open",
+      "vis": "visible",
+      "op": "1",
+      "anims": []
+    },
+    {
+      "t": 3753,
+      "cls": "open",
+      "vis": "visible",
+      "op": "1",
+      "anims": []
+    },
+    {
+      "t": 4028,
+      "cls": "open",
+      "vis": "visible",
+      "op": "1",
+      "anims": []
+    },
+    {
+      "t": 4342,
+      "cls": "open",
+      "vis": "visible",
+      "op": "1",
+      "anims": []
+    }
+  ],
+  "forced": {
+    "vis": "visible",
+    "op": "1"
+  }
+}

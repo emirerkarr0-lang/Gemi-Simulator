@@ -344,6 +344,11 @@ function handleMessage(m) {
     case 'horn': { if (m.id !== S.myId && S.deps && S.deps.playHorn) { try { S.deps.playHorn(); } catch (_) {} } break; }
     case 'world': { if (!S.isHost && S.joined && S.deps && S.deps.applyWorldState) { try { S.deps.applyWorldState(m); } catch (_) {} } break; }
     case 'treasureTaken': { if (S.deps && S.deps.markTreasureTaken) { try { S.deps.markTreasureTaken(m.idx | 0); } catch (_) {} } break; }
+    case 'treasureReset': {
+      // Bir kaptan tüm hazineleri sıfırladı → aynı tur numarasıyla deterministik düzen kurulur
+      if (S.deps && S.deps.applyTreasureReset) { try { S.deps.applyTreasureReset(m.gen | 0); } catch (_) {} }
+      break;
+    }
     case 'barrelTaken': { if (S.deps && S.deps.removeBarrel) { try { S.deps.removeBarrel(String(m.bid)); } catch (_) {} } break; }
     case 'money': {
       const amt = Math.max(0, Math.floor(+m.amount || 0));
@@ -649,6 +654,8 @@ function hornRelay() { if (S.joined) send({ t: 'horn' }); }
 
 /* ---- Dünya olayları (script.js içinden çağrılır) ---- */
 function treasureTaken(idx) { if (S.joined) send({ t: 'treasureTaken', idx: idx | 0 }); }
+/* Hazine sıfırlama turu: sunucu odadaki HERKESE aynı gen ile iletir (gönderen dahil). */
+function sendTreasureReset(gen) { if (S.joined) send({ t: 'treasureReset', gen: (gen >>> 0) || 0 }); }
 function barrelTaken(bid) { if (S.joined) send({ t: 'barrelTaken', bid: String(bid) }); }
 
 /* ---- Haritada diğer kaptanlar (isim + renk) ---- */
@@ -857,8 +864,9 @@ export const MP = {
   init, update, hornRelay,
   openPanel, closePanel,
   connect, requestList, shareWorld,
-  treasureTaken, barrelTaken, mapPeers, boardPlayers, sendMoney,
+  treasureTaken, sendTreasureReset, barrelTaken, mapPeers, boardPlayers, sendMoney,
   currentWorldId, stopMP,
   isJoined: () => S.joined,
+  isHost: () => S.isHost,
   peerCount: () => S.peers.size,
 };

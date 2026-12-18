@@ -10,7 +10,8 @@
        money      → prestigeGain (para kazancı çarpanı ×1.3)
        stormshield→ updateShip fırtına hasarı
        smartauto  → otopilot hedefte durma
-       nitro      → TURBO (BOOST_MUL ×2 + mavi ekran efekti)
+       nitro      → TURBO (BOOST_MUL ×1.5 + mavi ekran efekti)
+       treasurere → Hazine Sıfırlama düğmesi (hız göstergesi üstü, basış 2000 ₺)
        cargo      → acceptCargoJob (+2 saat)
        workerfish → updateWorkers (dakikada 1 balık)
        weather    → setWeather süreleri (fırtına/sis/yağmur %50)
@@ -31,7 +32,9 @@ const CATALOG = [
   { id: 'smartauto', name: 'Akıllı Otopilot', icon: '🧭', price: 15000, prestigeReq: MIN_PRESTIGE,
     desc: 'Otopilot rotayı takip etmeye devam eder; hedefe ulaştığında gazı kesip gemiyi otomatik olarak durdurur. Manuel kontrol etkilenmez.' },
   { id: 'nitro', name: 'Nitro Turbo', icon: '⚡', price: 60000, prestigeReq: MIN_PRESTIGE,
-    desc: 'Mevcut Turbo, Nitro\'ya dönüşür: aktifken Turbo hızının 2 katı hız sağlar ve ekran mavi nitro efektine bürünür. Süre/bekleme/durdurma aynıdır.' },
+    desc: 'Mevcut Turbo, Nitro\'ya dönüşür: aktifken Turbo hızının 1.5 katı hız sağlar ve ekran mavi nitro efektine bürünür. Süre/bekleme/durdurma aynıdır.' },
+  { id: 'treasurereset', name: 'Hazine Sıfırlama', icon: '🔄', price: 45000, prestigeReq: MIN_PRESTIGE,
+    desc: 'Hız göstergesinin üzerine bir düğme ekler. Her basışta 2000 ₺ ödeyerek dünyadaki tüm hazineleri sıfırlar; sandıklar yeniden doğar. Çok oyunculuda tüm kaptanlarda aynı anda sıfırlanır.' },
   { id: 'cargo', name: 'Kargo Süresi +2 Saat', icon: '📦', price: 25000, prestigeReq: MIN_PRESTIGE,
     desc: 'Kabul ettiğin her yeni kargo görevinin teslimat süresine +2 saat eklenir. Paket başına yalnız bir kez uygulanır.' },
   { id: 'workerfish', name: 'Gemi İşçileri Balık Tutma', icon: '🎣', price: 45000, prestigeReq: MIN_PRESTIGE,
@@ -158,11 +161,11 @@ function cargoHours(baseHours) {
   baseHours = Math.max(1, Math.round(+baseHours || 4));
   return baseHours + cargoBonusHours();   // tek seferlik: çağıran değeri saklar, kaynak değeri değiştirmez
 }
-/* Nitro: mevcut Turbo çarpanını 2 katına çıkarır (sahiplik yoksa aynen döner).
+/* Nitro: mevcut Turbo çarpanını 1.5 katına çıkarır (sahiplik yoksa aynen döner).
    Tek çağrıda uygulanır → üst üste binmez. */
 function nitroBoost(baseMul) {
   baseMul = +baseMul || 1;
-  return has('nitro') ? baseMul * 2 : baseMul;
+  return has('nitro') ? baseMul * 1.5 : baseMul;
 }
 /* Gemi işçileri balık zamanlayıcısı: 60 sn dolunca catch=true; artan süre taşınmaz
    (dakikada en fazla 1 balık → aynı GamePass birden fazla balık üretmez). */
@@ -204,7 +207,7 @@ function renderShop(host) {
 
   const head = document.createElement('div');
   head.className = 'gp-head';
-  head.innerHTML = '<div class="gp-headline"><span class="gp-title">🎫 GamePass</span>'
+  head.innerHTML = '<div class="gp-headline"><span class="gp-title">GamePass</span>'
     + '<span class="gp-count"></span></div>'
     + '<div class="q-hint">Satın aldığın GamePass\'ler kalıcıdır — <b>prestij yaptığında silinmez</b>. '
     + 'Tümü ₺ ile alınır ve en az <b>Prestij ' + MIN_PRESTIGE + '</b> gerektirir.</div>';

@@ -485,8 +485,6 @@
 #stormWarn{transition:background .4s ease,border-color .4s ease,color .4s ease}
 #stormWarn.safe{animation:none}
 #mpHud{animation:fxRiseSm .34s var(--fx-e2) both;transition:opacity .3s}
-/* Radyo paneli: göründüğünde süzülür */
-#radioPanel{animation:fxRiseSm .32s var(--fx-e2) both}
 /* Mini harita: hover'da hafif büyüme */
 #minimap{transition:transform .3s var(--fx-e2),filter .2s}
 #minimap:hover{transform:scale(1.035)}

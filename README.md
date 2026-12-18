@@ -26,6 +26,7 @@ Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşes
 
 ### Sürüm günlüğü
 
+- **1.51.02** — Arayüz yumuşatıldı (tüm GUI köşelerine yuvarlaklık: 1/2/3px → 9/12/16px + çipler/çubuklar pill) · **Nitro Turbo** artık Turbo hızının **1.5×**'i (2× yerine) · Gemi yatışı **±70°** ile sınırlandı (yüksek hızda 360° atma düzeltildi) · **Borsa Radyosu ekranı ve HUD radyo paneli kaldırıldı** (liman borsası korunur) · **Sinematik kamera (CINE yönetmeni) ve ayarları kaldırıldı** (ESC'de sade orbit) · ESC menüsü başlıklarına **mm-emblem** logosu eklendi, başlıklar altın gradyanla yenilendi · `#fishPanel` artık yalnız X işaretine/hazineye/balık sürüsüne yakınken (veya olta sudayken) görünür · Yeni GamePass: **Hazine Sıfırlama** (hız göstergesinin üstünde düğme; her basışta 2000 ₺ ile tüm hazineler sıfırlanır) · Külçe işçileri hızlandı: **Çırak Külçeci 20 sn**, **Usta Külçeci 10 sn** · **Multiplayer hazine senkronu düzeltildi**: hazineler (tohum + tur no) ile deterministik üretilir, sıfırlamada tüm istemciler aynı düzeni alır (`tgen` + `treasureReset` mesajı) · **Dünya sınırı (5 dünya) kaldırıldı**; localStorage dolmasın diye dünya kayıtları bütçeyle (~2.6 MB) otomatik budanır · **generate-photos** aracı doğrulama + `__fleet` sürümü + eski PNG temizliği kazandı (eksik 4 yükseltme fotoğrafı üretildi) · **Tam ekran yükleme ekranı**: sarı-kahverengi ana menü teması + 90° adımlarla dönen mm-emblem; tüm 3D modeller, detaylar, kart fotoğrafları ve yazı tipleri yüklenene kadar bekler
 - **1.51.01** — GamePass satın alma sandbox'ta düzeltildi: sandbox kasası (∞ para) artık bakiye olarak kullanılıyor; “yetersiz bakiye” hatası giderildi (gerçek kasa `moneyBS` etkilenmez, sahiplik yine kalıcı)
 - **1.51.00** — Sandbox menüsüne **Prestij** bölümü eklendi: güncel Prestij seviyesi (0/10), “⬆ Prestij +1” ve “🔓 Tüm Kilitleri Aç” (Prestij 5) butonları (`Prestige.addLevel`: seviyeyi kalıcı artırır, yeni seviyeye kadar **tüm gemi/yükseltme/işçi/atölye kilitlerini açar**; puanlara dokunmaz, dünya/prestij sıfırlaması seviyeyi silmez)
 - **1.50.00** — **GamePass sistemi** eklendi (ESC Menüsü → Mağaza → 🎫 **GamePass**): 10 özel GamePass ₺ ile satın alınır (10.000–60.000 ₺, min. **Prestij 2**), onay penceresi + anında aktivasyon + kalıcı kayıt (`acikdeniz_gamepass_v1`, prestij sıfırlamasından bağımsız) · **Hazine Roll Atlaması** (hazine açılışını atlar, ödüller aynı) · **Para Çarpanı** (tüm gelirlere ×1.3, prestij çarpanıyla tek kez birleşir) · **Fırtına Koruması** (yelkenli fırtına hasarı kapalı, diğer hasarlar aynı) · **Akıllı Otopilot** (hedefte gazı kesip durur) · **Nitro Turbo** (Turbo hızı ×2 + mavi ekran efekti, süre/bekleme aynı) · **Kargo Süresi +2 Saat** (kabul anında tek kez) · **Gemi İşçileri Balık Tutma** (çalışan işçi varken 60 sn'de 1 balık, çevrimdışı kazanç yok) · **Hava Durumu Süresi %50 Azaltma** (yalnız fırtına/sis/yağmur) · **Sisli Havada %50 Fazla Görüş** (yalnız sisli havada) · **Kaptan Uyarı Mesajı** (çok oyunculuda kaptan listesinden seçilen alıcıya özel uyarı; sunucu doğrulaması + hız limiti; mevcut tüm-kaptan duyurusu korunur) · Prestij sıfırlaması GamePass kaydını silmez, avantajlar prestij sonrası otomatik aktif kalır
@@ -91,18 +92,19 @@ Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşes
 
 - **Modül:** `gamepass.js` (+ `gamepass.css`), `script.js` içinde `GamePass.init({...})` ile başlatılır. Ekran: **ESC Menüsü → Mağaza → 🎫 GamePass** (`openSub('GamePass')`).
 - **Kalıcı kayıt:** `acikdeniz_gamepass_v1` → `{ v:1, owned:{ id: zamanDamgası } }`. Dünya kayıtlarından **ayrı** anahtardadır: `prestigeResetProgress` yalnız `acikdeniz_world_save_*` / worlds / lastworld / legacy anahtarlarını siler; GamePass kaydına ve ayarlara dokunmaz. Prestij migrasyonu (`clearProgressKeys`) da bu anahtarı bilmez (yedekte kopyalanır). Prestij sonrası avantajlar `GamePass.has(id)` üzerinden otomatik aktif kalır.
-- **Kurallar:** 10 GamePass; fiyatlar 10.000–60.000 ₺; tümü için min. **Prestij 2**; yetersiz para / çift satın alma engelli; satın alma öncesi onay penceresi (`#gpConfirm`); başarıda para düşer, kart `AKTİF` olur, kayıt anında yazılır. Sandbox'ta satın alma sandbox kasasından (∞ para) yapılır; gerçek kasa (`moneyBS`) etkilenmez.
+- **Kurallar:** 11 GamePass; fiyatlar 10.000–60.000 ₺; tümü için min. **Prestij 2**; yetersiz para / çift satın alma engelli; satın alma öncesi onay penceresi (`#gpConfirm`); başarıda para düşer, kart `AKTİF` olur, kayıt anında yazılır. Sandbox'ta satın alma sandbox kasasından (∞ para) yapılır; gerçek kasa (`moneyBS`) etkilenmez.
 - **GamePass → bağlandığı sistem:**
   1. **Hazine Roll Atlaması (`rollskip`)** → `skipChestCutsceneRolls()` / `spinNextReel()` / `setFastBtn()`: cutscene ödül kuyruğu aynen verilir, reel animasyonu atlanır (ekstra ödül/çevirme yok).
   2. **Para Çarpanı (`money`)** → `prestigeGain()` / `prestigePreview()`: `base × 1.3` sonra Prestij çarpanı (her biri bir kez).
   3. **Fırtına Koruması (`stormshield`)** → `updateShip()` fırtına hasarı bloğu + `updateStormWarn()`; çarpışma hasarı (`damageHull(..., 'collision')`) değişmez.
   4. **Akıllı Otopilot (`smartauto`)** → `updateShip()` otopilot tamamlanması: `ship.thr = 0` (gemi durur).
-  5. **Nitro Turbo (`nitro`)** → `BOOST_MUL * 2` (mevcut Turbo çarpanı ikiye katlanır), HUD `NİTRO`, `body.nitro-on` + `#nitroFx` mavi ekran katmanı; süre/cooldown/durdurma aynı, menüde/bitince sınıf kalkar.
+  5. **Nitro Turbo (`nitro`)** → `BOOST_MUL * 1.5` (mevcut Turbo çarpanı 1.5 katına çıkar), HUD `NİTRO`, `body.nitro-on` + `#nitroFx` mavi ekran katmanı; süre/cooldown/durdurma aynı, menüde/bitince sınıf kalkar.
   6. **Kargo Süresi +2 Saat (`cargo`)** → `GamePass.cargoHours()` (`acceptCargoJob` + liman ilan kartı): kabul anında bir kez, `job.hours` değiştirilmez.
   7. **Gemi İşçileri Balık Tutma (`workerfish`)** → `updateWorkerFishing(dt)` (`updateWorkers` içinden): rest olmayan işçi varken 60 sn'de 1 balık (`FISH`, özel türler hariç) envantere + `caught`/`stats.fish`; çevrimdışı kazanç yok; sayaç `wfT` olarak dünya kaydında (geriye uyumlu).
   8. **Hava Durumu Süresi %50 Azaltma (`weather`)** → `setWeather()`: `wxTimer = GamePass.weatherDuration(rnd(300,360), n)`; yalnız `storm`/`fog`/`rain`.
   9. **Sisli Havada %50 Fazla Görüş (`fogvision`)** → `updateEnvironment()`: `scene.fog.density` ve `uFogDensity` yalnız `wxName==='fog'` iken `1/1.5` ile çarpılır (renk/atmosfer aynı).
   10. **Kaptan Uyarı Mesajı (`alert`)** → `multiplayer.js` (`#mpAlertTo` alıcı seçimi + `sendAlert`/`alertSent`) ve `server.js` (`case 'alert'`): boş/uzun mesaj, kendine/olmayan hedefe gönderme reddi, 4 sn aralık + 30 sn'de 4 mesaj limiti, hedefli mesaj **yalnız** alıcıya; hedefsiz (tüm kaptanlar) mevcut davranış korunur. Ücret (2000 ₺) sunucu onayından (`alertSent`) sonra düşer. GamePass sahipliği istemcide kontrol edilir (sunucuda hesap/para altyapısı yoktur).
+  11. **Hazine Sıfırlama (`treasurereset`)** → `#treasureResetBtn` (hız göstergesinin ÜZERİNDE, yalnız sahip olunca görünür). Her basışta 2000 ₺ düşülür ve `treasureResetByGamePass()` → `resetAllTreasures(gen)`: (tohum + tur no) ile deterministik yeni hazine düzeni kurulur; MP'de `treasureReset` mesajıyla tüm kaptanlara aynı `gen` yayılır (`server.js` → `case 'treasureReset'`).
 
 ## Kurtarma (Rescue)
 
@@ -111,11 +113,10 @@ Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşes
 - **Bekleme ekranı:** arka plan kararır; ortada beyaz «Limana götürülüyor...», altında beyaz ilerleme çubuğu (`#rescueOverlay`). Süre mesafeyle `5–40 sn` arasında değişir.
 - **Bitiş:** gemi iskeleye yanaştırılır ve liman ekranı açılır (`openHarbor`). İşlevler: `startRescue`, `updateRescue`, `finishRescue`, `renderSettingsRescue`.
 
-## Borsa (Borsa Radyosu)
+## Borsa (Liman Piyasası)
 
-- **Borsa Radyosu** eşyası alınınca ana menüde **Borsa** düğmesi görünür (yalnızca `items.radio` varken) ve limandaki borsa paneli açılır.
-- Borsa ekranı (`renderBorsaMenu`): liman seçimi (çip listesi), mal seçimi, mal fiyat listesi ve seçili malın fiyat geçmişi.
-- Fiyat grafiği sütun değil **çizgi grafiğidir** (`drawPriceChart`): renk geçişli alan dolgusu, veri noktaları, en düşük/en yüksek etiketleri ve son fiyat kesikli çizgisi. Liman borsa paneli ile ana menü Borsa ekranı aynı çizimi paylaşır.
+- **Borsa Radyosu ekranı/HUD radyo paneli v1.51.02'de kaldırıldı** (`renderBorsaMenu`, `renderRadio`, `flashItemHud`, `#radioPanel` yok). Piyasa yalnız limandaki **Borsa** sekmesinden görülür.
+- Fiyat grafiği sütun değil **çizgi grafiğidir** (`drawPriceChart`): renk geçişli alan dolgusu, veri noktaları, en düşük/en yüksek etiketleri ve son fiyat kesikli çizgisi.
 
 ## Dünyalar
 
@@ -327,7 +328,7 @@ Kare başına CPU maliyeti düşük tutulur:
 - **Gölge haritası** 2 karede bir tazelenir (sunLight.shadow.autoUpdate = false); çözünürlük ölçeği %100'ün altındaysa 512'lik harita kullanılır.
 - Başarım kontrolü ~0.4 sn'de bir, saat yalnız dakika değişince yazılır; otomatik kayıt 60 sn'de bir **boşta** (requestIdleCallback) çalışır → kare takılması olmaz.
 
-Eşya satın alındığında pusula/borsa radyosu gibi HUD etkileri menü açıkken 4 saniye boyunca görünür (`flashItemHud`).
+Eşya etkileri (radar/sonar/hız/gövde/satış/tamir) satın alma anında canlı okunur; ayrıca HUD paneli yoktur.
 
 ### Kalite profilleri, dinamik çözünürlük ve performans paneli (v30)
 
@@ -408,7 +409,7 @@ Aynı odadaki kaptanlar birbirinin gemisini gerçek zamanlı görür. Oyun fizi�
 
 - **Paylaş (host):** Dünya kartındaki **🌐** butonu ya da oluşturma ekranındaki **🌐 Oluştur & Paylaş** → o dünya açılır, Çok Oyunculu paneli gelir. "📤 Bu Dünyayı Paylaş ve Bekle" ile dünya sunucuda bir oda olarak açılır (şifre alanı boşsa şifresiz). Host oyuncu bekler; katılanlar gemileriyle görünür.
 - **Katıl:** Menü → 🌐 Çok Oyunculu → **Sunucu Adresi** (ör. `wss://gemi-simulator.onrender.com`) → **Bağlan**. Sunucudaki **paylaşılan dünyalar listelenir** (ad, kaptan sayısı, 🔒/🔓). Bir dünya seç, **Oyuncu İsmi + Şifre** gir, **🎮 Dünyaya Bağlan**.
-- **Dünya hizası:** Katılınca yerel dünya host'un tohumuna göre hizalanır: aynı tohumlu yerel dünya varsa ona geçilir, yoksa `(MP)` adlı yeni dünya oluşturulur; dünya sınırı doluysa aktif dünya yeniden kurulur.
+- **Dünya hizası:** Katılınca yerel dünya host'un tohumuna göre hizalanır: aynı tohumlu yerel dünya varsa ona geçilir, yoksa `(MP)` adlı yeni dünya oluşturulur. (Dünya sayısı sınırı v1.51.02'de kaldırıldı; kayıtlar localStorage bütçesiyle budanır.)
 - **Şifre:** Oda şifresi sunucuda tutulur; yanlış şifre reddedilir (`badpass`). Host ayrılırsa oda kapanır ve konuklara `hostgone` gider.
 - **Oyun içi sohbet:** Bağlıyken ekranın **sol ortasında** sohbet paneli (`#mpChatHud`) çıkar; Enter ile gönderilir, boşlukta tıklayıp yazılır. Panel içinde de bir sohbet kutusu vardır. `H` kornası odadaki herkese iletilir.
 - **Sunucu protokolü:**

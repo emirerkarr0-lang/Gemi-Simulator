@@ -39,8 +39,8 @@ input,select,textarea,button{font-family:inherit}
 .wc-title .logo-ico{width:25px;height:25px;color:var(--accent)}
 .hb-navbtn .ico{display:inline-flex;align-items:center;justify-content:center}
 .hb-navbtn .ico svg{display:block}
-.radio-title,.mch-title{display:inline-flex;align-items:center;gap:5px}
-.radio-title svg,.mch-title svg{flex-shrink:0}
+.mch-title{display:inline-flex;align-items:center;gap:5px}
+.mch-title svg{flex-shrink:0}
 
 /* Sayılar: JetBrains Mono + tabular */
 #speedTxt,#todText,#dayTxt,#hullTxt,#cargoTxt,#xpTxt,#moneyHud,#moneyTxt,
@@ -114,17 +114,11 @@ input[type=range]{accent-color:var(--accent);width:100%}
 /* ==================================================================
    OYUN İÇİ HUD
    ================================================================== */
-#fishPanel,#radioPanel,#mpHud{
+#fishPanel,#mpHud{
   background:var(--panel-grad)!important;border:1px solid var(--line)!important;border-radius:var(--r-3)!important;
   color:var(--text)!important;box-shadow:var(--shadow),var(--hl)!important;backdrop-filter:blur(14px) saturate(120%)!important}
 #fishPanel{font-weight:600!important}
 #fishPanel b,#fishPanel strong{color:var(--accent)}
-
-.radio-head{color:var(--muted)!important;letter-spacing:.16em}
-.radio-live{color:var(--danger)!important}
-.radio-item{border-top:1px solid var(--line)!important;color:var(--text)!important}
-.radio-item.up .radio-ico{color:var(--ok)}.radio-item.down .radio-ico{color:var(--danger)}.radio-item.flat .radio-ico{color:var(--accent)}
-.radio-empty{color:var(--muted)!important}
 
 #stormWarn{background:linear-gradient(180deg,rgba(60,20,20,.86),rgba(30,10,10,.92))!important;
   border:1px solid rgba(255,93,93,.5)!important;border-radius:var(--r-3)!important;color:#ffd9d2!important;

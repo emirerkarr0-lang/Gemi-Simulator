@@ -69,18 +69,6 @@ input[type=range]{accent-color:#18c6f5;width:100%}
 #menuVersion{position:absolute;left:24px;bottom:18px;font-size:12px;font-weight:600;letter-spacing:.08em;
   color:rgba(255,255,255,.5);text-shadow:0 1px 10px rgba(0,0,0,.75);z-index:52;pointer-events:auto;cursor:pointer;user-select:none;-webkit-user-select:none}
 #fishPanel{position:fixed;top:12px;left:12px;width:262px;padding:8px 12px;font-size:13px;color:#dcecff;z-index:10}
-#radioPanel{position:fixed;top:92px;left:12px;width:262px;padding:9px 11px;display:none;z-index:10}
-.radio-head{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:#8fd8ff}
-.radio-live{color:#ff8c8c;font-size:9.5px;letter-spacing:.08em}
-#radioList{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:132px;overflow:hidden}
-.radio-item{display:flex;gap:6px;font-size:12px;line-height:1.25;color:#dcecff;border-top:1px dashed rgba(143,216,255,.22);padding-top:4px}
-.radio-ico{font-weight:900;flex-shrink:0}
-.radio-item.up .radio-ico{color:#3ce6b0}
-.radio-item.down .radio-ico{color:#ff6b6b}
-.radio-item.flat .radio-ico{color:#ffd24a}
-.radio-txt{flex:1;font-weight:600}
-.radio-time{font-size:9.5px;opacity:.7;white-space:nowrap}
-.radio-empty{font-size:12px;opacity:.8;padding-top:4px;color:#cfe4f7}
 #actionBar{position:absolute;right:56px;bottom:48px;display:flex;flex-direction:column;gap:10px;align-items:stretch;width:300px;z-index:51}
 #actionBar button{display:none;width:100%;padding:16px 22px;font-size:17px;font-weight:800;letter-spacing:.03em;color:#fff;
   background:linear-gradient(160deg,#37d5ff,#1a6dff);border:1px solid rgba(255,255,255,.35);border-radius:14px;cursor:pointer;
@@ -2007,22 +1995,7 @@ body.in-menu #mpChatHud, body.harbor-open #mpChatHud{display:none!important}
 @keyframes krLoseFlash{0%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}45%{box-shadow:inset 0 0 170px rgba(255,80,80,.55)}100%{box-shadow:inset 0 0 0 rgba(0,0,0,0)}}
 
 
-/* ==================================================================
-   SİNEMATİK LETTERBOX + WHIP BLUR (Ana menü / ESC sinematiği)
-   ------------------------------------------------------------------
-   script.js içindeki sinematik yönetmen (CINE) bu katmanları sürer.
-   Letterbox = üst/alt sinema çubukları; cine-whip = geçişte geçici hız bulanıklığı.
-   Tümü pointer-events:none → menü tıklamalarını engellemez.
-   ================================================================== */
-#cineLetterbox{position:fixed;inset:0;z-index:48;pointer-events:none;overflow:hidden}
-#cineLetterbox .cine-bar{position:absolute;left:0;width:100%;height:9vh;background:#000;transform:scaleY(0);
-  transition:transform .6s cubic-bezier(.22,.9,.35,1)}
-#cineLetterbox .cine-bar.top{top:0;transform-origin:top}
-#cineLetterbox .cine-bar.bot{bottom:0;transform-origin:bottom}
-#cineLetterbox.on .cine-bar{transform:scaleY(1)}
 canvas.main{transition:filter .12s ease}
-canvas.main.cine-whip{filter:blur(2.2px) brightness(1.06)}
-@media (prefers-reduced-motion: reduce){#cineLetterbox.on .cine-bar{transition:none}}
 
 /* ---- SANDIK AÇILIŞI: içinden çıkan SARI IŞIK / parıltı ---- */
 #csGlow{position:absolute;left:50%;top:52%;width:min(72vw,640px);height:min(72vw,640px);

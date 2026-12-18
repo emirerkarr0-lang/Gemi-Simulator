@@ -211,12 +211,20 @@ wss.on('connection', (ws) => {
       /* ---- HOST: dünya durumu (hava/saat/alınan hazineler/variller) ---- */
       case 'world': {
         if (!room || !isHost) return;
-        broadcast(room, { t: 'world', tod: m.tod, day: m.day, wx: m.wx, taken: m.taken, barrels: m.barrels }, id);
+        broadcast(room, { t: 'world', tod: m.tod, day: m.day, wx: m.wx, tgen: (m.tgen >>> 0) || 0, taken: m.taken, barrels: m.barrels }, id);
         break;
       }
       case 'treasureTaken': {
         if (!room || !room.alive) return;
         broadcast(room, { t: 'treasureTaken', idx: m.idx | 0 }, id);
+        break;
+      }
+      /* ---- HAZİNE SIFIRLAMA: odaya yayılır (gönderen de uygular; gen monoton artar) ---- */
+      case 'treasureReset': {
+        if (!room || !room.alive) return;
+        const gen = (m.gen >>> 0) || 0;
+        if (!gen) return;
+        broadcast(room, { t: 'treasureReset', gen });
         break;
       }
       case 'barrelTaken': {

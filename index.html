@@ -8,19 +8,64 @@
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Saira+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=58">
-<link rel="stylesheet" href="theme.css?v=4">
-<link rel="stylesheet" href="motion.css?v=13">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Saira+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="theme.css?v=5">
+<link rel="stylesheet" href="motion.css?v=14">
 <link rel="stylesheet" href="mobile.css?v=10">
 <link rel="stylesheet" href="workshop.css?v=5">
 <link rel="stylesheet" href="prestige.css?v=1">
-<link rel="stylesheet" href="gamepass.css?v=1">
+<link rel="stylesheet" href="gamepass.css?v=2">
+<link rel="stylesheet" href="menu.css?v=2">
+<link rel="stylesheet" href="gui.css?v=2">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
 </head>
 <body class="in-menu">
+<!-- YÜKLEME EKRANI — sarı-kahverengi ana menü teması + dönen mm-emblem.
+     Oyunun TÜM varlıkları (3D modeller, detaylar, kart fotoğrafları, yazı tipleri)
+     yüklenene kadar görünür kalır; script.js yükleme bitince .done ekler. -->
+<div id="loadingScreen" role="status" aria-live="polite">
+  <div class="ls-inner">
+    <svg class="ls-emblem" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <linearGradient id="lsGoldGrad" x1="0" y1="0" x2="0.35" y2="1">
+          <stop offset="0" stop-color="#fdf4de"/>
+          <stop offset=".42" stop-color="#e7cc99"/>
+          <stop offset=".78" stop-color="#bd9155"/>
+          <stop offset="1" stop-color="#8b6333"/>
+        </linearGradient>
+        <radialGradient id="lsGoldGlow" cx=".5" cy=".5" r=".5">
+          <stop offset=".5" stop-color="rgba(226,183,112,0)"/>
+          <stop offset="1" stop-color="rgba(226,183,112,.28)"/>
+        </radialGradient>
+      </defs>
+      <circle cx="60" cy="60" r="57" fill="url(#lsGoldGlow)"/>
+      <circle cx="60" cy="60" r="50.5" fill="none" stroke="url(#lsGoldGrad)" stroke-width="1.5" opacity=".9"/>
+      <circle cx="60" cy="60" r="44.5" fill="none" stroke="url(#lsGoldGrad)" stroke-width="2.8" stroke-dasharray=".7 4.7" stroke-linecap="round" opacity=".6"/>
+      <g fill="url(#lsGoldGrad)">
+        <path d="M60 13 L65.6 54.4 L60 60 L54.4 54.4 Z"/>
+        <path d="M60 107 L65.6 65.6 L60 60 L54.4 65.6 Z" opacity=".5"/>
+        <path d="M13 60 L54.4 54.4 L60 60 L54.4 65.6 Z" opacity=".5"/>
+        <path d="M107 60 L65.6 54.4 L60 60 L65.6 65.6 Z" opacity=".5"/>
+        <g transform="rotate(45 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+        <g transform="rotate(135 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+        <g transform="rotate(225 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+        <g transform="rotate(315 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+      </g>
+      <circle cx="60" cy="60" r="3.6" fill="#0a141d" stroke="url(#lsGoldGrad)" stroke-width="1.6"/>
+      <path d="M42 96.5 q6 -5.2 12 0 t12 0 t12 0" fill="none" stroke="url(#lsGoldGrad)" stroke-width="1.7" stroke-linecap="round" opacity=".8"/>
+      <path d="M49 104 q5.5 -4.4 11 0 t11 0" fill="none" stroke="url(#lsGoldGrad)" stroke-width="1.3" stroke-linecap="round" opacity=".45"/>
+    </svg>
+    <div class="ls-title">Açık Deniz</div>
+    <div class="ls-kicker">Gemi Simülatörü</div>
+    <div class="ls-bar"><i id="lsBar"></i></div>
+    <div class="ls-txt" id="lsTxt">Yükleniyor…</div>
+  </div>
+</div>
+<!-- AÇILIŞ PERDESİ — ana menüye sinematik siyah→ışık geçişi (yükleme bitince .go ile başlar) -->
+<div id="mmVeil" aria-hidden="true"></div>
 <div id="mpAlertBanner" aria-live="polite"></div>
 
 <!-- ============================================================
@@ -69,11 +114,13 @@
 <!-- SOL ÜST: olta / etkileşim ipucu -->
 <div class="hud hud-fish panel z-10" id="fishPanel"><span id="fishTxt">[F] Olta at</span></div>
 <!-- FIRTINA UYARISI — kalıcı, sade uyarı -->
-<div class="hud hud-storm panel z-10" id="stormWarn"><span id="stormTxt">⛈️ Fırtına</span></div>
+<div class="hud hud-storm panel z-10" id="stormWarn"><span id="stormTxt">Fırtına</span></div>
 
 <!-- ALT SOL: hız + gaz (eski panel) -->
 <div class="hud fixed bottom-3 left-3 panel p-3 z-10">
   <div style="width:150px">
+    <!-- GamePass "Hazine Sıfırlama": sahip olunca hız göstergesinin üzerinde belirir -->
+    <button id="treasureResetBtn" type="button" style="display:none" title="Tüm hazineleri sıfırla (2000 ₺)">🔄 Hazine Sıfırla · 2000 ₺</button>
     <div class="lbl">Hız</div>
     <div class="text-3xl font-bold leading-none"><span id="speedTxt">0.0</span> <span class="text-sm opacity-70">knot</span></div>
     <div class="lbl mt-2 mb-1">Yelken / Motor</div>
@@ -107,9 +154,9 @@
 <div id="perfPanel" style="display:none"></div>
 <div id="dockPrompt"></div>
 <div id="modeHud"></div>
-<div id="autoHud"><span class="ah-ico">🧭</span><span class="ah-txt">OTO SEYİR</span><span class="ah-dist" id="ahDist">—</span><button id="ahStop" type="button" title="Durdur">✕</button></div>
+<div id="autoHud"><span class="ah-ico">OTO</span><span class="ah-txt">SEYİR</span><span class="ah-dist" id="ahDist">—</span><button id="ahStop" type="button" title="Durdur">Kapat</button></div>
 <!-- ÇOK OYUNCULU göstergesi — yalnız bağlıyken görünür -->
-<div class="hud panel z-10" id="mpHud" style="display:none"><span>🌐</span> <b id="mpHudCount">0</b> kaptan</div>
+<div class="hud panel z-10" id="mpHud" style="display:none"><b id="mpHudCount">0</b> kaptan bağlı</div>
 
 <!-- OYUN İÇİ SOHBET — sol orta; yalnız bir dünyaya bağlıyken görünür -->
 <div id="mpChatHud">
@@ -123,7 +170,7 @@
 
 <!-- SANDBOX PANELİ — yalnız sandbox dünyasında; 🧪 düğmesiyle açılır/kapanır -->
 <div id="sandboxPanel" style="display:none">
-  <div class="sb-head"><span class="sb-title">🧪 Sandbox</span><button id="sbClose" class="sb-x" type="button">✕</button></div>
+  <div class="sb-head"><span class="sb-title">Sandbox</span><button id="sbClose" class="sb-x" type="button">✕</button></div>
   <div class="sb-scroll">
     <div class="sb-lbl">Zaman</div>
     <div class="sb-row">
@@ -172,12 +219,20 @@
     <div class="sb-row"><button type="button" id="sbReset" class="sb-danger">♻ Dünyayı Sıfırla</button></div>
   </div>
 </div>
-<button id="sbToggle" class="hud panel" type="button" title="Sandbox menüsü" style="display:none">🧪</button>
+<button id="sbToggle" class="hud panel" type="button" title="Sandbox menüsü" style="display:none">Sandbox</button>
 
 <!-- TAMİR EKRANI — arka plan kararır; beyaz çekiç beyaz gemiye vurur + kalan süre -->
 <div id="repairOverlay">
   <div class="ro-inner">
-    <div class="ro-anim"><span class="ro-ship">🚢</span><span class="ro-hammer">🔨</span></div>
+    <div class="ro-anim">
+      <svg class="ro-ship" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 44h52l-6 10H12L6 44Z"/><path d="M16 44V28l16-8 16 8v16"/><path d="M32 20V8"/>
+        <path d="M32 8l12 6-12 6V8Z" fill="currentColor" stroke="none" opacity=".55"/>
+      </svg>
+      <svg class="ro-hammer" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M26 24 14 36l-4 12 12-4 12-12"/><path d="M26 24l10-10 14 14-10 10z"/>
+      </svg>
+    </div>
     <div class="ro-text">Gemi Tamir Ediliyor</div>
     <div class="ro-sub"><b id="repairPct">0%</b> · kalan <b id="repairSec">0</b> sn</div>
   </div>
@@ -201,12 +256,12 @@
 <!-- GÖREV TAMAMLANDI — ÖDÜL EKRANI -->
 <div id="questDone">
   <div class="qd-card">
-    <div class="qd-title" id="qdTitle">🎉 Görev Tamamlandı!</div>
+    <div class="qd-title" id="qdTitle">Görev Tamamlandı</div>
     <div class="qd-stage" id="qdStage"></div>
     <div class="qd-name" id="qdQuest">—</div>
     <div class="qd-desc" id="qdSub">—</div>
     <div class="qd-reward">Ödülün: <b id="qdReward">0 ₺</b></div>
-    <button id="qdClaim" class="qd-claim" type="button">🎁 Ödülü Al</button>
+    <button id="qdClaim" class="qd-claim" type="button">Ödülü Al</button>
   </div>
 </div>
 
@@ -216,10 +271,10 @@
     <button id="wcClose" class="wc-x" type="button" title="Kapat">✕</button>
     <div class="wc-left">
       <div class="wc-globe" id="wcGlobe"></div>
-      <div class="wc-globehint">🌀 Dünyanın 3D önizlemesi — tohumu değiştir, dünya değişsin</div>
+      <div class="wc-globehint">Dünyanın 3D önizlemesi — tohumu değiştir, dünya değişsin</div>
     </div>
     <div class="wc-right">
-      <div class="wc-title">🧭 Yeni Dünya</div>
+      <div class="wc-title">Yeni Dünya</div>
       <div class="wc-sub">Adını ver, modunu seç, tohumunu yaz — dünya hazır olsun.</div>
       <label class="wc-lbl" for="wcName">Dünya Adı</label>
       <input id="wcName" class="wc-input" type="text" maxlength="24" placeholder="Örn: Karayip Denizi" autocomplete="off">
@@ -228,12 +283,12 @@
       <label class="wc-lbl" for="wcSeed">Dünya Tohumu (seed)</label>
       <div class="wc-seedrow">
         <input id="wcSeed" class="wc-input" type="text" inputmode="numeric" placeholder="Boş bırak = rastgele" autocomplete="off">
-        <button id="wcSeedRnd" class="wc-dice" type="button" title="Rastgele tohum">🎲</button>
+        <button id="wcSeedRnd" class="wc-dice" type="button" title="Rastgele tohum">Rastgele</button>
       </div>
       <div class="wc-foot">
-        <span id="wcCount" class="wc-count">1 / 5 dünya</span>
-        <button id="wcCreateShare" class="wf-share" type="button" title="Oluştur ve multiplayer paylaş">🌐</button>
-        <button id="wcCreate" class="wc-create" type="button">🧭 Dünyayı Oluştur</button>
+        <span id="wcCount" class="wc-count">1. dünya</span>
+        <button id="wcCreateShare" class="wf-share" type="button" title="Oluştur ve multiplayer paylaş">Paylaş</button>
+        <button id="wcCreate" class="wc-create" type="button">Dünyayı Oluştur</button>
       </div>
     </div>
   </div>
@@ -248,9 +303,9 @@
       <div class="wc-sub">Sekmelerden seç: <b>Bağlan</b> · <b>Kaptanlar</b> · <b>Yönetim</b> (yalnız dünya sahibi).</div>
     </div>
     <div class="mp-tabs mp-topbar" id="mpTabs">
-      <button class="mp-tab active" data-mptab="connect" type="button">🔌 Bağlan</button>
-      <button class="mp-tab" data-mptab="captains" type="button">👥 Kaptanlar <span id="mpCount" class="mp-badge">0</span></button>
-      <button class="mp-tab" data-mptab="manage" type="button" id="mpManageTab" style="display:none">🛡️ Yönetim</button>
+      <button class="mp-tab active" data-mptab="connect" type="button">Bağlan</button>
+      <button class="mp-tab" data-mptab="captains" type="button">Kaptanlar <span id="mpCount" class="mp-badge">0</span></button>
+      <button class="mp-tab" data-mptab="manage" type="button" id="mpManageTab" style="display:none">Yönetim</button>
     </div>
 
     <div class="mp-pane" data-mppane="connect">
@@ -260,7 +315,7 @@
           <div class="mp-urlrow">
             <input id="mpUrl" class="wc-input" type="text" placeholder="wss://..." autocomplete="off">
             <button id="mpUrlReset" class="mp-mini" type="button" title="Varsayılan adrese sıfırla">↺</button>
-            <button id="mpConnect" class="wc-create mp-connectbtn" type="button">🔌 Bağlan</button>
+            <button id="mpConnect" class="wc-create mp-connectbtn" type="button">Bağlan</button>
           </div>
           <div class="mp-whead">
             <span class="wc-lbl" style="margin:0">Paylaşılan Dünyalar</span>
@@ -268,7 +323,7 @@
           </div>
           <div id="mpWorlds" class="mp-worlds"></div>
           <div id="mpHostBox" class="mp-hostbox" style="display:none">
-            <div class="mp-hosttitle">📤 Paylaşılacak dünya</div>
+            <div class="mp-hosttitle">Paylaşılacak Dünya</div>
             <div id="mpHostName" class="mp-hostname">—</div>
           </div>
           <div id="mpHostCfg" class="mp-hostcfg" style="display:none">
@@ -281,9 +336,9 @@
           <input id="mpName" class="wc-input" type="text" maxlength="18" placeholder="Kaptan" autocomplete="off">
           <label class="wc-lbl" for="mpPass">Şifre <span class="mp-opt">(paylaşırken boş = şifresiz)</span></label>
           <input id="mpPass" class="wc-input" type="password" maxlength="32" placeholder="••••" autocomplete="off">
-          <button id="mpJoin" class="wc-create" type="button" disabled>🎮 Dünyaya Bağlan</button>
-          <button id="mpShare" class="menu-btn mp-share" type="button" disabled>📤 Bu Dünyayı Paylaş ve Bekle</button>
-          <button id="mpLeave" class="menu-btn mp-leave" type="button" style="display:none">⛔ Dünyadan Ayrıl</button>
+          <button id="mpJoin" class="wc-create" type="button" disabled>Dünyaya Bağlan</button>
+          <button id="mpShare" class="menu-btn mp-share" type="button" disabled>Bu Dünyayı Paylaş ve Bekle</button>
+          <button id="mpLeave" class="menu-btn mp-leave" type="button" style="display:none">Dünyadan Ayrıl</button>
         </div>
       </div>
     </div>
@@ -292,8 +347,8 @@
       <div class="mp-grid">
         <div class="mp-col">
           <div class="mp-tabs mp-subtabs" id="mpSubTabs">
-            <button class="mp-tab active" data-mpsub="players" type="button">👥 Liste</button>
-            <button class="mp-tab" data-mpsub="board" type="button">🏆 Liderlik</button>
+            <button class="mp-tab active" data-mpsub="players" type="button">Liste</button>
+            <button class="mp-tab" data-mpsub="board" type="button">Liderlik</button>
           </div>
           <div id="mpPlayers" class="mp-players"></div>
           <div id="mpBoard" class="mp-board" hidden></div>
@@ -310,14 +365,14 @@
             <select id="mpPayTo" class="wc-input mp-select"></select>
             <div class="mp-payrow">
               <input id="mpPayAmt" class="wc-input" type="number" min="1" step="1" placeholder="Miktar ₺" autocomplete="off">
-              <button id="mpPaySend" class="mp-send" type="button" title="Gönder">💸</button>
+              <button id="mpPaySend" class="mp-send" type="button" title="Gönder">Gönder</button>
             </div>
           </div>
-          <div class="wc-lbl" style="margin-top:8px">📢 Uyarı Mesajı · 2000 ₺</div>
+          <div class="wc-lbl" style="margin-top:8px">Kaptan Uyarısı · 2000 ₺</div>
           <div class="mp-alertrow">
             <select id="mpAlertTo" class="wc-input mp-select" title="Alıcı kaptan" aria-label="Uyarı alıcısı"></select>
             <input id="mpAlertMsg" class="wc-input" type="text" maxlength="120" placeholder="Uyarı mesajı..." autocomplete="off">
-            <button id="mpAlertSend" class="mp-send" type="button" title="Uyarı gönder (2000 ₺)">📢</button>
+            <button id="mpAlertSend" class="mp-send" type="button" title="Uyarı gönder (2000 ₺)">Uyar</button>
           </div>
           <div class="mp-hint">Alıcı <b>Tüm kaptanlar</b> ise ekranın üstünde 10 sn büyük yazı görünür · ücret 2000 ₺. <b>Belirli bir kaptanı</b> seçip ona özel uyarı göndermek için <b>Kaptan Uyarı Mesajı</b> GamePass'i gerekir (mesaj yalnız seçilen kaptana ulaşır).</div>
         </div>
@@ -325,11 +380,11 @@
     </div>
 
     <div class="mp-pane" data-mppane="manage" hidden>
-      <div class="wc-lbl">🛡️ Kaptan Yönetimi</div>
+      <div class="wc-lbl">Kaptan Yönetimi</div>
       <div id="mpManagePlayers" class="mp-players"></div>
       <div class="mp-hostrow" style="margin-top:10px">
-        <button id="mpClearBans" class="menu-btn mp-tool" type="button">🧹 Banları Temizle</button>
-        <button id="mpCloseRoom" class="menu-btn mp-tool mp-danger" type="button">⛔ Dünyayı Kapat</button>
+        <button id="mpClearBans" class="menu-btn mp-tool" type="button">Banları Temizle</button>
+        <button id="mpCloseRoom" class="menu-btn mp-tool mp-danger" type="button">Dünyayı Kapat</button>
       </div>
     </div>
 
@@ -462,8 +517,8 @@
     <button id="csDone" style="display:none">Tamam</button>
   </div>
   <div id="csReelPanel">
-    <div id="csReelHead">🎰 Ödül Kaydırma Bandı</div>
-    <button id="csFast" type="button" style="display:none">⚡ Hızlandır</button>
+    <div id="csReelHead">Ödül Bandı</div>
+    <button id="csFast" type="button" style="display:none">Hızlandır</button>
     <div id="csReel">
       <div id="csReelStrip"></div>
       <div id="csReelMark"></div>
@@ -475,7 +530,7 @@
 <!-- GEMİ SATIN ALMA CUTSCENE — tüm GUI gizli, turuncu zemin, ortada dönen 3D gemi; bitince «İleri» -->
 <div id="shipCutscene" aria-hidden="true">
   <div id="scStage"></div>
-  <div id="scTitle">🚢 Gemisi Satın Alındı!</div>
+  <div id="scTitle">Gemi Satın Alındı</div>
   <button id="scNext" type="button">İleri ➤</button>
 </div>
 
@@ -490,30 +545,90 @@
 <div id="menu">
   <div class="menu-left">
     <div class="menu-screen" id="menuMain">
-      <div class="menu-logo"><svg class="logo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="1.8"/><path d="M12 6.5V20"/><path d="M8.5 9h7"/><path d="M5 13H3.2a8.8 8.8 0 0 0 17.6 0H19"/></svg><span>Açık Deniz</span></div>
-      <div id="menuWorldTag" class="menu-worldtag">🌍 Dünya seçilmedi</div>
-      <button id="menuStart" class="menu-btn">Oyuna Başla</button>
-      <button id="menuWorlds" class="menu-btn" data-shop="Dünyalar">Dünyalar</button>
-      <!-- Hiç dünya yokken (ilk giriş) yukarıdaki iki düğme yerine bu görünür -->
-      <button id="menuCreateWorld" class="menu-btn" style="display:none">Dünya Oluştur</button>
-      <button id="btnShop" class="menu-btn">Mağaza</button>
-      <button class="menu-btn" data-shop="Borsa" id="menuBorsa" style="display:none">Borsa</button>
-      <button class="menu-btn" data-shop="Envanter">Envanter</button>
-      <button class="menu-btn" data-shop="Balık Defteri">Balık Defteri</button>
-      <button class="menu-btn" data-shop="Kaptanlık">Kaptanlık</button>
-      <button id="menuMulti" class="menu-btn">Çok Oyunculu</button>
-      <button class="menu-btn" data-shop="Ayarlar">Ayarlar</button>
-      <div class="menu-ship">
-        <button id="prevShip" class="menu-arrow">◀</button>
-        <div class="menu-ship-name">
-          <div class="lbl">Seçili gemi</div>
-          <span id="menuShipName">—</span>
+      <!-- OYUN LOGOSU — pusula amblemi + oyma serif kelime markası -->
+      <header class="mm-brand">
+        <svg class="mm-emblem" viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <linearGradient id="mmGoldGrad" x1="0" y1="0" x2="0.35" y2="1">
+              <stop offset="0" stop-color="#fdf4de"/>
+              <stop offset=".42" stop-color="#e7cc99"/>
+              <stop offset=".78" stop-color="#bd9155"/>
+              <stop offset="1" stop-color="#8b6333"/>
+            </linearGradient>
+            <radialGradient id="mmGoldGlow" cx=".5" cy=".5" r=".5">
+              <stop offset=".5" stop-color="rgba(226,183,112,0)"/>
+              <stop offset="1" stop-color="rgba(226,183,112,.26)"/>
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="60" r="57" fill="url(#mmGoldGlow)"/>
+          <circle cx="60" cy="60" r="50.5" fill="none" stroke="url(#mmGoldGrad)" stroke-width="1.5" opacity=".9"/>
+          <circle cx="60" cy="60" r="44.5" fill="none" stroke="url(#mmGoldGrad)" stroke-width="2.8" stroke-dasharray=".7 4.7" stroke-linecap="round" opacity=".6"/>
+          <g fill="url(#mmGoldGrad)">
+            <path d="M60 13 L65.6 54.4 L60 60 L54.4 54.4 Z"/>
+            <path d="M60 107 L65.6 65.6 L60 60 L54.4 65.6 Z" opacity=".5"/>
+            <path d="M13 60 L54.4 54.4 L60 60 L54.4 65.6 Z" opacity=".5"/>
+            <path d="M107 60 L65.6 54.4 L60 60 L65.6 65.6 Z" opacity=".5"/>
+            <g transform="rotate(45 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+            <g transform="rotate(135 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+            <g transform="rotate(225 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+            <g transform="rotate(315 60 60)"><path d="M60 28 L63.6 55.6 L60 60 L56.4 55.6 Z" opacity=".72"/></g>
+          </g>
+          <circle cx="60" cy="60" r="3.6" fill="#0a141d" stroke="url(#mmGoldGrad)" stroke-width="1.6"/>
+          <path d="M42 96.5 q6 -5.2 12 0 t12 0 t12 0" fill="none" stroke="url(#mmGoldGrad)" stroke-width="1.7" stroke-linecap="round" opacity=".8"/>
+          <path d="M49 104 q5.5 -4.4 11 0 t11 0" fill="none" stroke="url(#mmGoldGrad)" stroke-width="1.3" stroke-linecap="round" opacity=".45"/>
+        </svg>
+        <div class="mm-lockup">
+          <div class="mm-title" role="img" aria-label="Açık Deniz">
+            <span class="mm-title-a">Açık</span>
+            <span class="mm-title-b">Deniz</span>
+          </div>
+          <div class="mm-kicker"><i class="mm-flourish"></i><span>Gemi Simülatörü</span><i class="mm-flourish mm-flourish-r"></i></div>
         </div>
-        <button id="nextShip" class="menu-arrow">▶</button>
-      </div>
+      </header>
+
+      <nav class="mm-nav" aria-label="Ana menü">
+        <button id="menuStart" class="menu-btn mm-item mm-primary">Oyuna Başla</button>
+        <button id="menuWorlds" class="menu-btn mm-item" data-shop="Dünyalar">Dünyalar</button>
+        <!-- Hiç dünya yokken (ilk giriş) yukarıdaki iki düğme yerine bu görünür -->
+        <button id="menuCreateWorld" class="menu-btn mm-item mm-primary" style="display:none">Dünya Oluştur</button>
+        <button id="btnShop" class="menu-btn mm-item">Mağaza</button>
+        <button class="menu-btn mm-item" data-shop="Envanter">Envanter</button>
+        <button class="menu-btn mm-item" data-shop="Balık Defteri">Balık Defteri</button>
+        <button class="menu-btn mm-item" data-shop="Kaptanlık">Kaptanlık</button>
+        <button id="menuMulti" class="menu-btn mm-item">Çok Oyunculu</button>
+        <button class="menu-btn mm-item" data-shop="Ayarlar">Ayarlar</button>
+      </nav>
+
+      <footer class="mm-foot">
+        <div class="menu-ship mm-shipsel">
+          <span class="mm-k">Seçili Gemi</span>
+          <button id="prevShip" class="menu-arrow mm-arrow" type="button" aria-label="Önceki gemi">‹</button>
+          <span id="menuShipName">—</span>
+          <button id="nextShip" class="menu-arrow mm-arrow" type="button" aria-label="Sonraki gemi">›</button>
+        </div>
+        <div class="mm-profile" aria-label="Kaptan bilgileri">
+          <div class="mm-prof-top">
+            <div class="mm-prof-cap">
+              <span class="mm-k">Kaptan</span>
+              <b id="mmCaptainLevel">Seviye 1</b>
+            </div>
+            <div class="mm-prof-stat"><span class="mm-k">Prestij</span><b id="mmPrestigeLevel">0</b></div>
+            <div class="mm-prof-stat"><span class="mm-k">Prestij Puanı</span><b id="mmPrestigePoints">0</b></div>
+          </div>
+          <div class="mm-xp" aria-hidden="true"><i id="mmXpFill"></i></div>
+          <div class="mm-prof-meta">
+            <span class="mm-meta"><span class="mm-k">Dünya</span><span id="menuWorldTag" class="menu-worldtag">—</span></span>
+            <span class="mm-meta"><span class="mm-k">Son Kayıt</span><b id="mmLastSave">—</b></span>
+          </div>
+        </div>
+      </footer>
     </div>
     <div class="menu-screen" id="menuShop">
-      <div class="menu-logo"><svg class="logo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="20" r="1.4"/><circle cx="17.5" cy="20" r="1.4"/><path d="M3 4h2.2l2.4 11h10L20 7H6.2"/></svg><span>Mağaza</span></div>
+      <div class="menu-logo">
+        <!-- mm-emblem başlık logosu (menuMain'deki amblemin klonu script.js ile buraya eklenir) -->
+        <span class="menu-logo-emblem" id="shopTitleEmblem" aria-hidden="true"></span>
+        <span class="menu-logo-txt">Mağaza</span>
+      </div>
       <button id="shopBack" class="menu-btn">◀ Geri</button>
       <button class="menu-btn" data-shop="Gemi Mağazası">Gemi Mağazası</button>
       <button class="menu-btn" data-shop="Olta Mağazası">Olta Mağazası</button>
@@ -538,9 +653,9 @@
   <div id="actionBar">
     <button id="buyBtn">🛒 Satın Al</button>
   </div>
-  <div id="moneyMenu"><span id="moneyTxt">500</span> ₺</div>
+  <div id="moneyMenu"><span class="mm-money-k">Kasa</span><span class="mm-coin" aria-hidden="true"></span><span id="moneyTxt">500</span><span class="mm-cur">₺</span></div>
   <!-- Sürüm notu (sol alt): metin script.js'teki GAME_VERSION'dan yazılır. Aşağıdaki değer yalnızca ilk kare (JS yüklenmeden önce) içindir. -->
-  <div id="menuVersion" title="Açık Deniz sürümü">v1.51.01</div>
+  <div id="menuVersion" title="Açık Deniz sürümü">v1.51.02</div>
 </div>
 
 <!-- ============================================================
@@ -551,7 +666,9 @@
   <div class="ws-grade"></div>
   <header class="ws-top">
     <div class="ws-brand">
-      <span class="ws-ico">🔥</span>
+      <span class="ws-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2c2 3.6 4.6 5 4.6 8.6a4.6 4.6 0 0 1-9.2 0c0-1.8.9-2.8 1.9-3.7 0 1.6.8 2.5 1.7 2.8-.9-2.8.8-5.3 1-7.7Z"/><path d="M5 20h14"/></svg>
+      </span>
       <div class="ws-brandtxt"><div class="ws-name">Atölye</div><div class="ws-sub" id="wsSub">Külçe İşleme Tesisi</div></div>
     </div>
     <div class="ws-topright">
@@ -562,8 +679,8 @@
 
   <aside class="ws-left">
     <div class="ws-tabs">
-      <button class="ws-tab active" data-wstab="ship" type="button">🚢 Gemi İşçileri</button>
-      <button class="ws-tab" data-wstab="ingot" type="button">🔥 Külçe İşçileri</button>
+      <button class="ws-tab active" data-wstab="ship" type="button">Gemi İşçileri</button>
+      <button class="ws-tab" data-wstab="ingot" type="button">Külçe İşçileri</button>
     </div>
     <div class="ws-scroll">
       <div class="ws-panel" id="wsPanelShip"></div>
@@ -590,7 +707,7 @@
   <div id="wsPick">
     <div class="wsp-card">
       <div class="wsp-head">
-        <span class="wsp-title">⚒️ Kendin Külçe Yap</span>
+        <span class="wsp-title">Kendi Külçe Yap</span>
         <button id="wspClose" class="ws-x" type="button" title="Kapat">✕</button>
       </div>
       <div class="wsp-sub">Envanterinden bir cevher seç. Sırayla <b>yıka</b>, <b>erit</b> ve <b>presle</b> — sonunda saf külçe envanterine eklenir.</div>
@@ -601,6 +718,13 @@
 
 <script src="motion.js?v=4"></script>
 <script src="mobile.js?v=10"></script>
-<script type="module" src="script.js?v=122"></script>
+<script type="module" src="script.js?v=123"></script>
+<!-- Güvenlik ağı: modül yüklenemezse (ağ hatası vb.) yükleme ekranı sonsuza dek kalmasın -->
+<script>
+setTimeout(function () {
+  var l = document.getElementById('loadingScreen');
+  if (l && !l.classList.contains('done')) { l.classList.add('done'); var v = document.getElementById('mmVeil'); if (v) v.classList.add('go'); }
+}, 60000);
+</script>
 </body>
 </html>

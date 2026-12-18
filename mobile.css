@@ -39,7 +39,7 @@ body.touch-ui.in-menu #touchUI,body.touch-ui.harbor-open #touchUI{display:none!i
   .hud.fixed.top-3.right-3{transform:scale(.86);transform-origin:top right}
   .hud.fixed.bottom-3.left-3{transform:scale(.92);transform-origin:bottom left}
   .hud.fixed.bottom-3.right-3{transform:scale(.8);transform-origin:bottom right}
-  #fishPanel,#radioPanel{max-width:44vw}
+  #fishPanel{max-width:44vw}
   #questTrack{max-width:calc(100vw - 16px)}
   .menu-screen{left:12px;width:calc(100vw - 24px)}
   .menu-logo{font-size:30px}
@@ -52,7 +52,7 @@ body.touch-ui.in-menu #touchUI,body.touch-ui.harbor-open #touchUI{display:none!i
 }
 /* ---- v5: SADE MOBİL HUD (kalıcı çakışmasız) ---- */
 /* Ağır/ayrıntılı panelleri mobilde gizle (bilgi kompakt şeritte) */
-body.touch-ui #fishPanel,body.touch-ui #radioPanel,body.touch-ui #fpsRow,
+body.touch-ui #fishPanel,body.touch-ui #fpsRow,
 body.touch-ui #mpHud,body.touch-ui .hud.fixed.bottom-3.left-3,
 body.touch-ui .hud.fixed.top-3.right-3{display:none!important}
 /* Minimap → üst-sağ */

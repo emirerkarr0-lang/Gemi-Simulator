@@ -3,9 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=32';
 import { SHIP_BUILDERS } from './fleet-models.js?v=3';
-import { MP } from './multiplayer.js?v=8';
+import { MP } from './multiplayer.js?v=9';
 import { Prestige } from './prestige.js?v=1';
-import { GamePass } from './gamepass.js?v=1';
+import { GamePass } from './gamepass.js?v=2';
 import { AssetManager } from './asset-manager.js?v=1';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -25,7 +25,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.51.01';
+const GAME_VERSION = '1.51.02';
 
 /* ============================================================
    YARDIMCILAR
@@ -1087,6 +1087,12 @@ sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.06;
 scene.add(sunLight, sunLight.target);
 const moonLight = new THREE.DirectionalLight(0xffffff, 1.6);   // ay ışığı: BEYAZ, güneşin ~%50'si
 scene.add(moonLight, moonLight.target);
+/* ANA MENÜ DOLGU IŞIĞI — yalnız menü atmosferi aktifken (menuMood) yanar.
+   Gemi siluet olarak kalmaz: gövde, yelken ve detaylar sıcak bir dolgu ışığı
+   alır. Gölge üretmez → menüde ek maliyet yok. */
+const menuFill = new THREE.DirectionalLight(0xffd9ac, 0);
+menuFill.castShadow = false; menuFill.visible = false;
+scene.add(menuFill, menuFill.target);
 
 /* ============================================================
    PARÇACIK SİSTEMİ
@@ -2629,16 +2635,18 @@ function nearIsland(x, z, m) {
 }
 // Hazine kalitesi seç: Sıradan bol, Mistik nadir.
 // Bölge qBias değeri yüksek kaliteli hazineleri biraz daha sık hale getirir.
-function pickTreasureQ(x, z) {
+function pickTreasureQ(x, z, R) {
   // Geniş adalarda hazine kalitesi düşürülür (D4: büyük ada = düşük ödül)
   const bigIsl = (typeof x === 'number') && ISLANDS.some(I => I.lowReward && Math.hypot(x - I.x, z - I.z) < I.R * 1.25);
   const b = (typeof x === 'number') ? regionAt(x, z).qBias * 2.4 - (bigIsl ? 0.30 : 0) : 0;
-  const r = clamp(wr(0,1) - b, 0, 0.9999);
+  const rng = (typeof R === 'function') ? R : () => wr(0, 1);
+  const r = clamp(rng() - b, 0, 0.9999);
   return r < 0.50 ? 0 : r < 0.78 ? 1 : r < 0.94 ? 2 : 3;
 }
 let digG = null;                              // aktif kazma mini oyunu
-function makeTreasure(x,z,q,isMap) {
-  const qq = q == null ? pickTreasureQ(x, z) : clamp(q|0, 0, 3);
+function makeTreasure(x,z,q,isMap,R) {
+  const qq = q == null ? pickTreasureQ(x, z, R) : clamp(q|0, 0, 3);
+  const rr = (typeof R === 'function') ? (a = 0, b = 1) => a + R() * (b - a) : (a = 0, b = 1) => wr(a, b);
   const g = new THREE.Group();
   g.add(buildTreasureModel(qq));                     // nadirliğe göre sandık modeli
   const bm = tBeamMat.clone();                       // ışın rengi nadirliğe göre
@@ -2648,9 +2656,23 @@ function makeTreasure(x,z,q,isMap) {
   // Sandık + ışın sütunu (y=0…60) tek kayıt: mesafe (harita sandığı 170 m) +
   // frustum + kamera arkası testi buradan yönetilir.
   CULL.add(g, { cy: 9, r: 13, range: () => (isMap ? 170 : RENDER_DIST * 0.7), tag: 'treasure' });
-  return { g, x, z, got:false, ph:wr(0,6.28), q:qq, cool:0, map:!!isMap };
+  return { g, x, z, got:false, ph:rr(0,6.28), q:qq, cool:0, map:!!isMap };
 }
-function placeTreasures() {
+/* ---- HAZİNE TURLARI: DETERMİNİSTİK + ÇOK OYUNCULU SENKRON ----
+   Hazine yerleşimi ARTIK paylaşılan wRng'ye bağlı DEĞİL: (dünya tohumu, tur no)
+   çiftinden türetilen KENDİ RNG'si kullanılır. Böylece her istemci aynı tohum
+   ve aynı tur numarasında BİREBİR aynı hazineleri üretir (MP'de aynı sandıklar).
+   Tur no (treasureGen) dünya durumuyla yayılır; sıfırlama yapan yeni bir tur
+   numarası seçer ve herkes aynı düzene geçer. */
+let treasureWorldSeed = 20240607;
+let treasureGen = 0;
+function nextTreasureGen() {
+  return (Math.max((treasureGen + 1) >>> 0, (Date.now() & 0x7fffffff) >>> 0) >>> 0);
+}
+function placeTreasures(gen) {
+  if (typeof gen === 'number' && isFinite(gen)) treasureGen = gen >>> 0;
+  const R = mulberry32((((treasureWorldSeed >>> 0) * 2654435761) ^ ((treasureGen >>> 0) * 0x9e3779b1) ^ 0x85ebca6b) >>> 0 || 1);
+  const rr = (a = 0, b = 1) => a + R() * (b - a);
   treasures.forEach(t => { CULL.drop(t.g); scene.remove(t.g); }); treasures.length = 0;
   const nearCount = Math.min(28, ISLANDS.length * 2);
   for (let i = 0; i < TOTAL_TREASURE; i++) {
@@ -2658,21 +2680,23 @@ function placeTreasures() {
     do {
       if (i < nearCount && ISLANDS.length) {
         // Adanın GERÇEK kıyı hattının hemen dışı (denize düşer, karaya değil)
-        const I = ISLANDS[i % ISLANDS.length], a = wr(0, 6.28);
+        const I = ISLANDS[i % ISLANDS.length], a = rr(0, 6.28);
         const sr = I.shore ? shoreAt(I, a) : I.R * 1.05;
-        const r = sr + wr(18, 110);
+        const r = sr + rr(18, 110);
         x = I.x + Math.cos(a) * r; z = I.z + Math.sin(a) * r;
       }
-      else { const a = wr(0,6.28), r = wr(120,2900); x = Math.cos(a)*r; z = Math.sin(a)*r; }
+      else { const a = rr(0,6.28), r = rr(120,2900); x = Math.cos(a)*r; z = Math.sin(a)*r; }
     } while (nearIsland(x,z,1.15) && ++tries < 60);
-    treasures.push(makeTreasure(x,z));
+    treasures.push(makeTreasure(x, z, null, false, R));
   }
 }
-placeTreasures();
+placeTreasures(0);
 let score = 0;
 /* Kayıtlı hazine durumunu (hangi sandıklar toplandı) yeni üretilen hazinelere uygular.
-   Böylece bir dünyaya geri dönüldüğünde toplanmış hazineler yeniden ortaya çıkmaz. */
-function applyTreasureState(flags) {
+   Böylece bir dünyaya geri dönüldüğünde toplanmış hazineler yeniden ortaya çıkmaz.
+   Kayıttaki tur no (gen) mevcut turdan farklıysa bayraklar uygulanmaz (düzen değişti). */
+function applyTreasureState(flags, gen) {
+  if (typeof gen === 'number' && isFinite(gen) && (gen >>> 0) !== treasureGen) return;
   if (!Array.isArray(flags) || !treasures.length) return;
   let got = 0;
   for (let i = 0; i < treasures.length; i++) {
@@ -2681,10 +2705,40 @@ function applyTreasureState(flags) {
   }
   if (got >= TOTAL_TREASURE && treasures.length <= TOTAL_TREASURE) {
     // Bu dünyada tüm hazineler toplanmıştı → temiz bir hazine turu başlasın
-    treasures.forEach(t => { CULL.drop(t.g); scene.remove(t.g); }); treasures.length = 0;
-    placeTreasures(); score = 0;
+    placeTreasures(nextTreasureGen()); score = 0;
   } else score = got;
   const el = $('scoreTxt'); if (el) el.textContent = score + ' / ' + TOTAL_TREASURE;
+}
+/* TÜM hazineleri sıfırlar: yeni tur numarasıyla deterministik düzen yeniden kurulur.
+   Harita X işaretleri (oyuncuya özel) korunur. MP'de tüm istemciler aynı gen'i uygular. */
+function resetAllTreasures(gen) {
+  const g = (typeof gen === 'number' && isFinite(gen) && gen > 0) ? (gen >>> 0) : nextTreasureGen();
+  treasureGen = g;
+  const keep = mapMarks.slice();
+  placeTreasures(treasureGen);
+  restoreMapMarks(keep);
+  score = 0;
+  const sc = $('scoreTxt'); if (sc) sc.textContent = '0 / ' + TOTAL_TREASURE;
+  return treasureGen;
+}
+/* GamePass "Hazine Sıfırlama" düğmesi: her basışta 2000 ₺ ödeyip tüm hazineleri sıfırlar.
+   MP'de tur numarası odaya yayılır → tüm kaptanlarda SAME hazineler yeniden doğar. */
+const TREASURE_RESET_COST = 2000;
+function treasureResetByGamePass() {
+  if (!GamePass.has('treasurereset')) { toast('🔄 Hazine Sıfırlama GamePass\'i gerekli (Mağaza → GamePass)', 'warn', 'sistem'); return; }
+  if (!started || menuOpen || harborOpen) { toast('🔄 Hazine sıfırlama yalnız denizdeyken kullanılabilir', 'info', 'sistem'); return; }
+  if (!sandbox && money < TREASURE_RESET_COST) {
+    toast('💰 Yeterli paran yok! (' + fmt(TREASURE_RESET_COST) + ' ₺ gerekli)', 'warn', 'para');
+    try { moneyWarn(); } catch (_) {}
+    return;
+  }
+  if (!sandbox) money -= TREASURE_RESET_COST;
+  const gen = nextTreasureGen();
+  resetAllTreasures(gen);
+  if (mpIsJoined()) { try { MP.sendTreasureReset(gen); } catch (_) {} }
+  try { updateMoney(); } catch (_) {}
+  try { saveGame(); } catch (_) {}
+  toast('🔄 Tüm hazineler sıfırlandı (−' + fmt(TREASURE_RESET_COST) + ' ₺)', 'success', 'para');
 }
 
 /* ---- HAZİNE HARİTASI (X işareti) ----
@@ -2967,7 +3021,13 @@ const C = (r,g,b) => new THREE.Color(r,g,b);
 const dayZ = C(0.12,0.32,0.8), dayH = C(0.55,0.72,0.9), sunsetH = C(1.0,0.42,0.18), sunsetZ = C(0.2,0.24,0.5),
   nightZ = C(0.002,0.004,0.016), nightH = C(0.012,0.022,0.055), fogGray = C(0.55,0.58,0.6), tmpC = new THREE.Color(), gz = new THREE.Color(), gh = new THREE.Color(),
   // Kare başına renk TAHSİSİ olmaması için önceden ayrılmış sabitler (GC baskısı ↓)
-  cSunset = C(1.0,0.4,0.12), cDeepStorm = C(0.02,0.045,0.055), cShallowStorm = C(0.04,0.12,0.13), cWhite = C(1,1,1);
+  cSunset = C(1.0,0.4,0.12), cDeepStorm = C(0.02,0.045,0.055), cShallowStorm = C(0.04,0.12,0.13), cWhite = C(1,1,1),
+  // ANA MENÜ atmosferi (gün doğumu/batımı) renkleri — yalnız menüde yumuşakça karışır
+  mMenuZen = C(0.16,0.23,0.44), mMenuHor = C(1.0,0.56,0.30), mMenuSun = C(1.0,0.80,0.55), mMenuSea = C(1.0,0.55,0.32);
+/* menuMood: ana menü atmosfer karışımı (0 → oyun, 1 → menü). Oyun durumuna
+   (tod / hava / kayıt) DOKUNMAZ; yalnız ışık, gökyüzü ve su renklerini
+   geçici olarak sinematik gün batımı tonuna çeker. */
+let menuMood = 0, menuMoodW = 0;
 const sunDir = new THREE.Vector3();
 let nightF = 0, dayF = 1;
 let moonIllum = 1;   // ay evresi aydınlanması (0=yeni ay, 1=dolunay) — 29.53 günlük döngü
@@ -3003,6 +3063,12 @@ function updateEnvironment(dt) {
   sunDir.set(Math.cos(a)*0.9, Math.sin(a), 0.35).normalize();
   const elev = sunDir.y;
   dayF = smooth(-0.08,0.3,elev); nightF = 1 - smooth(-0.15,0.1,elev);
+  /* ANA MENÜ ATMOSFERİ — gün batımı/doğumu tonu. Menüden çıkınca yumuşakça
+     söner; oyunun saat/hava/kayıt verileri değişmez. Gece ise nötr kalır. */
+  const _moodT = (menuOpen && !harborOpen && !started) ? 1 : 0;
+  menuMood += (_moodT - menuMood) * (1 - Math.exp(-dt * (_moodT > menuMood ? 0.75 : 1.35)));
+  if (menuMood < 0.0005) menuMood = 0;
+  menuMoodW = menuMood * smooth(0.0, 0.28, elev);
   // AY EVRELERİ — 29.53 günlük döngü; dolunayda tam, yeni ayda sönük (mevcut zaman sistemiyle uyumlu)
   moonIllum = 0.5 - 0.5*Math.cos(((day % 29.53) / 29.53) * Math.PI * 2);
   skyMat.uniforms.uMoonPhase.value = moonIllum;
@@ -3016,18 +3082,30 @@ function updateEnvironment(dt) {
   const cl = cur.cloud*0.9; zen.lerp(gz,cl); hor.lerp(gh,cl*0.85);
   const fogMix = smooth(0.003,0.014,cur.fogD);
   tmpC.copy(fogGray).multiplyScalar(0.1+0.9*dayF); hor.lerp(tmpC,fogMix*0.9); zen.lerp(tmpC,fogMix*0.55);
+  /* ANA MENÜ: sıcak ufuk + derin mavi zenit + altın pus (yalnız menüde) */
+  if (menuMoodW > 0.001) {
+    zen.lerp(mMenuZen, menuMoodW * 0.58);
+    hor.lerp(mMenuHor, menuMoodW * 0.74);
+  }
   // GamePass "Sisli Havada %50 Fazla Görüş": yalnız sisli havada yoğunluk ↓ (görüş mesafesi +%50)
-  const fogD = cur.fogD * GamePass.fogVisionMul(wxName);
+  let fogD = cur.fogD * GamePass.fogVisionMul(wxName);
+  fogD *= 1 + menuMoodW * 0.5;               // menüde hafif atmosferik derinlik
   U.uFogColor.value.copy(hor); scene.fog.color.copy(hor); scene.fog.density = fogD; U.uFogDensity.value = fogD;
   U.uSunDir.value.copy(sunDir); skyMat.uniforms.uMoonDir.value.copy(sunDir).negate();
   U.uSunColor.value.setRGB(1.0,0.92,0.78).lerp(cSunset,1-smooth(0.0,0.35,elev));
-  U.uCloud.value = cur.cloud; U.uStorm.value = cur.storm; U.uAmp.value = waveAmp;
+  if (menuMoodW > 0.001) U.uSunColor.value.lerp(mMenuSun, menuMoodW * 0.55);
+  U.uCloud.value = Math.max(cur.cloud, menuMoodW * 0.42);   // menüde hafif bulut dokusu
+  U.uStorm.value = cur.storm; U.uAmp.value = waveAmp;
   skyMat.uniforms.uStars.value = nightF*(1-cur.cloud*0.9)*(1-fogMix);
   const lightLvl = (0.08 + 0.92*dayF)*(1 - cur.cloud*0.45);
   U.uLight.value = lightLvl + flash*0.6;
   skyMat.uniforms.uFlash.value = flash*0.55;
   skyMat.uniforms.uCloudLight.value.setRGB(1,1,1).multiplyScalar(0.12+0.88*dayF).lerp(sunsetH,sunsetF*0.5).multiplyScalar(1-cur.storm*0.45);
   skyMat.uniforms.uCloudDark.value.setRGB(0.55,0.58,0.65).multiplyScalar((0.05+0.95*dayF)*lerp(0.7,0.22,cur.cloud));
+  if (menuMoodW > 0.001) {                    // menü bulutları altın/pembe ışık alır
+    skyMat.uniforms.uCloudLight.value.lerp(mMenuSun, menuMoodW * 0.34);
+    skyMat.uniforms.uCloudDark.value.lerp(mMenuZen, menuMoodW * 0.22);
+  }
   cloudOff.x += Math.cos(windAng)*(0.002+cur.wind*0.0004)*dt*10; cloudOff.y += Math.sin(windAng)*(0.002+cur.wind*0.0004)*dt*10;
   skyMat.uniforms.uCloudOff.value.copy(cloudOff);
 // ---- OKYANUS RENGİ: derinlik + hava durumu + gün batımı tonu ----
@@ -3040,6 +3118,11 @@ function updateEnvironment(dt) {
     // gün batımı: yüzey renklerini turuncu/altın tonuna hafifçe çek
     const sunsetW = sunsetF*0.16;
     if (sunsetW > 0.001) { wu.uShallow.value.lerp(cSunset, sunsetW); wu.uMid.value.lerp(cSunset, sunsetW*0.55); }
+    if (menuMoodW > 0.001) {                  // ana menü: sıcak, sinematik su tonu
+      wu.uShallow.value.lerp(mMenuSea, menuMoodW * 0.18);
+      wu.uMid.value.lerp(mMenuSea, menuMoodW * 0.10);
+      wu.uDeep.value.lerp(mMenuZen, menuMoodW * 0.16);
+    }
     // rüzgâr: mikro dalga yönü / şiddeti (su shader'ı)
     wu.uWind.value.set(Math.cos(windAng), Math.sin(windAng));
     wu.uWindStr.value = clamp(cur.wind/26, 0, 1);
@@ -3050,11 +3133,19 @@ function updateEnvironment(dt) {
   updateWetness(dt);
   // ışıklar
   sunLight.color.copy(U.uSunColor.value);
-  sunLight.intensity = smooth(0.0,0.2,elev)*2.85*(1-cur.cloud*0.7);   // öğle tepesinde fazla parlamayı azalt
+  sunLight.intensity = smooth(0.0,0.2,elev)*2.85*(1-cur.cloud*0.7)*(1 - menuMoodW*0.16);   // öğle tepesinde fazla parlamayı azalt
   moonLight.intensity = (1-smooth(-0.1,0.1,elev))*1.6*(1-cur.cloud*0.5)*(1-fogMix*0.5)*(0.4 + 0.6*moonIllum);   // güneşin ~%50'si (güneş tepe ≈3.2)
   hemi.color.copy(hor).lerp(zen,0.4).lerp(cWhite,0.15);
   hemi.groundColor.setRGB(0.08,0.14,0.16).multiplyScalar(0.3+0.7*dayF);
   hemi.intensity = (0.12 + 1.24*dayF)*(1-cur.cloud*0.25) + flash*2.5 + 0.06;   // gece belirgin karanlık (sabah gibi değil)
+  /* ANA MENÜ DOLGU IŞIĞI: gövde/yelken detayları karanlıkta kaybolmaz.
+     Gölge üretmez; yalnız menü atmosferi açıkken yanar. */
+  if (menuFill) {
+    const on = menuMood > 0.004;
+    if (menuFill.visible !== on) menuFill.visible = on;
+    menuFill.color.setHex(nightF > 0.5 ? 0xa9c6ff : 0xffd9ac);
+    menuFill.intensity = menuMood * (nightF > 0.5 ? 0.62 : 1.22);
+  }
   // (tonlama pozlaması → updateAtmosphere: göz adaptasyonu tarafından her karede yönetilir)
   // gece lambaları
   glowMat.emissiveIntensity = 0.25 + nightF*2.2;
@@ -3516,7 +3607,7 @@ function updateShip(dt) {
     // Gövde sağlığı düştükçe hız düşer; 0 olduğunda gemi tamamen durur.
     const hpMul = Math.pow(clamp(ship.hull / Math.max(1, ship.hullMax), 0, 1), 0.62);
     // Her yöne eşit hız; dalga/fırtına gemi hızını düşürür (dalgaya karşı daha çok).
-    // GamePass "Nitro Turbo": turbo aktifken hız çarpanı 2 katına çıkar (tek çarpan → üst üste binmez)
+    // GamePass "Nitro Turbo": turbo aktifken hız çarpanı 1.5 katına çıkar (tek çarpan → üst üste binmez)
     const boostMul = boostT > 0 ? GamePass.nitroBoost(BOOST_MUL) : 1;
     const headSea = Math.max(0, Math.cos(ship.th - windAng));
     const seaPenalty = clamp(waveAmp * 0.05 + cur.storm * 0.16, 0, 0.34) * (0.55 + 0.45 * headSea);
@@ -3637,9 +3728,15 @@ function updateShip(dt) {
   const wlx = wx*c - wz*s, wlz = wx*s + wz*c;
   if (sail) tr += -(wlx/ws)*m.heel*0.5*clamp(ship.thr*1.4,0.15,1)*clamp(0.3+Math.abs(ship.v)/8,0,1)*smooth(0.5,1.5,1.2)*clamp(ws/10,0.3,1.5);
   tr += ship.yaw*ship.v*0.014;
+  /* GEMİ YATMA (ROLL) SINIRI — yüksek hız + keskin dönüşte gemi 360° atmasın.
+     Hedef yatış ve gerçek yatış en fazla ±70° ile sınırlanır. */
+  const MAX_HEEL = 70 * Math.PI / 180;
+  tr = clamp(tr, -MAX_HEEL, MAX_HEEL);
   ship.vy += ((ty-ship.y)*30 - ship.vy*5.5)*dt; ship.y += ship.vy*dt;
   ship.vp += ((tp-ship.pitch)*16 - ship.vp*3.2)*dt; ship.pitch += ship.vp*dt;
   ship.vr += ((tr-ship.roll)*11 - ship.vr*2.4)*dt; ship.roll += ship.vr*dt;
+  if (ship.roll > MAX_HEEL) { ship.roll = MAX_HEEL; if (ship.vr > 0) ship.vr = 0; }
+  else if (ship.roll < -MAX_HEEL) { ship.roll = -MAX_HEEL; if (ship.vr < 0) ship.vr = 0; }
   m.group.position.set(ship.x,ship.y,ship.z);
   m.group.rotation.set(ship.pitch,ship.th,ship.roll,'YXZ');
   ship.hb = hb;
@@ -3864,11 +3961,21 @@ function updateTreasures(dt, t) {
     const h = waveH(tr.x,tr.z,t);
     tr.g.position.y = h + 0.3 + Math.sin(t*1.5+tr.ph)*0.12; tr.g.rotation.y += dt*0.5; tr.g.rotation.z = Math.sin(t+tr.ph)*0.08;
   }
-  if (!left && treasures.length) {
+  if (!left && treasures.length && !mpIsGuest()) {
     toast('🏆 Tüm hazineler toplandı! Yeni hazineler geliyor…');
     const keep = mapMarks.slice();
     treasures.forEach(t => CULL.drop(t.g)); treasures.length = 0;
-    setTimeout(() => { placeTreasures(); restoreMapMarks(keep); score = 0; const sc = $('scoreTxt'); if (sc) sc.textContent = '0 / ' + TOTAL_TREASURE; }, 6000);
+    setTimeout(() => {
+      if (mpIsGuest()) return;                 // MP misafirinde düzeni host belirler
+      const gen = nextTreasureGen();
+      treasureGen = gen;
+      placeTreasures(gen);
+      restoreMapMarks(keep);
+      score = 0;
+      const sc = $('scoreTxt'); if (sc) sc.textContent = '0 / ' + TOTAL_TREASURE;
+      saveGame();
+      if (mpIsJoined()) { try { MP.sendTreasureReset(gen); } catch (_) {} }
+    }, 6000);
   }
 }
 
@@ -4055,155 +4162,17 @@ function _applyCamBlend(dt) {
   if (CAMBLEND.t >= CAMBLEND.dur) CAMBLEND.active = false;
 }
 
-/* ---- SİNEMATİK MENÜ KAMERASI (YÖNETMEN) ----
-   Referans "araba edit" tarzı: statik tek yörünge yerine PLAN (shot) tabanlı,
-   ritmik kesmelerle ilerleyen bir sinematik sistem.
-   • Her plan gemiye göre YEREL konum + bakış noktası + FOV taşır.
-   • Planlar arasında 'cut' (sert kesme), 'whip' (hızlı pan + FOV punch) veya
-     'blend' (yumuşak dolly) geçiş yapılır — ritim SETTINGS.cineTempo ile ölçeklenir.
-   • Plan İÇİNDE kamera asla durmaz: orbit/dolly süzülme + hafif el kamerası.
-   • Dark reveal, rim ışığı, vinyet, renk geçişi ve letterbox sinematik atmosferi kurar.
-   • Ana menü (cineMode='menu') ve ESC (cineMode='esc') aynı yönetmeni kullanır; ESC'de
-     giriş karartması atlanır ve oyuna dönüş CAMBLEND ile yumuşakça harmanlanır. */
-
-let cineMode = 'menu';   // 'menu' = ana menü sinematiği, 'esc' = duraklatma sinematiği
-
-const CINE = {
-  active: false, t: 0, baseY: 0, _m: null, mode: 'menu',
-  // plan (shot) durumu
-  shots: null, shotIdx: 0, shotT: 0, shotDur: 0,
-  transT: 1, transDur: 0, transMode: 'cut',   // 0..1 geçiş ilerlemesi
-  intro: true, introT: 0, cutFlash: 0,          // giriş karartması + kesme flaşı
-  _rollImpulse: 0, _blurOn: false,
-  // geçici pozlar (her karede yeniden kullanılır → tahsis yok)
-  _pA: { x: 0, y: 0, z: 0 }, _lA: { x: 0, y: 0, z: 0 },
-  _pB: { x: 0, y: 0, z: 0 }, _lB: { x: 0, y: 0, z: 0 },
-  // gemi ölçüleri (plan üretiminde hesaplanır)
-  L: 20, B: 5, dY: 1, halfL: 10, halfB: 2.5, side: 4, wide: 20, lk: 1, mastTop: 3, sail: false,
-  // post-processing sürücüleri (atmosfer zinciri bunları okur)
-  exp: 1, vig: 0, sat: 1.06, warm: 0.010,
-  // sahne / DOM kaynakları
-  rim: null, rimI: 0, darkEl: null, lbEl: null, whipBlur: 0
-};
-const _cineF = new THREE.Vector3(), _cineR = new THREE.Vector3(), _cineTmp = new THREE.Vector3();
-const _cineDir = new THREE.Vector3(), _cineRgt = new THREE.Vector3();
-
-/* Plan sürelerine uygulanan ritim çarpanı (Ayarlar > Kontroller > Sinematik Ritim). */
-function _cineTempoFactor() {
-  const t = SETTINGS.cineTempo || 'normal';
-  return t === 'relaxed' ? 1.35 : (t === 'fast' ? 0.72 : 1.0);
-}
-function _cineApplyDark(v) { if (CINE.darkEl) CINE.darkEl.style.opacity = String(clamp(v, 0, 1)); }
-
-/* Sinematik DOM katmanları: hafif karartma + letterbox çubukları (yalnız bir kez kurulur).
-   Tümü pointer-events:none → menü tıklamalarını asla engellemez. */
-function _cineEnsureDom() {
-  if (!CINE.darkEl) {
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:49;background:#04060a;opacity:0;transition:none';
-    document.body.appendChild(d); CINE.darkEl = d;
-  }
-  if (!CINE.lbEl) {
-    const lb = document.createElement('div');
-    lb.id = 'cineLetterbox';
-    lb.innerHTML = '<div class="cine-bar top"></div><div class="cine-bar bot"></div>';
-    document.body.appendChild(lb); CINE.lbEl = lb;
-  }
-}
-function _cineSetLetterbox(on) {
-  _cineEnsureDom();
-  if (CINE.lbEl) CINE.lbEl.classList.toggle('on', !!on && SETTINGS.cineLetterbox !== false);
-}
-/* Whip/kesme anında canvas'a çok hafif, geçici hız bulanıklığı (yalnız durum değişince DOM yazılır). */
-function _cineWhipBlur(v) {
-  CINE.whipBlur = v || 0;
-  const c = renderer && renderer.domElement;
-  if (!c) return;
-  const on = (CINE.whipBlur > 0.35) && !GFX.low && SETTINGS.cineWhip !== false;
-  if (on !== CINE._blurOn) { CINE._blurOn = on; c.classList.toggle('cine-whip', on); }
-}
-
-/* Sinematik seansı başlatır: DOM katmanları + letterbox + (gölgesiz) rim ışığı. */
-function _cineActivate() {
-  CINE.mode = cineMode;
-  CINE.active = true; CINE.t = 0; CINE.introT = 0;
-  CINE.intro = (CINE.mode === 'menu');          // yalnız ana menüde dark-reveal
-  CINE.exp = CINE.intro ? 0.5 : 0.92; CINE.vig = 0.22;
-  CINE.sat = 1.12; CINE.warm = 0.020;           // hafif sıcak + kontrastlı film görünümü
-  CINE.transT = 1; CINE.transDur = 0; CINE.transMode = 'cut'; CINE.cutFlash = 0;
-  CINE._rollImpulse = 0; _cineWhipBlur(0);
-  _cineBuildFull(true);
-  // ESC'de her seferinde aynı açıdan başlamasın: güçlü bir yan planından gir
-  CINE.shotIdx = (CINE.mode === 'esc') ? Math.min(2, CINE.shots.length - 1) : 0;
-  CINE.shotT = 0; CINE.shotDur = CINE.shots[CINE.shotIdx].dur;
-  startCamBlend(1.05);                          // oyun kamerasından sinematiğe YUMUŞAK giriş
-  _cineEnsureDom();
-  _cineSetLetterbox(true);
-  if (!CINE.rim) {
-    const rl = new THREE.DirectionalLight(0xfff0dd, 0);
-    rl.castShadow = false; rl.position.set(0, 1, 0);
-    rl.target.position.set(0, 0, 0);
-    scene.add(rl, rl.target);
-    CINE.rim = rl;
-  }
-  CINE.rim.visible = true;
-  _cineApplyDark(CINE.intro ? 0.16 : 0);
-}
-function _cineExit() {
-  CINE.active = false; CINE.exp = 1; CINE.vig = 0; CINE.sat = 1.06; CINE.warm = 0.010;
-  CINE.cutFlash = 0; CINE._rollImpulse = 0;
-  _cineWhipBlur(0);
-  if (CINE.rim) CINE.rim.visible = false;
-  _cineApplyDark(0);
-  _cineSetLetterbox(false);
-}
-
-/* Planın içindeki kamerayı değerlendirir (yerel uzayda). outPos/outLook doldurulur,
-   dönen değer o andaki FOV'dur. u ∈ [0,1] planın ilerlemesidir. */
-function _cinePoseAt(shot, u, outPos, outLook) {
-  let px = shot.pos.x + shot.move.x * u;
-  let py = shot.pos.y + shot.move.y * u;
-  let pz = shot.pos.z + shot.move.z * u;
-  let lx = shot.look.x + shot.lookMove.x * u;
-  let ly = shot.look.y + shot.lookMove.y * u;
-  let lz = shot.look.z + shot.lookMove.z * u;
-  if (shot.orbit) {                              // bakış noktası etrafında kademeli orbit
-    const a = shot.orbit * u, ca = Math.cos(a), sa = Math.sin(a);
-    const dx = px - lx, dz = pz - lz;
-    px = lx + dx * ca + dz * sa;
-    pz = lz - dx * sa + dz * ca;
-  }
-  outPos.x = px; outPos.y = py; outPos.z = pz;
-  outLook.x = lx; outLook.y = ly; outLook.z = lz;
-  return shot.fov + (shot.fovTo - shot.fov) * u;
-}
-
-/* Plan zaman çizelgesini ilerletir ve geçiş türünü (cut/whip/blend) seçer. */
-function _cineAdvance() {
-  const shots = CINE.shots;
-  if (!shots || !shots.length) return;
-  if (CINE.transT < 1) return;                   // geçiş sürüyorsa bekle
-  if (CINE.shotT < CINE.shotDur) return;         // plan bitmedi
-  const n = shots.length;
-  CINE.shotIdx = (CINE.shotIdx + 1) % n;
-  const nx = shots[CINE.shotIdx];
-  CINE.shotT = 0; CINE.shotDur = nx.dur;
-  const soft = (SETTINGS.cineWhip === false);    // ayar kapalı → her şey yumuşak harman
-  if (nx.trans === 'cut' && !soft) {
-    CINE.transT = 1; CINE.transDur = 0; CINE.transMode = 'cut';
-    CINE.cutFlash = 1;                            // kısa karartma → kesme vurgusu
-  } else if (nx.trans === 'whip' && !soft) {
-    CINE.transT = 0; CINE.transDur = 0.16; CINE.transMode = 'whip';
-  } else {
-    CINE.transT = 0; CINE.transDur = 0.70; CINE.transMode = 'blend';
-  }
-  CINE._rollImpulse = 0; CINE.whipBlur = 0;
-}
 function updateMenuCamera(dt) {
-  // ESC menüsünde sinematik sekans (ayar AÇIKsa); kapalıysa kamera gemi etrafında 360° döner.
-  // Kraken sırasında da gemi etrafında sade orbit kullanılır (model önizlemede üstte gösterilir).
-  if (menuOpen && !harborOpen && !miniG && !digG && !sharkG && SETTINGS.cinematic !== false) updateCinematicCamera(dt);
-  else { if (CINE.active) _cineExit(); updateOrbitMenuCamera(dt); }
+  // ANA MENÜ (oyun başlamamış / duraklatılmış): sabit "hero" kadraj.
+  // Gemi kadrajın SAĞINDA, tamamı görünür; letterbox yok → tam ekran manzara.
+  const heroMenu = menuOpen && !harborOpen && !miniG && !digG && !sharkG &&
+                   !cutscene && !krakenActive && !castG.active && !started;
+  if (heroMenu) {
+    updateHeroMenuCamera(dt);
+  }
+  // ESC menüsünde kamera gemi etrafında yumuşak 360° orbit yapar (sinematik yönetmen kaldırıldı).
+  // Kraken sırasında da aynı sade orbit kullanılır (model önizlemede üstte gösterilir).
+  else updateOrbitMenuCamera(dt);
   // önizleme kamerası — menüde ve limanda model otomatik döner (elle kontrol yok)
   if (previewSpin && previewFit) {
     if (harborOpen) {
@@ -4280,222 +4249,58 @@ function updateOrbitMenuCamera(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
 }
 
-/* ---- SİNEMATİK PLAN LİSTESİ (SHOT LIST) ----
-   Tüm pozlar gemiye göre YEREL: x = sancak(+)/iskele(−), y = tabandan yukarı,
-   z = pruva(+) / kıç(−). Ölçüler geminin GERÇEK L/B/dY değerlerinden türetilir.
-   Kameranın gövdeye GİRMEMESİ için tüm mesafeler geniş tutulur ("side"/"wide"/"far").
-   Her plan: süre, başlangıç pozu, bakış noktası, FOV + plan içi hareket (move/orbit),
-   roll (eğim) ve bu plana GİRİŞ geçişi (trans: 'cut' | 'whip' | 'blend'). */
+/* ---- ANA MENÜ HERO KAMERASI ----
+   Gemiye göre SABİT, sinematik bir 3/4 açı; yavaş sürüklenme, hafif el
+   kamerası ve fare paralaksı ile canlı hisseder. Gemi kadrajın SAĞINDA
+   kalır ve tamamı görünür. Yalnızca ana menüde çalışır; oyun kamerasına
+   ve mevcut sinematik sisteme dokunmaz. */
+const _heroF = new THREE.Vector3(), _heroR = new THREE.Vector3(), _heroT = new THREE.Vector3();
+let mmParX = 0, mmParY = 0, mmParTX = 0, mmParTY = 0;
+addEventListener('pointermove', e => {
+  if (!menuOpen || started) return;
+  mmParTX = clamp((e.clientX / Math.max(1, innerWidth)) * 2 - 1, -1, 1);
+  mmParTY = clamp((e.clientY / Math.max(1, innerHeight)) * 2 - 1, -1, 1);
+}, { passive: true });
 
-function _cineBuildFull(setBase) {
-  const m = ship.model; if (!m) return;
-  const L = m.L || 20, B = m.B || 5, dY = m.dY || 1;
-  const halfL = L * 0.5, halfB = B * 0.5;
-  const side = halfB + clamp(B * 0.75, 3.0, 5.5);       // yan mesafe (gövdenin epey dışı)
-  const wide = Math.max(L * 1.30, 16);                  // geniş kadraj ölçeği (uzak)
-  const far  = Math.max(L * 1.65, 24);                  // çok uzak kadraj (genel planlar)
-  const sail = m.kind === 'sail' && !!(m.sails && m.sails.length);
-  const mastTop = dY + (sail ? Math.min(L * 0.5, 22) : Math.min(L * 0.16, 6));
-  const lk = dY * 0.55 + L * 0.05;                      // gövde merkezi bakış yüksekliği
-  const low = 0.7, T0 = _cineTempoFactor();
-  const shots = [];
-  // yardımcı: tempo çarpanı uygulanmış plan üret
-  const S = (dur, pos, look, fov, opt) => {
-    opt = opt || {};
-    shots.push({
-      dur: dur * T0, pos, look, fov,
-      move: opt.move || { x: 0, y: 0, z: 0 },
-      lookMove: opt.lookMove || { x: 0, y: 0, z: 0 },
-      fovTo: (typeof opt.fovTo === 'number') ? opt.fovTo : fov,
-      orbit: opt.orbit || 0, roll: opt.roll || 0,
-      trans: opt.trans || 'cut',
-      whip: (typeof opt.whip === 'number') ? opt.whip : 1.0,
-      sway: (typeof opt.sway === 'number') ? opt.sway : 1.0
-    });
-  };
-
-  // 1) SKYLINE / DARK REVEAL — çok geniş, kıç-çapraz, su hizası, yavaş yaklaşma (siluet)
-  S(6.5, { x: -B*1.10, y: low+0.25, z: -far }, { x: 0, y: lk*0.7, z: -halfL*0.10 }, 36,
-    { move:{ x:-B*0.15, y:1.4, z: far*0.30 }, lookMove:{ x:0, y:lk*0.35, z:halfL*0.1 }, fovTo:42, sway:1.3, trans:'blend' });
-  // 2) REAR THREE-QUARTER WIDE — kıç-sancak çapraz, orta-yüksek geniş
-  S(5.5, { x: wide*0.55, y: dY + L*0.16, z: -wide*0.90 }, { x: 0, y: lk*1.0, z: -halfL*0.05 }, 48,
-    { move:{ x:-wide*0.12, y:0.6, z: wide*0.25 }, lookMove:{ x:0, y:lk*0.15, z:0 }, fovTo:52, sway:0.8, trans:'whip', whip:0.9 });
-  // 3) LOW BOW PUSH — pruva karşısı, çok alçak (su sıçraması), geniş; yükselerek geri çekilir
-  S(6.0, { x: wide*0.22, y: low+0.15, z: wide*1.05 }, { x: 0, y: lk*0.85, z: halfL*0.25 }, 44,
-    { move:{ x:0, y:1.6, z:-wide*0.22 }, lookMove:{ x:0, y:lk*0.25, z:0 }, fovTo:40, sway:1.0, trans:'cut' });
-  // 4) BROADSIDE TRACKING — sancak yan (uzak), alçak-orta, kıçtan başa tam kayma
-  S(6.5, { x: side*1.50, y: dY*0.60+low, z: -halfL*1.25 }, { x: 0, y: lk*0.80, z: -halfL*0.15 }, 44,
-    { move:{ x: side*0.05, y:0.5, z: halfL*2.5 }, lookMove:{ x:0, y:lk*0.1, z:halfL*0.5 }, fovTo:46, sway:0.7, trans:'cut' });
-  // 5) BOW THREE-QUARTER HERO — pruva-sancak çapraz geniş, hafif yüksek
-  S(5.0, { x: wide*0.55, y: dY + L*0.22, z: wide*0.85 }, { x: 0, y: lk, z: halfL*0.05 }, 50,
-    { move:{ x:-wide*0.12, y:0.4, z:-wide*0.12 }, lookMove:{ x:0, y:lk*0.1, z:0 }, fovTo:52, sway:0.8, trans:'whip', whip:0.85 });
-  // 6) HIGH CRANE / OVERVIEW — tepeden geniş, yavaş orbit (genel görünüm)
-  S(5.5, { x: halfB*0.30, y: dY + (sail ? mastTop*1.25 : L*0.55), z: halfL*0.35 }, { x: 0, y: lk*0.5, z: 0 }, 60,
-    { orbit:0.45, fovTo:56, sway:0.4, trans:'blend' });
-  // 7) STERN LOW HERO — kıç arkası alçak, geniş; öne doğru itiş
-  S(5.2, { x: -B*0.30, y: dY+0.8, z: -wide*1.05 }, { x: 0, y: lk*1.0, z: 0 }, 50,
-    { move:{ x:B*0.20, y:0.8, z: wide*0.18 }, lookMove:{ x:0, y:lk*0.15, z:0 }, fovTo:46, sway:0.9, trans:'whip', whip:0.8 });
-  // 8) PORT QUARTER ORBIT — iskele-ön çapraz, orta-yüksek, yavaş yay
-  S(6.0, { x: -wide*0.60, y: dY + L*0.20, z: wide*0.70 }, { x: 0, y: lk, z: 0 }, 50,
-    { orbit:-0.70, fovTo:54, sway:0.5, trans:'blend' });
-  // 9) DECK SWEEP — güverteye çapraz yüksekten yaklaşım, öne süzülme
-  S(5.0, { x: side*0.60, y: dY+1.9, z: -halfL*1.00 }, { x: 0, y: dY+0.10, z: halfL*0.40 }, 52,
-    { move:{ x:0.30, y:0.2, z: halfL*1.6 }, lookMove:{ x:0, y:0, z:halfL*0.2 }, fovTo:48, sway:0.6, trans:'cut' });
-  // 10) BRIDGE / KÖPRÜÜSTÜ — kıç-üst, DIŞTAN orta-yakın çekim (gövdeye girmez)
-  S(4.5, { x: side*1.15, y: dY+2.6, z: -halfL*0.50 }, { x: 0, y: dY+1.4, z: -halfL*0.25 }, 42,
-    { move:{ x:-side*0.15, y:0.2, z: halfL*0.5 }, lookMove:{ x:0, y:0.05, z:halfL*0.15 }, orbit:0.20, fovTo:38, roll:-1.0, sway:0.8, trans:'cut' });
-  // 11) FUNNEL / EXHAUST — aşağıdan yukarı bakış (yelkenlide direk dibi); dıştan
-  if (sail) {
-    S(4.2, { x: side*1.10, y: dY+1.2, z: -halfL*0.10 }, { x: 0, y: mastTop*0.60, z: -halfL*0.05 }, 40,
-      { move:{ x:-side*0.12, y:1.2, z:0 }, lookMove:{ x:0, y:mastTop*0.2, z:0 }, fovTo:34, roll:1.0, sway:0.9, trans:'whip', whip:0.9 });
-  } else {
-    S(4.2, { x: side*1.05, y: dY+0.8, z: -halfL*0.15 }, { x: 0, y: dY+2.0, z: -halfL*0.25 }, 40,
-      { move:{ x:-side*0.12, y:1.2, z:0.2 }, lookMove:{ x:0, y:0.3, z:0.1 }, fovTo:34, roll:1.1, sway:0.9, trans:'whip', whip:0.9 });
-  }
-  // 12) HULL MACRO — yan kaplama detay (artık GÜVENLİ mesafede), hızlı kayma
-  S(4.2, { x: halfB*2.2+1.6, y: dY*0.8, z: halfL*0.60 }, { x: 0, y: dY*0.3, z: halfL*0.10 }, 38,
-    { move:{ x:0.05, y:0.1, z:-halfL*1.0 }, lookMove:{ x:0, y:0, z:-halfL*0.3 }, fovTo:34, sway:0.7, trans:'cut' });
-  // 13) WINCH / ROPE / HALAT-VİNÇ — kıç-yan detay (dıştan), hızlı whip giriş
-  S(4.0, { x: side*1.25, y: dY+0.7, z: -halfL*0.70 }, { x: 0, y: dY+0.3, z: -halfL*0.45 }, 40,
-    { move:{ x:-side*0.10, y:0.2, z:-halfL*0.4 }, lookMove:{ x:0, y:0, z:-halfL*0.2 }, fovTo:38, roll:-0.8, sway:1.0, trans:'whip', whip:1.0 });
-  // 14) TOP-DOWN SPIN — tam tepeden, dönerek geniş (kuşbakışı)
-  S(5.0, { x: 0, y: dY + (sail ? mastTop*1.5 : L*0.62), z: halfL*0.15 }, { x: 0, y: lk*0.4, z: 0 }, 62,
-    { orbit:0.85, fovTo:58, sway:0.4, trans:'blend' });
-  // 15) DYNAMIC 3/4 FRONT ORBIT — ön-çapraz geniş, hızlı yay (sancak→iskele)
-  S(6.0, { x: wide*0.85, y: dY + L*0.24, z: wide*0.62 }, { x: 0, y: lk, z: 0 }, 52,
-    { orbit:-1.35, fovTo:56, sway:0.5, trans:'cut' });
-  // 16) SIDE SILHOUETTE TRACK — tam yan (90°), alçak, uzun izleme (rim/siluet vurgusu)
-  S(6.5, { x: side*1.90, y: dY*0.70+low, z: -halfL*0.90 }, { x: 0, y: lk*0.85, z: 0 }, 42,
-    { move:{ x:0, y:0.4, z: halfL*1.9 }, lookMove:{ x:0, y:lk*0.1, z:halfL*0.4 }, fovTo:44, sway:0.6, trans:'cut' });
-  // 17) FINAL HERO WIDE — iskele-ön geniş, yavaş geri + yukarı (döngü başına 'blend')
-  S(7.0, { x: -wide*0.92, y: dY + L*0.34, z: wide*0.92 }, { x: 0, y: lk, z: 0 }, 50,
-    { move:{ x:-wide*0.14, y:L*0.06, z:wide*0.08 }, lookMove:{ x:0, y:lk*0.1, z:0 }, fovTo:56, sway:0.5, trans:'blend' });
-
-  CINE.shots = shots;
-  CINE.L = L; CINE.B = B; CINE.dY = dY; CINE.halfL = halfL; CINE.halfB = halfB;
-  CINE.side = side; CINE.wide = wide; CINE.lk = lk; CINE.mastTop = mastTop; CINE.sail = sail;
-  CINE._m = m;
-  if (CINE.shotIdx >= shots.length) CINE.shotIdx = 0;
-  CINE.shotDur = shots[CINE.shotIdx] ? shots[CINE.shotIdx].dur : 3;
-  if (setBase) CINE.baseY = ship.y;
-}
-
-/* ---- SİNEMATİK KAMERA GÜNCELLEMESİ ----
-   Plan zaman çizelgesini ilerletir, planlar arası cut/whip/blend geçişleri uygular,
-   hafif el kamerası + roll + FOV punch ile hız hissi verir; dark reveal / letterbox /
-   rim ışığı / post-processing sürücülerini günceller; gemi güvenlik kısıtlarını uygular. */
-function updateCinematicCamera(dt) {
+function updateHeroMenuCamera(dt) {
   const m = ship.model;
   if (!m) { updateOrbitMenuCamera(dt); return; }
-  if (!CINE.active) _cineActivate();
-  if (CINE._m !== m || !CINE.shots) _cineBuildFull(false);   // gemi değişince ölçüleri güncelle
-
-  if (!GFXW.lockCam) {
-    // hafif gecikmeli dikey çapa: dalga/şamandıra salınımını yumuşatır (kamera titremez)
-    CINE.baseY += (ship.y - CINE.baseY) * (1 - Math.exp(-dt * 2.5));
-    CINE.t += dt; CINE.introT += dt; CINE.shotT += dt;
-    if (CINE.transT < 1) CINE.transT = Math.min(1, CINE.transT + dt / Math.max(1e-3, CINE.transDur));
-    if (CINE.cutFlash > 0) CINE.cutFlash = Math.max(0, CINE.cutFlash - dt * 6.5);
-  }
-
-  _cineAdvance();
-
-  // ---- mevcut planı değerlendir ----
-  const shots = CINE.shots, n = shots.length;
-  const cur = shots[CINE.shotIdx];
-  const u = clamp(CINE.shotT / Math.max(1e-3, cur.dur), 0, 1);
-  const fovB = _cinePoseAt(cur, u, CINE._pB, CINE._lB);
-  const rollB = (cur.roll || 0) * u;
-
-  let px, py, pz, lx, ly, lz, fov, roll;
-  if (CINE.transT < 1) {
-    // önceki planın bitiş pozu ile harmanla
-    const prev = shots[(CINE.shotIdx - 1 + n) % n];
-    const fovA = _cinePoseAt(prev, 1, CINE._pA, CINE._lA);
-    const rollA = (prev.roll || 0);
-    let k;
-    if (CINE.transMode === 'whip') {
-      const r = CINE.transT;                       // easeInOutCubic → ortada hızlan
-      k = r < 0.5 ? 4*r*r*r : 1 - Math.pow(-2*r + 2, 3) / 2;
-    } else {
-      k = CINE.transT * CINE.transT * (3 - 2*CINE.transT);   // smootherstep
-    }
-    px = lerp(CINE._pA.x, CINE._pB.x, k); py = lerp(CINE._pA.y, CINE._pB.y, k); pz = lerp(CINE._pA.z, CINE._pB.z, k);
-    lx = lerp(CINE._lA.x, CINE._lB.x, k); ly = lerp(CINE._lA.y, CINE._lB.y, k); lz = lerp(CINE._lA.z, CINE._lB.z, k);
-    fov = lerp(fovA, fovB, k);
-    roll = lerp(rollA, rollB, k);
-    if (CINE.transMode === 'whip') {               // WHIP: FOV punch + roll impulsu
-      const pulse = Math.sin(Math.PI * CINE.transT);
-      fov += pulse * (7 + 5 * (cur.whip || 1));    // hızlı genişleyip oturan FOV → hız hissi
-      CINE._rollImpulse = pulse * 2.4 * (cur.roll >= 0 ? 1 : -1);
-      CINE.whipBlur = pulse;
-    } else { CINE._rollImpulse = 0; CINE.whipBlur = 0; }
-  } else {
-    px = CINE._pB.x; py = CINE._pB.y; pz = CINE._pB.z;
-    lx = CINE._lB.x; ly = CINE._lB.y; lz = CINE._lB.z;
-    fov = fovB; roll = rollB;
-    CINE._rollImpulse = 0; CINE.whipBlur = 0;
-  }
-  roll += (CINE._rollImpulse || 0);
-  fov = clamp(fov, 24, 82);
-
-  // ---- hafif el kamerası (plan içinde bile canlı his) ----
-  const sway = (typeof cur.sway === 'number') ? cur.sway : 1;
-  const amp = 0.045 * (CINE.L * 0.03 + 0.5) * sway;
-  px += Math.sin(CINE.t * 0.90) * amp * 0.6;
-  py += Math.sin(CINE.t * 0.53 + 1.7) * amp * 0.35;
-  lx += Math.sin(CINE.t * 0.37 + 0.4) * amp * 0.25;
-  ly += Math.sin(CINE.t * 0.90 + 2.1) * amp * 0.18;
-
-  // ---- sinematik pozlama / vinyet / kesme flaşı ----
-  const introK = CINE.intro ? smooth(0, 2.8, CINE.introT) : 1;
-  CINE.exp = lerp(0.55, 1.0, introK);
-  CINE.vig = 0.16 + 0.12 * (1 - introK);
-  let dark = (1 - introK) * 0.16 + (CINE.cutFlash || 0) * 0.22;
-  if (CINE.transT < 1 && CINE.transMode === 'whip') dark = Math.max(dark, Math.sin(Math.PI * CINE.transT) * 0.22);
-  _cineApplyDark(dark);
-
-  // ---- dünya pozu (geminin gerçek konum/yönü) ----
+  const L = m.L || 20, dY = m.dY || 1;
+  // fare paralaksı — çok yumuşak (atmosferi bozmaz, menü hissi verir)
+  mmParX += (mmParTX - mmParX) * (1 - Math.exp(-dt * 1.8));
+  mmParY += (mmParTY - mmParY) * (1 - Math.exp(-dt * 1.8));
+  // yavaş açı sürüklenmesi + mesafe nefesi → statik görüntü hissi yok
+  const ang = 0.88 + Math.sin(T * 0.031) * 0.085;
+  const dist = Math.max(L * 1.74, 15) * (1 + Math.sin(T * 0.058) * 0.014);
+  const ax = Math.cos(ang) * dist + mmParX * L * 0.02;     // sancak (+x)
+  const az = Math.sin(ang) * dist;                          // pruva (+z)
   const sth = Math.sin(ship.th), cth = Math.cos(ship.th);
-  _cineF.set(sth, 0, cth); _cineR.set(cth, 0, -sth);
-  const by = CINE.baseY;
-  let ax = px, az = pz;
-  // güvenlik: alçakta gövdenin içine girmeyi engelle (yerel düzlemde dışa it)
-  const clearX = CINE.halfB + 2.2, clearZ = CINE.halfL + 2.6;   // gövdeye girmeme payı (geniş)
-  if (py < CINE.mastTop + 0.5 && Math.abs(ax) < clearX && Math.abs(az) < clearZ) {
-    if (Math.abs(ax) * (1 / clearX) >= Math.abs(az) * (1 / clearZ)) ax = (ax >= 0 ? 1 : -1) * clearX;
-    else az = (az >= 0 ? 1 : -1) * clearZ;
+  const camX = ship.x + cth * ax + sth * az;
+  const camZ = ship.z - sth * ax + cth * az;
+  let camY = ship.y + dY + L * 0.40 - mmParY * L * 0.018 + Math.sin(T * 0.145) * L * 0.016;
+  camY = Math.max(camY, waveH(camX, camZ, T) + 1.7);
+  camera.position.set(camX, camY, camZ);
+  // bakış: gövde ortası + direk yüksekliğinin bir kısmı → tüm gemi kadrajda
+  const lx = ship.x, lz = ship.z;
+  const ly = ship.y + dY * 0.62 + L * 0.12;
+  // gemiyi ekranın SAĞINA yerleştir: bakış noktasını kamera sağına kaydır
+  _heroF.set(lx - camX, ly - camY, lz - camZ).normalize();
+  _heroR.crossVectors(_heroF, camera.up).normalize();
+  const asp = innerWidth / Math.max(1, innerHeight);
+  const shift = dist * (0.165 + clamp((asp - 1.6) * 0.035, 0, 0.05));
+  _heroT.set(lx, ly, lz).addScaledVector(_heroR, -shift);
+  camera.lookAt(_heroT);
+  // hafif sinematik FOV — sabit, sarsıntısız
+  const fov = 40;
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
+  // menü dolgu ışığı kameranın omzundan gemiye (gövde/yelken okunur kalır)
+  if (menuFill) {
+    menuFill.position.set(camX + (camX - ship.x) * 0.12, camY + L * 0.55, camZ + (camZ - ship.z) * 0.12);
+    menuFill.target.position.set(ship.x, ship.y + dY * 0.7, ship.z);
+    menuFill.target.updateMatrixWorld();
   }
-  const wx = ship.x + _cineR.x * ax + _cineF.x * az;
-  const wz = ship.z + _cineR.z * ax + _cineF.z * az;
-  let wy = by + py;
-  const tx = ship.x + _cineR.x * lx + _cineF.x * lz;
-  const tz = ship.z + _cineR.z * lx + _cineF.z * lz;
-  const ty = by + ly;
-  wy = Math.max(wy, waveH(wx, wz, T) + 1.5);        // deniz yüzeyinin altına inmez
-  camera.position.set(wx, wy, wz);
-  // framing: gemi ekranın SAĞINDA kalsın (menü solu kaplar) — view merkezini sola kaydır
-  _cineDir.set(tx - wx, ty - wy, tz - wz);
-  const dlen = _cineDir.length() || 1; _cineDir.multiplyScalar(1 / dlen);
-  _cineRgt.crossVectors(_cineDir, camera.up).normalize();
-  const k2 = clamp(dlen * 0.16, 0, CINE.L * 0.30);
-  _cineTmp.set(tx, ty, tz).addScaledVector(_cineRgt, -k2);
-  camera.lookAt(_cineTmp);
-  // roll (lookAt sonrası, görüş ekseninde) — sinematik yatış
-  if (Math.abs(roll) > 0.01) camera.rotateZ(roll * Math.PI / 180);
-  // rim / kontra ışık: kameranın arkasından, GÖLGE ÜRETMEZ — gövde kenarlarını belirginleştirir
-  if (CINE.rim) {
-    const fade = smooth(0.5, 3.5, CINE.introT);
-    CINE.rimI = 0.14 + 0.46 * (CINE.intro ? fade : 1);
-    CINE.rim.intensity = CINE.rimI;
-    CINE.rim.position.set(ship.x + _cineDir.x * 140, by + 70, ship.z + _cineDir.z * 140);
-    CINE.rim.target.position.set(ship.x, by + CINE.dY, ship.z);
-    CINE.rim.target.updateMatrixWorld();
-    CINE.rim.color.setHex(nightF > 0.4 ? 0x9fbaff : 0xfff0dd);
-  }
-  if (Math.abs(camera.fov - fov) > 0.03) { camera.fov = fov; camera.updateProjectionMatrix(); onFov(); }
-  _cineWhipBlur(CINE.whipBlur);
 }
+
 function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(camera.fov*Math.PI/360)); }
 
 /* ============================================================
@@ -4661,6 +4466,15 @@ function updateHUD(dt) {
   hudText('hdgTxt', String(Math.round(((bearing*180/Math.PI)%360+360)%360)).padStart(3,'0') + '°');
   const th = (ship.thr - ship.model.minThr)/(1 - ship.model.minThr);
   hudCss('thrFill', 'width', (th*100).toFixed(0) + '%');
+  // GamePass "Hazine Sıfırlama": sahip olunca hız göstergesinin ÜZERİNDE düğme görünür
+  {
+    const trb = hudEl('treasureResetBtn');
+    if (trb) {
+      const showBtn = GamePass.has('treasurereset') && started && !menuOpen && !harborOpen;
+      const want = showBtn ? '' : 'none';
+      if (trb.style.display !== want) trb.style.display = want;
+    }
+  }
   // TURBO göstergesi: yükseltme yoksa satır gizli. Saniye yazısı YOK — bar ile:
   // altın = aktif, kırmızı = cooldown doluyor, yeşil = hazır.
   {
@@ -4771,6 +4585,23 @@ function updateHUD(dt) {
       else ftxt = '🐟 Balık sürüsü / 📦 hazine ara (harita / minimap)';
     }
     hudText('fishTxt', ftxt);
+    /* #fishPanel YALNIZ ilgili bir şey varken görünür: olta suda, X işaretine /
+       hazineye yakın veya bir balık sürüsünün yanında. Aksi hâlde tamamen gizlenir. */
+    {
+      const fp = hudEl('fishPanel');
+      if (fp) {
+        const ns = nearestSchool(), nm = nearestMapMark();
+        let nearTr = false;
+        for (const t of treasures) {
+          if (t.got) continue;
+          if (Math.hypot(t.x - ship.x, t.z - ship.z) < 45) { nearTr = true; break; }
+        }
+        const show = started && !menuOpen && !harborOpen &&
+          (!!fishing || nearTr || (ns && ns.d <= 55) || (nm && nm.d <= 70));
+        const want = show ? '' : 'none';
+        if (fp.style.display !== want) fp.style.display = want;
+      }
+    }
   }
   // Toplanan balık sayısı: envanter uzunluğu değişmedikçe reduce() yapılmaz
   if (inv.length !== lastInvLen) {
@@ -4913,7 +4744,12 @@ const SAVE_KEY = 'acikdeniz_save_v1';       // eski tek-kayıt (taşıma için)
 const WORLDS_KEY = 'acikdeniz_worlds_v1';   // dünyalar + her dünyanın bağımsız kaydı
 const SETTINGS_KEY = 'acikdeniz_settings_v1';
 const LASTW_KEY = 'acikdeniz_lastworld_v1';
-const MAX_WORLDS = 5;
+const LASTSAVE_KEY = 'acikdeniz_lastsave_v1';   // ana menü "son kayıt" bilgisi (yalnız zaman damgası)
+/* Dünya sayısı artık SINIRSIZ. localStorage'ın dolmaması için toplam dünya kaydı
+   bütçeyle sınırlanır: bütçe aşılınca en eski dünyaların kayıtları budanır
+   (dünya kartı/meta bilgisi kalır; "kayıt temizlendi" olarak işaretlenir). */
+const WORLD_SAVE_BUDGET = 2600000;   // ~2.6 MB toplam dünya kaydı bütçesi
+const WORLD_SAVE_KEEP = 8;           // bütçe aşılsa bile en yeni 8 dünyanın kaydı korunur
 let money = 500;
 const fmt = n => n.toLocaleString('tr-TR');
 /* ---- PARA GÖSTERGESİ ----
@@ -5527,6 +5363,7 @@ function collectSave() {
     regionsSeen: [...regionsSeen],
     // Dünyanın kendi hazinelerinden hangileri toplandı (1/0) — dönünce aynı kalır
     tgot: treasures.slice(0, TOTAL_TREASURE).map(t => (t.got ? 1 : 0)),
+    tgen: treasureGen >>> 0,
     pos:{ x:ship.x, z:ship.z, th:ship.th }
   };
 }
@@ -5553,6 +5390,7 @@ function _commitSave() {
   const t1 = performance.now();
   writeWorldSave(activeWorld);         // kayıt kendi localStorage anahtarına yazılır
   saveWorlds();                        // dünya listesi (meta) güncellenir
+  try { localStorage.setItem(LASTSAVE_KEY, String(Date.now())); } catch (_) {}   // "son kayıt" bilgisi
   const t2 = performance.now();
   try { PERF.saveSerializeMs = t1 - t0; PERF.saveWriteMs = t2 - t1; } catch (_) {}
 }
@@ -5682,28 +5520,69 @@ let worlds = [], activeWorld = null;
 // eşyaları, başarımları ve parası birbirinden tamamen ayrıdır.
 const worldSaveKey = id => 'acikdeniz_world_save_' + id;
 function loadWorlds() {
-  try { const d = JSON.parse(localStorage.getItem(WORLDS_KEY)); worlds = Array.isArray(d) ? d : []; }
+  try {
+    const d = JSON.parse(localStorage.getItem(WORLDS_KEY));
+    worlds = Array.isArray(d) ? d : [];
+    worlds.forEach(w => { if (w && w.pruned) w.save = null; });
+  }
   catch (e) { worlds = []; }
 }
 // Dünya kayıtlarını kendi anahtarlarından belleğe yükler
 function loadWorldSaves() {
   worlds.forEach(w => {
+    if (w.pruned) return;                         // budanmış kayıt → yeni dünya gibi açılır
     try {
       const d = JSON.parse(localStorage.getItem(worldSaveKey(w.id)));
       if (d) w.save = d;
     } catch (e) {}
   });
 }
+/* Depolama bütçesi: toplam dünya kaydı boyutu (anahtar + veri) */
+function _lsEntryBytes(k) { try { const v = localStorage.getItem(k); return v ? (v.length + k.length) : 0; } catch (_) { return 0; } }
+function worldSavesBytes() { let n = 0; for (const w of worlds) n += _lsEntryBytes(worldSaveKey(w.id)); return n; }
+/* Bütçe aşıldıysa en eski dünyaların kayıtlarını siler (aktif dünya ve en yeni
+   WORLD_SAVE_KEEP dünya korunur). Silinen kayıtlar "pruned" olarak işaretlenir. */
+function pruneWorldSaves(keepId) {
+  let total = worldSavesBytes();
+  if (total <= WORLD_SAVE_BUDGET) return false;
+  const cand = worlds.filter(w => w.id !== keepId).sort((a, b) => (b.created || 0) - (a.created || 0));
+  let removed = false;
+  for (let i = WORLD_SAVE_KEEP; i < cand.length && total > WORLD_SAVE_BUDGET; i++) {
+    const w = cand[i], k = worldSaveKey(w.id);
+    const had = _lsEntryBytes(k);
+    if (!had) continue;
+    try { localStorage.removeItem(k); } catch (_) {}
+    total -= had; w.save = null; w.pruned = true; removed = true;
+  }
+  return removed;
+}
 function writeWorldSave(w) {
   if (!w || !w.save) return;
-  try { localStorage.setItem(worldSaveKey(w.id), JSON.stringify(w.save)); }
-  catch (e) { toast('⚠️ Kayıt başarısız — tarayıcı depolaması kapalı olabilir'); }
+  const key = worldSaveKey(w.id);
+  let raw;
+  try { raw = JSON.stringify(w.save); } catch (_) { return; }
+  try {
+    localStorage.setItem(key, raw);
+    w.pruned = false;
+    pruneWorldSaves(w.id);                        // bütçeyi aşma
+    return;
+  } catch (_) { /* kota doldu → eski kayıtları boşaltıp tekrar dene */ }
+  try {
+    const victims = worlds.filter(x => x.id !== w.id).sort((a, b) => (a.created || 0) - (b.created || 0));
+    for (const v of victims) {
+      const vk = worldSaveKey(v.id);
+      const had = _lsEntryBytes(vk);
+      if (had) { try { localStorage.removeItem(vk); } catch (_) {} v.save = null; v.pruned = true; }
+      try { localStorage.setItem(key, raw); w.pruned = false; saveWorlds(); return; } catch (_) {}
+    }
+  } catch (_) {}
+  toast('⚠️ Kayıt başarısız — tarayıcı depolaması dolu olabilir (eski dünyaları silmeyi dene)');
 }
 function saveWorlds() {
   try {
     // liste yalnızca meta bilgisi tutar; asıl kayıtlar ayrı anahtarlarda
     localStorage.setItem(WORLDS_KEY, JSON.stringify(worlds.map(w => ({
-      id:w.id, name:w.name, mode:w.mode, seed:w.seed, created:w.created
+      id:w.id, name:w.name, mode:w.mode, seed:w.seed, created:w.created, pruned: w.pruned ? 1 : undefined
     }))));
   } catch (e) { toast('⚠️ Kayıt başarısız — tarayıcı depolaması kapalı olabilir'); }
 }
@@ -5835,8 +5714,10 @@ function findSeaSpawn(x0, z0, keep) {
   return seaClearance(p.x, p.z) >= keep ? p : (best || p);
 }
 // Adaları / hazineleri / balık sürülerini dünya tohumuna göre yeniden kurar.
-function generateWorld(seed) {
+function generateWorld(seed, tgen) {
   seedWorldRng(seed);
+  treasureWorldSeed = (seed >>> 0) || 1;
+  treasureGen = (typeof tgen === 'number' && isFinite(tgen)) ? (tgen >>> 0) : 0;
   // Yüzen variller dünya değişiminde sahneden kaldırılır
   barrels.forEach(b => { CULL.drop(b.g); scene.remove(b.g); });
   barrels.length = 0;
@@ -5856,7 +5737,7 @@ function generateWorld(seed) {
   rebuildHarborIndex();                // Phase 2: yeni dünyanın liman arama indeksini kur
   try { if (GLB) GLB.decorateWorld(); } catch (_) {}   // GLB çevre/liman dekorasyonu (fallback: prosedürel)
   placeSchools();
-  placeTreasures();
+  placeTreasures(treasureGen);
   lastFishCount = -1;
 }
 function applyWorldMode(mode) {
@@ -5869,14 +5750,20 @@ function applyWorldMode(mode) {
 // Bir dünyayı yükler: kayıt + ada düzeni + mod
 function applyWorld(w) {
   if (!w) return;
+  // Kayıt bellekte yoksa (geç yükleme) diski bir kez dene; budanmışsa kullanıcıyı bilgilendir.
+  if (!w.save && !w.pruned) {
+    try { const raw = localStorage.getItem(worldSaveKey(w.id)); if (raw) w.save = JSON.parse(raw); } catch (_) {}
+  }
+  if (w.pruned && !w.save) toast('⚠️ "' + w.name + '" kaydı depolama sınırı nedeniyle temizlendi — yeni dünya olarak devam ediliyor', 'warn', 'sistem');
   clearMode();                          // önceki modu temizle (sandbox parası geri gelir)
   resetRun();
   activeWorld = w;
   try { localStorage.setItem(LASTW_KEY, w.id); } catch (e) {}
   const shipIdx = w.save ? loadFrom(w.save) : 0;
-  generateWorld(w.seed);
+  const savedTGen = (w.save && typeof w.save.tgen === 'number' && isFinite(w.save.tgen)) ? (w.save.tgen >>> 0) : 0;
+  generateWorld(w.seed, savedTGen);
   // Toplanmış hazineler geri gelmesin diye kayıtlı hazine durumu uygulanır
-  applyTreasureState(w.save && w.save.tgot);
+  applyTreasureState(w.save && w.save.tgot, savedTGen);
   // Hazine haritası X işaretleri (hazineler yeni üretildiği için yeniden kurulur)
   restoreMapMarks(pendingMapMarks);
   pendingMapMarks = [];
@@ -5897,13 +5784,46 @@ function applyWorld(w) {
 }
 function updateMenuWorldTag() {
   const el = $('menuWorldTag'); if (!el) return;
-  if (!activeWorld) { el.textContent = '🌍 Henüz dünya yok — "Dünya Oluştur" ile başla'; el.classList.add('none'); }
+  if (!activeWorld) { el.textContent = 'Henüz dünya yok — bir dünya oluştur'; el.classList.add('none'); }
   else {
     el.classList.remove('none');
     const md = MODES.find(m => m.id === activeWorld.mode) || MODES[0];
-    el.textContent = '🌍 ' + activeWorld.name + ' · ' + md.t;
+    el.textContent = activeWorld.name + ' · ' + md.t;
   }
   syncMenuWorldButtons();
+  updateMenuProfile();
+}
+/* ---- ANA MENÜ PROFİL BİLGİLERİ (sol alt) ----
+   Kaptan seviyesi, prestij seviyesi/puanı, aktif dünya ve son kayıt zamanı.
+   Büyük dashboard kartı DEĞİL: atmosferle uyumlu küçük tipografik satırlar.
+   Yalnız metin değişince DOM'a yazılır; menü açıkken ~3 Hz güncellenir. */
+let mmProfT = 0;
+function mmLastSaveText() {
+  let t = 0;
+  try { t = +localStorage.getItem(LASTSAVE_KEY) || 0; } catch (_) {}
+  if (!t) return (activeWorld && activeWorld.save) ? 'kayıtlı' : '—';
+  const d = new Date(t), now = new Date();
+  const diff = Math.max(0, (now - d) / 1000);
+  const hh = String(d.getHours()).padStart(2, '0'), mi = String(d.getMinutes()).padStart(2, '0');
+  if (diff < 60) return 'az önce';
+  if (diff < 3600) return Math.floor(diff / 60) + ' dk önce';
+  if (d.toDateString() === now.toDateString()) return hh + ':' + mi;
+  return d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' }) + ' · ' + hh + ':' + mi;
+}
+function updateMenuProfile() {
+  const set = (id, txt) => { const el = $(id); if (el && el.textContent !== txt) el.textContent = txt; };
+  set('mmCaptainLevel', 'Seviye ' + (level | 0));
+  let pl = 0, pp = 0;
+  try { pl = Prestige.level() | 0; pp = Math.max(0, Prestige.points() | 0); } catch (_) {}
+  set('mmPrestigeLevel', String(pl));
+  set('mmPrestigePoints', fmt(pp));
+  set('mmLastSave', mmLastSaveText());
+  const fill = $('mmXpFill');
+  if (fill) {
+    const need = Math.max(1, xpNeeded(level | 0));
+    const w = Math.round(clamp((xp || 0) / need, 0, 1) * 100) + '%';
+    if (fill.style.width !== w) fill.style.width = w;
+  }
 }
 /* Hiç dünya yokken ana menüde "Oyuna Başla" + "Dünyalar" yerine tek
    "Dünya Oluştur" düğmesi gösterilir (ilk giriş deneyimi). */
@@ -5916,7 +5836,6 @@ function syncMenuWorldButtons() {
 }
 function createWorld(name, mode, seed) {
   if (mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — ayrılana kadar yeni dünya oluşturamazsın'); return; }
-  if (worlds.length >= MAX_WORLDS) { toast('⚠️ En fazla ' + MAX_WORLDS + ' dünya oluşturabilirsin'); return; }
   if (activeWorld) flushSave();          // yeni dünyaya geçmeden önce mevcut dünyanın son hâli yazılır
   const w = newWorld(name, mode, seed);
   applyWorld(w);
@@ -5946,24 +5865,7 @@ function deleteWorld(id) {
   updateMenuWorldTag();
 }
 function applyItems() {
-  // Borsa radyosu kaldırıldı. Kalan eşya etkileri (radar/sonar/hız/gövde/satış/tamir) canlı okunur.
-  
-  const rp = $('radioPanel'); if (rp) rp.style.display = 'none';
-  const mb = $('menuBorsa'); if (mb) mb.style.display = 'none';
-}
-/* Eşya alındığı AN etkisinin görünmesi: menü açıkken HUD `body.in-menu .hud{display:none!important}`
-   ile gizlendiği için pusula paneli ve borsa radyosu paneli 4 sn boyunca menünün üstünde
-   (z-index 60) inline !important ile gösterilir, sonra normal menü davranışına döner. */
-function flashItemHud() {
-  const rp = $('radioPanel');
-  const targets = [];
-  if (rp && items.radio) targets.push([rp, 'block']);
-  if (!targets.length) return;
-  targets.forEach(([el, d]) => { el.style.setProperty('display', d, 'important'); el.style.setProperty('z-index', '60', 'important'); });
-  clearTimeout(flashItemHud._t);
-  flashItemHud._t = setTimeout(() => targets.forEach(([el]) => {
-    el.style.removeProperty('display'); el.style.removeProperty('z-index');
-  }), 4000);
+  // Eşya etkileri (radar/sonar/hız/gövde/satış/tamir) canlı okunur; ayrıca HUD paneli yok.
 }
 
 /* ---- YÜKSELTMELER (3D) ---- */
@@ -6047,11 +5949,35 @@ function applyUpgrades() {
     m.spot = spot;
   }
 }
+/* ============================================================
+   MENÜ KATMANI ETKİLEŞİM DENETİMİ (tek kaynak)
+   ------------------------------------------------------------
+   Kök neden: #menu.hide yalnız opacity:0 + pointer-events:none
+   uyguluyordu. CSS'te pointer-events ALT ELEMANDA yeniden
+   açılabildiği için (#menuMain, #menuVersion, #menu.sub #menuSub)
+   görünmez menü oyun tuvalinin üzerinde tıklama yutuyordu.
+   Burada katman kapatılırken:
+     · .hide sınıfı + visibility:hidden (CSS)
+     · alt ekran sınıfları (.shop/.sub) sıfırlanır
+     · `inert` özniteliği eklenir → tıklama, odak ve erişilebilirlik
+       ağacı tamamen kapanır (görünmez panel kalmaz)
+   ============================================================ */
+function setMenuLayer(open) {
+  const mn = $('menu'); if (!mn) return;
+  const hidden = !open;
+  if (hidden) {
+    mn.classList.remove('shop', 'sub');
+    menuSel = null; curSub = null;
+    try { updateActionBar(); } catch (_) {}
+  }
+  mn.classList.toggle('hide', hidden);
+  try { mn.toggleAttribute('inert', hidden); } catch (_) {}
+  mn.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+  document.body.classList.toggle('in-menu', open);
+}
 function pauseGame() {
   started = false; menuOpen = true;
-  CINE.active = false;              // ESC sinematik sekansı bir sonraki karede baştan başlar
-  cineMode = 'esc';                 // ESC = duraklatma sinematiği (giriş karartması atlanır)
-  document.body.classList.add('in-menu');
+  setMenuLayer(true);               // menü katmanı görünür + etkileşimli + inert KAPALI
   hudHideDockPrompt();          // menüde bayat «yanaş» istemi kalmasın
   // Ses aniden kesilmesin: yumuşakça kısıp sonra askıya al
   if (AC && AC.state === 'running') { fadeMaster(0, 0.5); setTimeout(() => { if (!started && AC && AC.state === 'running') AC.suspend(); }, 580); }
@@ -6062,6 +5988,7 @@ function pauseGame() {
   updateActionBar();
   if (everStarted) $('menuStart').textContent = 'Devam Et';
   updateWorkerHud();               // ESC menüsü sağ panelini güncelle
+  updateMenuProfile();             // ana menü profil satırları (seviye/prestij/son kayıt)
 }
 function startGame() {
   if (!activeWorld) { openSub('Dünyalar'); return; }   // dünya yok → önce oluştur
@@ -6070,11 +5997,10 @@ function startGame() {
   try { if (GFXW.pending || GFXW.active) { GFXW.pending = false; GFXW.pendingApply = null; GFXW.active = false; GFXW.lockCam = false; if (GFXW.el) _gfxWipeHide(); } } catch (_) {}
   // NOT: Görev HUD'u yalnız oyuncu "Görevi Al" dediğinde görünür (otomatik gösterme yok).
   if (mapOpen) toggleMap();
-  document.body.classList.remove('in-menu');
   // GUI geçişi: menüden oyuna dönerken HUD yumuşakça belirsin (display değişiminden bağımsız)
   document.body.classList.add('hud-enter');
   setTimeout(() => document.body.classList.remove('hud-enter'), 620);
-  $('menu').classList.add('hide');
+  setMenuLayer(false);              // menü katmanı tamamen kapanır (görünmez tıklama alanı kalmaz)
   // Ses geri gelsin — aniden değil, yumuşakça aç
   initAudio();
   if (AC) {
@@ -6085,7 +6011,7 @@ function startGame() {
   if (camMode === 1) {
     try { const p = cv && cv.requestPointerLock && cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
   }
-  startCamBlend(0.95);              // sinematik menü kamerasından oyun kamerasına YUMUŞAK dönüş
+  startCamBlend(0.95);              // menü kamerasından oyun kamerasına YUMUŞAK dönüş
   saveGame();
 }
 
@@ -7699,8 +7625,8 @@ function renderWorkerCaptains(body) {
   clearPreview();
   const wrap = document.createElement('div'); wrap.className = 'invx';
   const head = document.createElement('div'); head.className = 'invx-head';
-  head.innerHTML = '<span class="invx-title">👷 İşçi Kaptanlar</span>'
-    + '<span class="invx-money">' + workers.length + ' / ' + WORKER_MAX + ' · 💼 ' + fmt(workerSalaryTotal()) + ' ₺/gün</span>';
+  head.innerHTML = '<span class="invx-title">İşçi Kaptanlar</span>'
+    + '<span class="invx-money">' + workers.length + ' / ' + WORKER_MAX + ' · ' + fmt(workerSalaryTotal()) + ' ₺/gün</span>';
   wrap.appendChild(head);
   const note = document.createElement('div'); note.className = 'q-hint';
   note.textContent = 'Kaptan satın al; limanlar arasında tek paket taşısın, günlük maaşını öde. Para yetmezse kasa eksiye düşer (kırmızı) ve gelir gelince kapanır.';
@@ -8291,11 +8217,6 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   volAlert: 0.9,       // uyarı sesleri (korna, gök gürültüsü, tehlike)
   // ---- Kontroller (Ayarlar > Kontroller) ----
   sens: 1, invY: false, autoCam: true, camDist: 36,
-  cinematic: true,     // ESC menüsünde sinematik kamera. Kapalıysa kamera gemi etrafında 360° döner
-  // ---- Sinematik yönetmen (Ayarlar > Kontroller) ----
-  cineTempo: 'normal',   // ritim: 'relaxed' (sakin) | 'normal' | 'fast' (hızlı kesme temposu)
-  cineLetterbox: true,   // üst/alt sinema çubukları (letterbox)
-  cineWhip: true,        // 'cut' (kesme) + 'whip' (hızlı pan) geçişleri; kapalıysa yumuşak harman
   // ---- Atmosferik Işıklandırma (Ayarlar > Atmosfer) — hepsi varsayılan AÇIK ----
   atmoSunMoon: true, atmoLensFlare: true, atmoGodRays: true, atmoBloom: true,
   atmoEye: true, atmoOcean: true, atmoQuality: 'high',
@@ -8738,29 +8659,29 @@ function setSliderRow(body, title, min, max, step, cur, cb, fmtV, onTest) {
 function renderSettingsMenu(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const cats = [
-    ['Ayarlar: Grafikler',  '🎛️', 'Grafikler & Atmosfer'],
-    ['Ayarlar: Kontroller', '🕹️', 'Kontroller'],
-    ['Ayarlar: Ses',        '🔊', 'Ses Ayarları'],
-    ['Ayarlar: Kurtarma',   '🆘', 'Kurtarma']
+    ['Ayarlar: Grafikler',  'Grafikler & Atmosfer'],
+    ['Ayarlar: Kontroller', 'Kontroller'],
+    ['Ayarlar: Ses',        'Ses Ayarları'],
+    ['Ayarlar: Kurtarma',   'Kurtarma']
   ];
-  setHead(body, '⚙️ Ayarlar');
-  cats.forEach(([key, ico, name]) => {
+  setHead(body, subIconFor('Ayarlar') + '<span class="set-cat-name">Ayarlar</span>');
+  cats.forEach(([key, name]) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'menu-btn';      // Mağaza menüsüyle aynı görünüm
-    b.textContent = ico + ' ' + name;
+    b.innerHTML = subIconFor(key) + '<span class="set-cat-name">' + name + '</span>';
     b.addEventListener('click', () => openSub(key));
     body.appendChild(b);
   });
   // 💾 Kaydet (ana menüden buraya taşınmıştı)
-  setHead(body, '💾 Oyunu Kaydet');
+  setHead(body, 'Oyun Kaydı');
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button'; saveBtn.className = 'menu-btn set-link';
-  saveBtn.textContent = '💾 Şimdi Kaydet';
+  saveBtn.textContent = 'Şimdi Kaydet';
   saveBtn.addEventListener('click', () => {
     if (!activeWorld) { toast('⚠️ Önce bir dünya oluştur!'); openSub('Dünyalar'); return; }
     saveGame();
-    saveBtn.textContent = '✔ Kaydedildi';
-    setTimeout(() => { saveBtn.textContent = '💾 Şimdi Kaydet'; }, 1600);
+    saveBtn.textContent = 'Kaydedildi';
+    setTimeout(() => { saveBtn.textContent = 'Şimdi Kaydet'; }, 1600);
   });
   body.appendChild(saveBtn);
   const note = document.createElement('div'); note.className = 'shop-coming';
@@ -8954,10 +8875,6 @@ function renderSettingsCtrl(body) {
   setSliderRow(body, 'Fare Hassasiyeti', 0.3, 2.5, 0.1, SETTINGS.sens, v => { SETTINGS.sens = v; }, v => v.toFixed(1) + '×');
   setOptRow(body, 'Ters Y Ekseni', [[true,'Açık'],[false,'Kapalı']], SETTINGS.invY, v => { SETTINGS.invY = v; }, () => renderSettingsCtrl(body));
   setOptRow(body, 'Kamerayı Otomatik Ortala', [[true,'Açık'],[false,'Kapalı']], SETTINGS.autoCam, v => { SETTINGS.autoCam = v; }, () => renderSettingsCtrl(body));
-  setOptRow(body, 'Sinematik Kamera', [[true,'Açık'],[false,'Kapalı']], SETTINGS.cinematic !== false, v => { SETTINGS.cinematic = v; }, () => renderSettingsCtrl(body));
-  setOptRow(body, 'Sinematik Ritim', [['relaxed','Sakin'],['normal','Normal'],['fast','Hızlı']], SETTINGS.cineTempo || 'normal', v => { SETTINGS.cineTempo = v; }, () => renderSettingsCtrl(body));
-  setOptRow(body, 'Sinematik Letterbox', [[true,'Açık'],[false,'Kapalı']], SETTINGS.cineLetterbox !== false, v => { SETTINGS.cineLetterbox = v; }, () => renderSettingsCtrl(body));
-  setOptRow(body, 'Kesme & Whip Hareketi', [[true,'Açık'],[false,'Kapalı']], SETTINGS.cineWhip !== false, v => { SETTINGS.cineWhip = v; }, () => renderSettingsCtrl(body));
   setSliderRow(body, 'Kamera Mesafesi', 14, 110, 2, SETTINGS.camDist, v => { SETTINGS.camDist = v; camDist = v; }, v => Math.round(v) + ' m');
   const hint = document.createElement('div'); hint.className = 'shop-coming';
   hint.textContent = 'Kamera mesafesini oyun içinde fare tekerleğiyle de değiştirebilirsin. '
@@ -9103,8 +9020,8 @@ function renderBoardTab(host) {
 function renderCaptain(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const tabs = document.createElement('div'); tabs.className = 'cap-tabs';
-  [['level','⭐ Seviye'], ['ach','🏅 Başarımlar'], ['quests','📋 Görevler'],
-   ['career','🎖️ Kariyer'], ['prestige','🏆 Prestij'], ['board','🏆 Liderlik']].forEach(([id, label]) => {
+  [['level','Seviye'], ['ach','Başarımlar'], ['quests','Görevler'],
+   ['career','Kariyer'], ['prestige','Prestij'], ['board','Liderlik']].forEach(([id, label]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'cap-tab' + (captainTab === id ? ' sel' : '');
     b.textContent = label;
@@ -9175,14 +9092,15 @@ function renderCaptain(body) {
 let delArm = null, pendingWorldName = '', pendingWorldMode = 'normal';
 function worldSaveMoney(w) {
   if (w.mode === 'sandbox') return '∞';
+  if (w.pruned && !w.save) return 'kayıt temizlendi';
   return fmt((w.save && typeof w.save.money === 'number') ? w.save.money : 500) + ' ₺';
 }
 function renderWorlds(board) {
   menuSel = null; clearPreview(); board.innerHTML = '';
   const wrap = document.createElement('div'); wrap.className = 'wgal-wrap';
   const head = document.createElement('div'); head.className = 'wgal-head';
-  head.innerHTML = '<span class="wgal-title">🌍 Dünyalar</span>'
-    + '<span class="wgal-count">' + worlds.length + ' / ' + MAX_WORLDS + '</span>';
+  head.innerHTML = '<span class="wgal-title">Dünyalar</span>'
+    + '<span class="wgal-count">' + worlds.length + ' dünya</span>';
   wrap.appendChild(head);
   const wLocked = mpWorldLocked();
   const mpOn = (typeof MP !== 'undefined' && MP.isJoined) ? MP.isJoined() : false;
@@ -9239,12 +9157,11 @@ function renderWorlds(board) {
   });
   const add = document.createElement('button');
   add.type = 'button'; add.className = 'wg-card wg-new';
-  add.disabled = wLocked || worlds.length >= MAX_WORLDS;
-  add.innerHTML = '<span class="wg-plus">' + (worlds.length >= MAX_WORLDS ? '🔒' : '➕') + '</span>'
-    + '<span class="wg-newt">'
-    + (worlds.length >= MAX_WORLDS ? 'Dünya sınırı (' + MAX_WORLDS + ')' : 'Yeni Dünya Oluştur') + '</span>';
+  add.disabled = wLocked;
+  add.innerHTML = '<span class="wg-plus">➕</span>'
+    + '<span class="wg-newt">Yeni Dünya Oluştur</span>';
   add.addEventListener('click', () => {
-    if (worlds.length >= MAX_WORLDS) return;
+    if (wLocked) return;
     delArm = null; openWorldCreate();
   });
   gal.appendChild(add);
@@ -9530,8 +9447,8 @@ function renderInventory(board) {
 
   const wrap = document.createElement('div'); wrap.className = 'invx';
   const head = document.createElement('div'); head.className = 'invx-head';
-  head.innerHTML = '<span class="invx-title">🎒 Envanter</span>'
-    + '<span class="invx-money">💎 ' + fmt(val) + ' ₺ değerinde</span>';
+  head.innerHTML = '<span class="invx-title">Envanter</span>'
+    + '<span class="invx-money">' + fmt(val) + ' ₺ değerinde</span>';
   wrap.appendChild(head);
 
   // balık / maden / hazine: isim bazlı kartlar + 3D fotoğraf
@@ -9638,7 +9555,7 @@ function renderInventory(board) {
   const itGrid = document.createElement('div'); itGrid.className = 'invx-grid';
   if (!ownedItems.length) {
     const e = document.createElement('div'); e.className = 'invx-empty';
-    e.textContent = 'Mağazadan eşya al — pusula, fener, harita, radyo…';
+    e.textContent = 'Mağazadan eşya al — harita, fener, sonar…';
     itGrid.appendChild(e);
   } else {
     ownedItems.forEach(it => {
@@ -9714,6 +9631,31 @@ const _csFast = $('csFast');
 if (_csFast) _csFast.addEventListener('click', () => { if (cutscene) { cutscene.fast = true; setFastBtn(false); } });
 $('prevShip').addEventListener('click', () => cycleOwnedShip(-1));
 $('nextShip').addEventListener('click', () => cycleOwnedShip(1));
+
+/* ---- ANA MENÜ KLAVYE GEZİNTİSİ (↑ / ↓ + Enter) ----
+   Yalnız ana menü ekranı açıkken çalışır; alt ekranlara/oyuna karışmaz. */
+document.addEventListener('keydown', e => {
+  if (!menuOpen || started) return;
+  const mn = $('menu');
+  if (!mn || mn.classList.contains('sub') || mn.classList.contains('shop') || mn.classList.contains('hide')) return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  try { if (Prestige.isBusy()) return; } catch (_) {}
+  const qd = $('questDone'), wc = $('worldCreate');
+  if ((qd && qd.classList.contains('open')) || (wc && wc.classList.contains('open'))) return;
+  if (e.code !== 'ArrowDown' && e.code !== 'ArrowUp' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+  const items = [...document.querySelectorAll('#menuMain .mm-item')]
+    .filter(b => b.offsetParent !== null && !b.disabled);
+  if (!items.length) return;
+  const i = items.indexOf(document.activeElement);
+  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    const next = i < 0 ? (e.code === 'ArrowDown' ? 0 : items.length - 1)
+                       : (i + (e.code === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next].focus({ preventScroll: true });
+  } else if (i >= 0) {
+    e.preventDefault(); items[i].click();
+  }
+}, true);
 
 /* ============================================================
    MAĞAZA — ALTI EKRAN & GEMİ KARTLARI
@@ -10510,7 +10452,6 @@ function updateMarket() {
   if (still) notes.push({ txt: still.name + ' değişmedi · fiyat sabit', cls:'flat', time });
   if (!notes.length) notes.push({ txt:'Piyasa sakin · fiyatlar değişmedi', cls:'flat', time });
   marketNews = notes.concat(marketNews).slice(0, 12);
-  renderRadio();
   if (harborOpen) renderBorsa(harborIsland);
 }
 function harborPrice(I, g, st, spread) {
@@ -10542,22 +10483,6 @@ function marketTrend(st) {
   if ((st.delta || 0) < 0) return { cls:'down', txt:'▼ düşüyor' };
   return { cls:'flat', txt:'— dengede' };
 }
-// HUD radyo paneli — borsadaki son değişimler / değişmeyenler
-function renderRadio() {
-  const list = $('radioList'); if (!list) return;
-  const panel = $('radioPanel');
-  if (!items.radio) { if (panel) panel.style.display = 'none'; return; }
-  if (panel) panel.style.display = 'block';
-  if (!marketNews.length) {
-    list.innerHTML = '<div class="radio-empty">Henüz borsa haberi yok — limana uğrayınca fiyatlar güncellenir.</div>';
-    return;
-  }
-  list.innerHTML = marketNews.slice(0, 4).map(n => {
-    const ico = n.cls === 'up' ? '▲' : n.cls === 'down' ? '▼' : '•';
-    return `<div class="radio-item ${n.cls || 'flat'}"><span class="radio-ico">${ico}</span><span class="radio-txt">${esc(n.txt)}</span><span class="radio-time">${esc(n.time || '')}</span></div>`;
-  }).join('');
-}
-
 /* ---- YANAŞMA ---- */
 function nearestHarbor() {
   let I = null, bd = 1e9;
@@ -10728,9 +10653,9 @@ function ingotDefByName(name) { return INGOT_BY_NAME.get(name) || null; }
 
 const INGOT_MAX = 4;
 const INGOT_TIERS = [
-  // speed = bir külçe için geçen süre (saniye): Çırak 1 dk · Usta 20 sn · Baş Dökümcü 5 sn
-  { tier:0, name:'Çırak Külçeci',  price:30000,  salary:700,  speed:60, quality:1.00, coat:0x6a4a32, trim:0xffb35a },
-  { tier:1, name:'Usta Külçeci',   price:68000,  salary:1400, speed:20, quality:1.05, coat:0x4a3a5e, trim:0x9fd0ff },
+  // speed = bir külçe için geçen süre (saniye): Çırak 20 sn · Usta 10 sn · Baş Dökümcü 5 sn
+  { tier:0, name:'Çırak Külçeci',  price:30000,  salary:700,  speed:20, quality:1.00, coat:0x6a4a32, trim:0xffb35a },
+  { tier:1, name:'Usta Külçeci',   price:68000,  salary:1400, speed:10, quality:1.05, coat:0x4a3a5e, trim:0x9fd0ff },
   { tier:2, name:'Baş Dökümcü',    price:120000, salary:2400, speed:5,  quality:1.12, coat:0x7a2418, trim:0xffd24a }
 ];
 const INGOT_NAMES = ['Karaoğlan','Demirci','Yusuf','Anvil','Söğüt','Dursun','Kadir','Mevlüt','Usta Hamza','Batur','Cengiz','Erdem'];
@@ -11774,75 +11699,6 @@ function harborSellAll() {
     setTimeout(finish, Math.min(650, cards.length * 45 + 300));
   } else finish();
 }
-/* ---- ANA MENÜ BORSA EKRANI (Borsa Radyosu alınınca açılır) ---- */
-let borsaIsland = null, borsaGoodKey = null;
-function renderBorsaMenu(body) {
-  menuSel = null; clearPreview(); body.innerHTML = '';
-  const list = harborIslands.slice();
-  if (!list.length) { body.innerHTML = '<div class="shop-coming">Hiç liman yok — önce bir dünya oluştur.</div>'; return; }
-  if (!list.includes(borsaIsland)) borsaIsland = list.find(x => x === harborIsland) || list[0];
-  const I = borsaIsland, h = ensureMarket(I);
-  const avail = GOODS.filter(g => h.goods[g.key]);
-  if (!avail.some(g => g.key === borsaGoodKey)) borsaGoodKey = avail.length ? avail[0].key : GOODS[0].key;
-  // liman seçimi
-  const head = document.createElement('div'); head.className = 'shop-head';
-  head.innerHTML = `<span>⚓ Liman seç</span><span>${list.length} liman · fiyatlar limana göre değişir</span>`;
-  body.appendChild(head);
-  const chips = document.createElement('div'); chips.className = 'borsa-chips';
-  list.forEach(isl => {
-    const b = document.createElement('button'); b.type = 'button';
-    b.className = 'borsa-chip' + (isl === I ? ' sel' : '');
-    b.textContent = isl.harborName || isl.name || 'Liman';
-    b.addEventListener('click', () => { borsaIsland = isl; renderBorsaMenu(body); });
-    chips.appendChild(b);
-  });
-  body.appendChild(chips);
-  // seçili mal + çizgi grafiği
-  const g = GOODS.find(x => x.key === borsaGoodKey);
-  const st = g ? h.goods[g.key] : null;
-  const card = document.createElement('div'); card.className = 'borsa-card';
-  card.innerHTML = `<div class="borsa-top"><span>📈 ${g ? esc(g.icon + ' ' + g.name) : 'Mal seçilmedi'}</span>`
-    + `<span id="bmMood">—</span></div><div class="bm-chart"><canvas id="bmChart"></canvas></div>`
-    + `<div class="borsa-caption"><span id="bmLow">—</span><span id="bmHigh">—</span></div>`;
-  body.appendChild(card);
-  if (g && st) {
-    const hist = Array.isArray(st.hist) && st.hist.length ? st.hist : [harborPrice(I, g, st)];
-    const price = harborPrice(I, g, st), d = st.delta || 0;
-    const mood = $('bmMood');
-    if (mood) {
-      mood.textContent = fmt(price) + ' ₺ · ' + (d > 0 ? '▲ +' + fmt(d) : d < 0 ? '▼ ' + fmt(d) : '• sabit');
-      mood.style.color = d > 0 ? '#3ce6b0' : d < 0 ? '#ff6b6b' : '#ffd24a';
-    }
-    const low = $('bmLow'), high = $('bmHigh');
-    if (low) low.textContent = 'En düşük ' + fmt(Math.min.apply(null, hist)) + ' ₺';
-    if (high) high.textContent = 'En yüksek ' + fmt(Math.max.apply(null, hist)) + ' ₺';
-    drawPriceChart($('bmChart'), hist);
-  }
-  // mal listesi (tüm mallar; bu limanda olmayanlar soluk gösterilir)
-  const listHead = document.createElement('div'); listHead.className = 'shop-head';
-  listHead.innerHTML = '<span>💹 Mallar</span><span>fiyat · değişim</span>';
-  body.appendChild(listHead);
-  const rows = document.createElement('div'); rows.className = 'borsa-mrows';
-  GOODS.forEach(gg => {
-    const sst = h.goods[gg.key];
-    const row = document.createElement('button'); row.type = 'button';
-    row.className = 'borsa-mrow' + (gg.key === borsaGoodKey ? ' sel' : '') + (sst ? '' : ' off');
-    if (!sst) {
-      row.innerHTML = `<span class="bm-ico">${gg.icon}</span><span class="bm-n">${esc(gg.name)}</span><span class="bm-p">bu limanda yok</span>`;
-    } else {
-      const p = harborPrice(I, gg, sst), dd = sst.delta || 0;
-      row.innerHTML = `<span class="bm-ico">${gg.icon}</span><span class="bm-n">${esc(gg.name)}</span>`
-        + `<span class="bm-p">${fmt(p)} ₺</span>`
-        + `<span class="bm-d ${dd > 0 ? 'up' : dd < 0 ? 'down' : 'flat'}">${dd > 0 ? '▲ +' : dd < 0 ? '▼ ' : '• '}${dd === 0 ? 'sabit' : fmt(dd)}</span>`;
-    }
-    row.addEventListener('click', () => { borsaGoodKey = gg.key; renderBorsaMenu(body); });
-    rows.appendChild(row);
-  });
-  body.appendChild(rows);
-  const note = document.createElement('div'); note.className = 'shop-coming';
-  note.textContent = 'Fiyatlar her oyun saatinde değişir (Gün 1 · 12:00 gibi). Ucuz limandan alıp pahalı limanda sat.';
-  body.appendChild(note);
-}
 // Liman yan paneli: borsa fiyatları ve son değişimler
 function renderBorsa(I) {
   const list = $('borsaList'); if (!list || !I) return;
@@ -11895,8 +11751,7 @@ function barStrip(hist, n) {
   const mx = Math.max(1, ...segs.map(s => s.hgt));
   return segs.map(s => `<i class="${s.dir}" style="height:${Math.round(20 * (0.28 + 0.72 * s.hgt / mx))}px"></i>`).join('');
 }
-// Fiyat geçmişini ÇİZGİ grafiği olarak çizer. Liman borsa paneli ve ana menüdeki
-// Borsa ekranı aynı fonksiyonu kullanır (tek kod, aynı görünüm).
+// Fiyat geçmişini ÇİZGİ grafiği olarak çizer (liman borsa paneli).
 function drawPriceChart(cv, hist) {
   if (!cv || !Array.isArray(hist) || !hist.length) return;
   const wrap = cv.parentElement;
@@ -13144,19 +12999,6 @@ function buildItemModel(id) {
     needle.rotation.x = Math.PI/2; needle.position.set(-0.78,0.08,0.42); g.add(needle);
     // rulo çubukları
     [-1.18,1.18].forEach(x => { const r = mcyl(0.075,0.075,1.62, woodM, x,0.04,0,12); r.rotation.x = Math.PI/2; g.add(r); });
-  } else if (id === 'radio') {
-    // Borsa radyosu — ahşap kasalı, pirinç kadranlı eski radyo
-    const wood = withTexture(M(0x7a4a24, 0.55, 0.15), 'plank', 1, 2), face = withTexture(M(0xd9c58a, 0.7, 0.1), 'paper', 1, 1), darkM = M(0x191410, 0.5, 0.5);
-    g.add(mbox(1.9, 1.25, 0.9, wood, 0, 0, 0));
-    g.add(mbox(1.7, 1.05, 0.06, face, 0, 0.02, 0.47));
-    g.add(mbox(1.5, 0.42, 0.05, darkM, 0, -0.22, 0.51));                 // hoparlör ızgarası
-    for (let i = 0; i < 5; i++) g.add(mbox(0.05, 0.36, 0.06, M(0x6b5a3a, 0.7), -0.5 + i * 0.25, -0.22, 0.53));
-    const dial = mcyl(0.24, 0.24, 0.05, M(0xfff2cc, 0.4), 0.48, 0.3, 0.51, 24); dial.rotation.x = Math.PI / 2; g.add(dial);
-    const needle = mbox(0.05, 0.32, 0.02, M(0xc0271a, 0.5), 0.48, 0.3, 0.55); g.add(needle);
-    [-0.62, -0.38, 0.62].forEach(x => g.add(mcyl(0.09, 0.09, 0.07, M(0xc9a24a, 0.3, 0.9), x, -0.38, 0.51, 18).rotateX(Math.PI / 2)));
-    const ant = mcyl(0.022, 0.022, 1.35, M(0xb8c0c8, 0.35, 0.85), -0.62, 1.2, 0.1, 8);
-    ant.rotation.z = 0.32; g.add(ant); g.add(msph(0.055, brass, -0.82, 1.82, 0.1));
-    [-0.7, 0.7].forEach(x => [-0.35, 0.35].forEach(z => g.add(mbox(0.18, 0.1, 0.18, darkM, x, -0.68, z))));
   } else if (id === 'fanus') {
     // Cam fanus — su, çakıl ve içinde iki balık
     const glassM = new THREE.MeshStandardMaterial({ color:0xbfe6ff, transparent:true, opacity:0.16, roughness:0.04, metalness:0.15, depthWrite:false });
@@ -13349,7 +13191,7 @@ function fbTab(key, ico, label, got, total) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'fb-tab' + (fishBookTab === key ? ' sel' : '');
-  b.innerHTML = '<span>' + ico + ' ' + label + '</span><span class="fb-tab-n">' + got + ' / ' + total + '</span>';
+  b.innerHTML = '<span>' + (ico ? ico + ' ' : '') + label + '</span><span class="fb-tab-n">' + got + ' / ' + total + '</span>';
   b.addEventListener('click', () => {
     if (fishBookTab === key) return;
     fishBookTab = key; clearPreview();
@@ -13385,11 +13227,11 @@ function renderFishBook(body) {
   const gotO = ORES.filter(o => (oreSeen[o.name] | 0) > 0).length;
   const wrap = document.createElement('div'); wrap.className = 'fb-wrap';
   const head = document.createElement('div'); head.className = 'fb-head';
-  head.innerHTML = '<span class="fb-title">📖 Koleksiyon</span>'
-    + '<span class="fb-progress">🐟 ' + gotF + '/' + FISH.length + ' · ⛏️ ' + gotO + '/' + ORES.length + '</span>';
+  head.innerHTML = '<span class="fb-title">Balık Defteri</span>'
+    + '<span class="fb-progress">Balıklar ' + gotF + '/' + FISH.length + ' · Madenler ' + gotO + '/' + ORES.length + '</span>';
   const tabs = document.createElement('div'); tabs.className = 'fb-tabs';
-  tabs.append(fbTab('fish', '🐟', 'Balıklar', gotF, FISH.length),
-              fbTab('ore', '⛏️', 'Madenler', gotO, ORES.length));
+  tabs.append(fbTab('fish', '', 'Balıklar', gotF, FISH.length),
+              fbTab('ore', '', 'Madenler', gotO, ORES.length));
   const grid = document.createElement('div'); grid.className = 'fb-grid';
   if (fishBookTab === 'fish') {
     for (const f of FISH) {
@@ -13417,6 +13259,47 @@ function renderFishBook(body) {
   const bb = $('buyBtn'); if (bb) bb.style.display = 'none';
   updateActionBar();
 }
+/* ---- ALT EKRAN BAŞLIK İKONLARI (emoji yerine çizgi ikonlar) ---- */
+const SUB_ICONS = {
+  'Gemi Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 15.5h15.6L17.4 20H6.6l-2.4-4.5Z"/><path d="M7.4 15.5V9.2L12 5.4l4.6 3.8v6.3"/><path d="M12 5.4V2.4"/></svg>',
+  'Olta Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 19.6 4.4"/><path d="M19.6 4.4v5"/><path d="M17.9 6.1a2.1 2.1 0 1 1 2.9 2.9"/><path d="M6.4 17.6l2 2"/></svg>',
+  'Kürek Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5 8 16"/><path d="M3 21l2-2"/><path d="M7.6 14.4 15 7a3.2 3.2 0 0 1 4.5 4.5l-7.4 7.4"/><path d="M13.4 8.6l4.5 4.5"/></svg>',
+  'Fısfıs Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 9h5v11h-5z"/><path d="M10 9V7h4v2"/><path d="M12 7V4"/><path d="M8 13H5.5"/><path d="M18 6h2.5M18 9h3"/></svg>',
+  'Fırın Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M6 20V9.5L12 5l6 4.5V20"/><path d="M9.5 20v-5h5v5"/><path d="M12 9.4c1.2 0 1.9.8 1.9 1.8 0 1.2-1.9 2.1-1.9 3.4-1 0-1.9-.9-1.9-2s1.9-1.9 1.9-3.2Z"/></svg>',
+  'Gemi Yükseltmeleri':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a3.5 3.5 0 0 0-4.6 4.6l-6 6 1.9 1.9 6-6a3.5 3.5 0 0 0 4.6-4.6l-2 2-1.9-1.9 2-2Z"/></svg>',
+  'İşçiler':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6.6" r="2.5"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/><path d="M8.4 13h7.2l.9 3.4H7.5L8.4 13Z"/></svg>',
+  'Gemi İşçileri':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6.6" r="2.5"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/><path d="M8.4 13h7.2l.9 3.4H7.5L8.4 13Z"/></svg>',
+  'Külçe İşçileri':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2c2 3.6 4.6 5 4.6 8.6a4.6 4.6 0 0 1-9.2 0c0-1.8.9-2.8 1.9-3.7 0 1.6.8 2.5 1.7 2.8-.9-2.8.8-5.3 1-7.7Z"/><path d="M5 20h14"/></svg>',
+  'Eşyalar':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1.1 12H7.1L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+  'GamePass':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h17v2.6a1.6 1.6 0 0 0 0 3.2V17h-17v-3.2a1.6 1.6 0 0 0 0-3.2V8Z"/><path d="M14.4 8v9" stroke-dasharray="1.6 2"/></svg>',
+  'Fanus':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 12.4a7.2 7.2 0 0 1 14.4 0v1.7a7.2 7.2 0 0 1-14.4 0v-1.7Z"/><path d="M4.8 14.2h14.4"/><path d="M9 5.4l1.2 2.7M15 5.4l-1.2 2.7"/></svg>',
+  'Envanter':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 8h13l-1.2 12H6.7L5.5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9.4 12h5.2"/></svg>',
+  'Görevler':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l3.2 3.2V20.5H6V3.5Z"/><path d="M15 3.5v3.4h3.2"/><path d="M9 11h6M9 14.6h4.2"/></svg>',
+  'Dünyalar':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2"/><path d="M12 3.4c2.7 2.9 2.7 14.3 0 17.2M12 3.4c-2.7 2.9-2.7 14.3 0 17.2"/></svg>',
+  'Ayarlar':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 4.5l1.7 1.7M17.8 17.8l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.5 19.5l1.7-1.7M17.8 6.2l1.7-1.7"/></svg>',
+  'Balık Defteri':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h6.2a1.8 1.8 0 0 1 1.8 1.8V20a2.6 2.6 0 0 0-2.6-2.6H4V5Z"/><path d="M20 5h-6.2A1.8 1.8 0 0 0 12 6.8V20a2.6 2.6 0 0 1 2.6-2.6H20V5Z"/></svg>',
+  'Kaptanlık':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.6 5.4 6 .7-4.4 4.1 1.2 5.9L12 16.2 6.6 19.1l1.2-5.9L3.4 9.1l6-.7L12 3Z"/></svg>',
+};
+function subIconFor(name){
+  if (SUB_ICONS[name]) return SUB_ICONS[name];
+  if (name && name.indexOf('Ayarlar: ') === 0) return SUB_ICONS['Ayarlar'];
+  return '<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v18M3 12h18"/></svg>';
+}
+/* ESC menüsü başlıklarında kullanılan mm-emblem SVG'si: ana menüdeki amblemin
+   klonudur; gradyan id'leri her kullanımda benzersiz yapılır (çakışma olmasın). */
+let _mmEmblemSeq = 0;
+function mmEmblemMarkup() {
+  const src = document.querySelector('#menuMain .mm-emblem');
+  if (!src) return '';
+  const id = 'mmEm' + (++_mmEmblemSeq) + '_';
+  const c = src.cloneNode(true);
+  c.querySelectorAll('[id]').forEach(el => { el.id = id + el.id; });
+  return c.outerHTML.replace(/url\(#(mmGoldGrad|mmGoldGlow)\)/g, (m, g) => 'url(#' + id + g + ')');
+}
+/* ESC menüsü başlığı: mm-emblem (logo) + ikon + altın başlık metni */
+function subTitleHTML(name, label) {
+  return mmEmblemMarkup() + subIconFor(name) + '<span class="sub-name">' + label + '</span>';
+}
 function openSub(name, keepSel) {
   if (name === 'Dünya Oluştur') { openWorldCreate(); return; }   // menü ekranı değil, modal
   curSub = name;
@@ -13426,13 +13309,11 @@ function openSub(name, keepSel) {
   _gfxCat = null;
   if (!keepSel) { menuSel = null; clearPreview(); }
   const body = $('subBody');
-  const icons = { 'Gemi Mağazası':'🚢', 'Olta Mağazası':'🎣', 'Kürek Mağazası':'⛏', 'Gemi Yükseltmeleri':'🔧', 'Eşyalar':'🛍️', 'GamePass':'🎫', 'Fanus':'🐠', 'Envanter':'🎒', 'Görevler':'📋', 'Dünyalar':'🌍', 'Dünya Oluştur':'🧭', 'Ayarlar':'⚙️', 'Kontroller':'⌨️', 'Borsa':'📈',
-    'Ayarlar: Grafikler':'🎛️', 'Ayarlar: Atmosfer':'🌅', 'Ayarlar: Kontroller':'🕹️', 'Ayarlar: Ses':'🔊', 'Ayarlar: Kurtarma':'🆘', 'Balık Defteri':'📖', 'İşçiler':'👷', 'Gemi İşçileri':'🚢', 'Külçe İşçileri':'🔥', 'Fısfıs Mağazası':'🧴', 'Kaptanlık':'⭐' };
   const label = name.indexOf('Ayarlar: ') === 0 ? name.slice(9) : name;   // Ayarlar alt ekranları
-  $('subTitle').textContent = (icons[name] || '') + ' ' + label;
-  // geniş ekranlar (envanter / görev / dünya / borsa) için panel genişletilir
+  $('subTitle').innerHTML = subTitleHTML(name, label);
+  // geniş ekranlar (envanter / görev / dünya) için panel genişletilir
   const ms = $('menuSub');
-  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','GamePass','Envanter','Dünyalar','Borsa','Ayarlar: Kontroller','Balık Defteri','İşçiler','Gemi İşçileri','Külçe İşçileri','Fısfıs Mağazası','Fırın Mağazası','Kaptanlık'].includes(name));
+  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','GamePass','Envanter','Dünyalar','Ayarlar: Kontroller','Balık Defteri','İşçiler','Gemi İşçileri','Külçe İşçileri','Fısfıs Mağazası','Fırın Mağazası','Kaptanlık'].includes(name));
   body.innerHTML = '';
   if (name === 'Gemi Mağazası') renderShips(body);
   else if (name === 'Olta Mağazası') renderRods(body);
@@ -13447,7 +13328,6 @@ function openSub(name, keepSel) {
   else if (name === 'GamePass') GamePass.renderShop(body);
   else if (name === 'Fanus') renderFanus(body);
   else if (name === 'Envanter') renderInventory(body);
-  else if (name === 'Borsa') renderBorsaMenu(body);
   else if (name === 'Balık Defteri') renderFishBook(body);
   else if (name === 'Kaptanlık') renderCaptain(body);
   else if (name === 'Ayarlar') renderSettingsMenu(body);
@@ -13563,7 +13443,7 @@ $('buyBtn').addEventListener('click', () => {
       if (money < it.price) { moneyWarn(); return; }
       money -= it.price; items[it.id] = true;
       applyItems(); applyUpgrades();
-      flashItemHud();                      // HUD etkisi alım anında görünsün (pusula / radyo)
+      
       toast('🛍️ ' + it.name + ' alındı!');
     }
     updateMoney(); saveGame(); updateActionBar();
@@ -14061,13 +13941,12 @@ function renderWcModes() {
 function openWorldCreate() {
   if (mpWorldLocked()) { toast('🌐 Çok oyunculu dünyadasın — önce dünyadan ayrıl'); return; }
   const el = $('worldCreate'); if (!el) return;
-  if (worlds.length >= MAX_WORLDS) { toast('⚠️ En fazla ' + MAX_WORLDS + ' dünya oluşturabilirsin'); return; }
   wcState.mode = 'normal';
   wcState.previewSeed = newSeed();
   const nm = $('wcName'), sd = $('wcSeed'), cnt = $('wcCount');
   if (nm) nm.value = '';
   if (sd) sd.value = '';
-  if (cnt) cnt.textContent = (worlds.length + 1) + ' / ' + MAX_WORLDS + ' dünya';
+  if (cnt) cnt.textContent = (worlds.length + 1) + '. dünya';
   renderWcModes();
   el.classList.add('open');
   requestAnimationFrame(() => refreshWcGlobe());
@@ -14259,16 +14138,18 @@ updateQuestTrack(true);
 settlePendingQuestReward();
 // Oyuna her girişte ANA MENÜ'den başlanır: oyun duraklatılmış, alt ekranlar kapalı.
 started = false; menuOpen = true;
-cineMode = 'menu';   // ana menü sinematiği (tam döngü + dark reveal)
 curSub = null; menuSel = null;
 $('menu').classList.remove('hide', 'shop', 'sub');
 document.body.classList.add('in-menu');
+// ESC menüsü (Mağaza) başlığına mm-emblem logosu ekle (ana menüdeki amblemin klonu)
+try { const _se = $('shopTitleEmblem'); if (_se && !_se.firstChild) _se.innerHTML = mmEmblemMarkup(); } catch (_) {}
 // Ana menü sol alt sürüm notu — tek kaynak: GAME_VERSION (yukarıda)
 { const mv = $('menuVersion'); if (mv) { mv.textContent = 'v' + GAME_VERSION; mv.addEventListener('click', openVersionNotes); } }
 if (everStarted) $('menuStart').textContent = 'Devam Et';
 syncMenuWorldButtons();
 updateWorkerHud();
 onFov(); updateMoney(); applyItems();
+updateMenuProfile();   // ana menü profil satırları (kaptan/prestij/dünya/son kayıt)
 // Prestij: yarım kalan prestij işlemini tamamla / yeni dönem bildirimini göster
 try { Prestige.afterBoot(); } catch (_) {}
 /* ============================================================
@@ -14334,6 +14215,8 @@ function mpGuestCleanup() {
   const st = $('menuStart'); if (st) st.textContent = 'Oyuna Başla';
 }
 /* ---- MP: dünya kilidi, senkron, para, hazine işaretleme ---- */
+function mpIsJoined() { try { return MP.isJoined ? !!MP.isJoined() : false; } catch (_) { return false; } }
+function mpIsGuest() { try { return !!(MP.isJoined && MP.isJoined() && MP.isHost && !MP.isHost()); } catch (_) { return false; } }
 function mpWorldLocked() {
   try { return MP.isJoined ? MP.isJoined() : false; } catch (_) { return false; }
 }
@@ -14369,7 +14252,9 @@ function showMpAlert(fromName, msg, toName, targeted) {
 function mpGetWorldState() {
   return {
     tod, day, wx: wxName,
-    taken: treasures.map((t, i) => (t.got ? i : -1)).filter(i => i >= 0),
+    tgen: treasureGen >>> 0,      // hazine turu (her istemci aynı düzeni üretir)
+    // Yalnız dünyanın kendi 64 hazinesi (harita sandıkları oyuncuya özeldir → senkron dışı)
+    taken: treasures.map((t, i) => (t.got && i < TOTAL_TREASURE ? i : -1)).filter(i => i >= 0),
     barrels: barrels.map(b => ({ bid: b.bid, x: +b.x.toFixed(1), z: +b.z.toFixed(1) })),
   };
 }
@@ -14377,11 +14262,24 @@ function mpMarkTreasureTaken(idx) {
   const tr = treasures[idx]; if (!tr || tr.got) return;
   tr.got = true; tr.g.visible = false; CULL.hide(tr.g);
 }
+/* MP: hazine sıfırlama (GamePass düğmesi veya "tüm hazineler toplandı" turu).
+   Daha yeni tur numarası gelen her istemci aynı deterministik düzeni yeniden kurar. */
+function mpApplyTreasureReset(gen) {
+  if (typeof gen !== 'number' || !isFinite(gen) || gen <= 0) return;
+  const g = gen >>> 0;
+  if (g <= treasureGen) return;                 // eski/aynı tur → yok say
+  resetAllTreasures(g);
+  try { saveGame(); } catch (_) {}
+}
 function mpApplyWorldState(s) {
   if (!s) return;
   if (typeof s.wx === 'string' && WEATHER[s.wx] && s.wx !== wxName) setWeather(s.wx);
   if (typeof s.tod === 'number' && isFinite(s.tod) && Math.abs(tod - s.tod) > 0.3) tod = s.tod;
   if (typeof s.day === 'number' && s.day > 0 && s.day !== day) day = s.day | 0;
+  // Host yeni bir hazine turu başlattıysa (sıfırlama) önce aynı düzeni kur
+  if (typeof s.tgen === 'number' && isFinite(s.tgen) && (s.tgen >>> 0) !== treasureGen) {
+    resetAllTreasures(s.tgen >>> 0);
+  }
   if (Array.isArray(s.taken)) for (const i of s.taken) mpMarkTreasureTaken(i | 0);
   if (Array.isArray(s.barrels)) mpReconcileBarrels(s.barrels);
 }
@@ -14404,6 +14302,7 @@ MP.init({
   showAlert: (from, msg, toName, targeted) => { try { showMpAlert(from, msg, toName, targeted); } catch (_) {} },
   hasGamePass: (id) => { try { return GamePass.has(id); } catch (_) { return false; } },
   applyWorldState: mpApplyWorldState,
+  applyTreasureReset: mpApplyTreasureReset,
   setMirror: (v) => { mpMirror = !!v; },
   spawnBarrelAt: mpSpawnBarrelAt,
   removeBarrel: mpRemoveBarrel,
@@ -14723,15 +14622,12 @@ function updateAtmosphere(dt) {
       const gu = atmo.grade.material.uniforms;
       if (gu) {
         gu.uStorm.value = clamp(cur.storm * 0.6 + cur.rain * 0.15, 0, 1);
-        gu.uVig.value = 0.26 + (CINE.active ? (CINE.vig || 0) : 0);
-        // Sinematik renk geçişi: menü sinematiğinde hafif sıcak/kontrastlı film görünümü
-        gu.uSat.value = CINE.active ? (CINE.sat || 1.06) : 1.06;
-        gu.uWarm.value = CINE.active ? (CINE.warm || 0.010) : 0.010;
+        gu.uVig.value = 0.26;
+        gu.uSat.value = 1.06;
+        gu.uWarm.value = 0.010;
       }
     }
   }
-  // SİNEMATİK POZLAMA çarpanı (dark reveal → aydınlık): göz adaptasyonunun üzerine biner.
-  const _cineExpMul = CINE.active ? (CINE.exp || 1) : 1;
   // GÖZ ADAPTASYONU — kamera pozlaması (karanlık→parlak geçişlerde yumuşak)
   if (SETTINGS.atmoEye !== false) {
     const envLum = 0.10 + 0.90*dayF;
@@ -14742,10 +14638,10 @@ function updateAtmosphere(dt) {
     const target = clamp(1.27 / (0.42 + lum*0.85), 0.72, 1.10);
     const rate = target < eyeAdapt ? 2.6 : 1.0;          // parlakta göz kısma, karanlıkta açma daha yavaş
     eyeAdapt += (target - eyeAdapt) * (1 - Math.exp(-dt*rate));
-    renderer.toneMappingExposure = 1.05 * eyeAdapt * _cineExpMul;
+    renderer.toneMappingExposure = 1.05 * eyeAdapt;
   } else {
     eyeAdapt += (1 - eyeAdapt) * (1 - Math.exp(-dt*3.0));
-    renderer.toneMappingExposure = 1.05 * _cineExpMul;
+    renderer.toneMappingExposure = 1.05;
   }
 }
 
@@ -15090,6 +14986,8 @@ function animate() {
   const _cpu0 = performance.now();                     // CPU ana-thread süresi ölçümü başlar
   const _perfOn = SETTINGS.perfPanel === true;         // granular ölçümler yalnız panel açıkken
   updateMoneyAnim(dt);                                // kasa sayacı (menüde de akar)
+  // Ana menü profil satırları (kaptan/prestij/dünya/son kayıt) — 3 Hz, ucuz
+  if (menuOpen) { mmProfT += dt; if (mmProfT >= 0.34) { mmProfT = 0; updateMenuProfile(); } }
   if (SETTINGS.fps) updateFPS(dt);
   updateEnvironment(dt);
   updateShip(dt);
@@ -15107,8 +15005,8 @@ function animate() {
     try { document.exitPointerLock(); } catch (_) {}
   }
   if (menuOpen || miniG || digG || sharkG || harborOpen || krakenActive) updateMenuCamera(dt);
-  else { if (CINE.active) _cineExit(); updateCamera(dt); }
-  // Kamera mod geçiş köprüsü (oyun ↔ menü sinematiği): yumuşak harman, ani sıçrama yok.
+  else updateCamera(dt);
+  // Kamera mod geçiş köprüsü (oyun ↔ menü): yumuşak harman, ani sıçrama yok.
   if (CAMBLEND.active && !GFXW.lockCam) _applyCamBlend(dt);
   // Grafik geçişi sürerken kamera dondurulur → eski/yeni kare birebir hizalı (gerçek karşılaştırma).
   if (GFXW.active && GFXW.lockCam) _gfxApplyFrozenPose();
@@ -15199,7 +15097,7 @@ water.position.set(camera.position.x, 0, camera.position.z);
   if (repairJob) updateRepair(dt);                    // limanda süreli tamir + çekiç animasyonu
   if (rescueJob) updateRescue(dt);                    // kurtarma: limana götürme bekleme çubuğu
   if (sandbox) updateSandbox(dt);                     // sandbox: doğan modelleri canlı tut
-  if (marketDirty) { marketDirty = false; if (harborOpen) renderHarbor(); renderRadio(); }
+  if (marketDirty) { marketDirty = false; if (harborOpen) renderHarbor(); }
   if (!paused) {                                     // menüde HUD/görev taraması yapılmaz
     if (_perfOn) { const _t = performance.now(); updateHUD(dt); PERF.hudMs = performance.now() - _t; }
     else updateHUD(dt);
@@ -15286,40 +15184,17 @@ GLB = {
   },
 
   _ui() {
-    if (this._el) return;
-    const el = document.createElement('div'); el.id = 'glbLoad';
-    el.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9999;' +
-      'min-width:290px;max-width:82vw;background:rgba(9,18,28,.86);color:#eaf4ff;' +
-      'font:12px/1.45 Manrope,system-ui,sans-serif;border:1px solid rgba(120,200,255,.34);' +
-      'border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.45);' +
-      'backdrop-filter:blur(8px);transition:opacity .5s;pointer-events:none;';
-    el.innerHTML = '<div style="display:flex;justify-content:space-between;gap:14px;margin-bottom:6px">' +
-      '<b style="font-weight:700;letter-spacing:.02em">🧩 3D Modeller</b><span id="glbLoadPct">0%</span></div>' +
-      '<div style="height:7px;background:rgba(255,255,255,.14);border-radius:6px;overflow:hidden">' +
-      '<i id="glbLoadBar" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#2fa8ff,#37e0b0);transition:width .2s"></i></div>' +
-      '<div id="glbLoadTxt" style="margin-top:6px;opacity:.82">Başlıyor…</div>';
-    document.body.appendChild(el);
-    this._el = el;
+    // Yükleme göstergesi artık tam ekran #loadingScreen'dedir (aşağıdaki LoadingScreen).
+    // Eski alt köşe paneli kaldırıldı → ek DOM oluşturulmaz.
   },
   _progress(p) {
-    const el = this._el; if (!el) return;
-    const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-    const bar = el.querySelector('#glbLoadBar'), pc = el.querySelector('#glbLoadPct'), tx = el.querySelector('#glbLoadTxt');
-    if (bar) bar.style.width = pct + '%';
-    if (pc) pc.textContent = pct + '%';
-    const short = String(p.key || '').replace(/^(pirate|nature)\./, '');
-    if (tx) tx.textContent = p.done + ' / ' + p.total + ' · ' + short + (p.failed && p.failed.length ? '  ·  ⚠ ' + p.failed.length + ' hata' : '');
+    // İlerleme doğrudan tam ekran yükleme katmanına aktarılır.
+    try { if (window.__lsOnGlbProgress) window.__lsOnGlbProgress(p); } catch (_) {}
   },
   _finishUI(hardFail) {
-    const el = this._el; if (!el) return;
-    const st = this.am ? this.am.getStats() : { ready: 0, failed: 0 };
-    const tx = el.querySelector('#glbLoadTxt'), bar = el.querySelector('#glbLoadBar'), pc = el.querySelector('#glbLoadPct');
-    if (bar) bar.style.width = '100%';
-    if (pc) pc.textContent = hardFail ? '!' : '100%';
-    if (tx) tx.textContent = hardFail
-      ? '⚠️ GLB yüklenemedi — prosedürel modeller kullanılıyor'
-      : '✅ ' + st.ready + ' model hazır' + (st.failed ? ' · ⚠ ' + st.failed + ' hata' : '');
-    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => { try { el.remove(); } catch (_) {} this._el = null; }, 700); }, hardFail ? 3200 : 1600);
+    // Tam ekran yükleme katmanı, TÜM işler (GLB + fotoğraflar) bitince kapanır;
+    // GLB alt adımı burada ek bir iş yapmaz.
+    if (hardFail) { try { console.warn('[GLB] Yükleme başarısız — prosedürel modeller kullanılıyor'); } catch (_) {} }
   },
 
 setQualityMode(v) {
@@ -16128,8 +16003,98 @@ window.__glbShipInfo = (i) => {
     detailOnGLB: !!(st.glb && m.gfxDetail && st.glb.getObjectByName('Denizcilik detayları') === m.gfxDetail),
     groupChildren: m.group.children.length };
 };
-GLB.boot();
+/* ============================================================
+   YÜKLEME EKRANI DENETLEYİCİSİ (tam ekran, dönen mm-emblem)
+   ------------------------------------------------------------
+   Oyunun TÜM varlıkları (3D modeller + detaylar, kart fotoğrafları,
+   yazı tipleri) yüklenip son bir kare çizilene kadar #loadingScreen
+   açık kalır. Amblem CSS ile 90°'lik adımlarla sürekli döner.
+   ============================================================ */
+const LoadingScreen = (() => {
+  const root = document.getElementById('loadingScreen');
+  const bar = document.getElementById('lsBar');
+  const txt = document.getElementById('lsTxt');
+  const state = { glb: 0, img: 0, imgTotal: 0, text: 'Yükleniyor…', done: false };
+  function paint() {
+    if (!root || state.done) return;
+    const imgFrac = state.imgTotal ? (state.img / state.imgTotal) : 0;
+    const frac = clamp(state.glb * 0.62 + imgFrac * 0.33 + 0.05, 0, 1);
+    if (bar) bar.style.width = (frac * 100).toFixed(1) + '%';
+    if (txt && state.text) txt.textContent = state.text;
+  }
+  function setText(t) { if (t) state.text = t; paint(); }
+  function setGlb(p) {
+    const total = Math.max(1, p.total || 1);
+    state.glb = clamp((p.done || 0) / total, 0, 1);
+    const short = String(p.key || '').replace(/^(pirate|nature)\./, '');
+    state.text = '🧩 3D Modeller yükleniyor · ' + (p.done || 0) + ' / ' + (p.total || 0) + (short ? ' · ' + short : '');
+    paint();
+  }
+  function setImg(done, total) {
+    state.img = done; state.imgTotal = total || 0;
+    state.text = '🖼️ Kart görselleri yükleniyor · ' + done + ' / ' + (total || 0);
+    paint();
+  }
+  function finish() {
+    if (state.done) return;
+    state.done = true;
+    if (bar) bar.style.width = '100%';
+    if (txt) txt.textContent = 'Hazır!';
+    const veil = document.getElementById('mmVeil');
+    if (veil) veil.classList.add('go');
+    if (root) {
+      root.classList.add('done');
+      root.style.pointerEvents = 'none';          // geçiş gecikse bile tıklamayı asla engellemez
+      setTimeout(() => { try { root.remove(); } catch (_) {} }, 950);
+    }
+  }
+  return { setText, setGlb, setImg, finish, isDone: () => state.done };
+})();
+window.__lsOnGlbProgress = (p) => { try { LoadingScreen.setGlb(p); } catch (_) {} };
+
+/* Kart fotoğrafları: manifest + TÜM PNG'ler önden yüklenir (yükleme ekranı bitmeden). */
+async function preloadCardPhotos() {
+  try { await photoManifestPromise; } catch (_) {}
+  const urls = Object.values(photoManifest).filter(v => typeof v === 'string' && v);
+  const total = urls.length;
+  if (!total) { LoadingScreen.setImg(0, 0); return; }
+  LoadingScreen.setImg(0, total);
+  let idx = 0, done = 0;
+  const CONC = 6;
+  const worker = async () => {
+    while (idx < urls.length) {
+      const u = urls[idx++];
+      await new Promise(res => { const im = new Image(); im.onload = im.onerror = () => res(); im.src = u; });
+      done++;
+      LoadingScreen.setImg(done, total);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONC, total) }, worker));
+}
+
+/* Açılış sırası: yazı tipleri → 3D modeller (+ detaylar / dekor) → kart fotoğrafları
+   → son kareler → yükleme ekranı kapanır (mmVeil ışık geçişi başlar). */
+(async () => {
+  try {
+    LoadingScreen.setText('🔤 Yazı tipleri hazırlanıyor…');
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3000))]);   // ağ gecikirse bekleme
+    }
+  } catch (_) {}
+  try { LoadingScreen.setText('🧩 3D modeller hazırlanıyor…'); await GLB.boot(); }
+  catch (e) { try { console.warn('[GLB] boot:', e && e.message); } catch (_) {} }
+  try { await preloadCardPhotos(); } catch (_) {}
+  try { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); } catch (_) {}
+  LoadingScreen.finish();
+})();
 animate();
+/* GamePass "Hazine Sıfırlama" düğmesi tıklaması */
+{ const _trb = document.getElementById('treasureResetBtn');
+  if (_trb) _trb.addEventListener('click', e => {
+    e.preventDefault();
+    try { treasureResetByGamePass(); } catch (err) { try { console.warn('[treasureReset]', err); } catch (_) {} }
+  });
+}
 // Otomatik kayıt: oyun sırasında 60 sn'de bir. JSON.stringify ana iş parçacığını meşgul
 // etmesin diye boşta (idle) zamanda çalışır → oyun akıcı kalır.
 const onIdle = window.requestIdleCallback ? cb => requestIdleCallback(cb, { timeout: 2000 }) : cb => setTimeout(cb, 0);
