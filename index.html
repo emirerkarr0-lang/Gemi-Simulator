@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Açık Deniz — 3D Gemi Oyunu</title>
-<link rel="icon" href="data:,">
+<!-- SEKME SİMGESİ (favicon) — ana menüdeki mm-emblem (pusula amblemi) -->
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="180x180" href="favicon.png">
+<link rel="apple-touch-icon" href="favicon.png">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -154,7 +157,7 @@
 <div id="perfPanel" style="display:none"></div>
 <div id="dockPrompt"></div>
 <div id="modeHud"></div>
-<div id="autoHud"><span class="ah-ico">OTO</span><span class="ah-txt">SEYİR</span><span class="ah-dist" id="ahDist">—</span><button id="ahStop" type="button" title="Durdur">Kapat</button></div>
+<div id="autoHud"><span class="ah-ico">OTO</span><span class="ah-txt">SEYİR</span><span class="ah-dist" id="ahDist">—</span><button id="ahStop" type="button" title="Durdur">X</button></div>
 <!-- ÇOK OYUNCULU göstergesi — yalnız bağlıyken görünür -->
 <div class="hud panel z-10" id="mpHud" style="display:none"><b id="mpHudCount">0</b> kaptan bağlı</div>
 
@@ -203,7 +206,7 @@
       <button type="button" data-sbs="fish">🐟 Balık</button>
     </div>
     <div class="sb-row" id="sbChestRow"></div>
-    <div class="sb-row"><button type="button" data-sbs="clear">🧹 Sahneyi Temizle</button></div>
+    <div class="sb-row"><button type="button" data-sbs="clear">🧹 Temizle</button></div>
     <div class="sb-lbl">Envanter</div>
     <div class="sb-row"><button type="button" id="sbInvAdd">➕ Rastgele Eşya</button><button type="button" id="sbInvClear">🗑 Boşalt</button></div>
     <div class="sb-lbl">Teleport (Liman)</div>
