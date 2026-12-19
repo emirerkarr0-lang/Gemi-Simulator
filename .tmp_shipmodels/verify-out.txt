@@ -1,0 +1,166 @@
+{
+ "ok": true,
+ "errors": 0,
+ "preload": {
+  "loaded": 22,
+  "ms": 55625,
+  "glbReady": 23,
+  "applied": 23,
+  "ships": 23
+ },
+ "player": {
+  "idx": 0,
+  "name": "Korsan Kalyonu",
+  "extVisual": true,
+  "applied": true,
+  "hasGlbChild": true,
+  "glbKey": "fleet.ship.00",
+  "templateLoaded": true,
+  "groupVisible": true,
+  "groupPos": [
+   0,
+   -0.2,
+   0
+  ],
+  "groupScale": [
+   1,
+   1,
+   1
+  ],
+  "visibleBBox": [
+   11.62,
+   17.74,
+   22.86
+  ],
+  "visibleMinY": -1.82,
+  "glbMeshes": 11,
+  "glbVisible": 11,
+  "procMeshes": 34,
+  "procVisible": 0,
+  "glbTris": 43048,
+  "procTris": 0
+ },
+ "legacy": {
+  "idx": 0,
+  "name": "Korsan Kalyonu",
+  "extVisual": false,
+  "applied": false,
+  "hasGlbChild": false,
+  "glbKey": "fleet.ship.00",
+  "templateLoaded": false,
+  "groupVisible": true,
+  "groupPos": [
+   0,
+   -0.2,
+   0
+  ],
+  "groupScale": [
+   1,
+   1,
+   1
+  ],
+  "visibleBBox": [
+   8.74,
+   19.48,
+   21.49
+  ],
+  "visibleMinY": -2.08,
+  "glbMeshes": 0,
+  "glbVisible": 0,
+  "procMeshes": 34,
+  "procVisible": 34,
+  "glbTris": 0,
+  "procTris": 14568
+ },
+ "back": {
+  "idx": 0,
+  "name": "Korsan Kalyonu",
+  "extVisual": true,
+  "applied": true,
+  "hasGlbChild": true,
+  "glbKey": "fleet.ship.00",
+  "templateLoaded": true,
+  "groupVisible": true,
+  "groupPos": [
+   0,
+   -0.32,
+   0
+  ],
+  "groupScale": [
+   1,
+   1,
+   1
+  ],
+  "visibleBBox": [
+   11.96,
+   18.14,
+   23.07
+  ],
+  "visibleMinY": -2.14,
+  "glbMeshes": 11,
+  "glbVisible": 11,
+  "procMeshes": 34,
+  "procVisible": 0,
+  "glbTris": 43048,
+  "procTris": 0
+ },
+ "cards": {
+  "count": 23,
+  "filled": 8,
+  "sample": [
+   {
+    "i": "8",
+    "len": 48998,
+    "kind": "data:image/png;base64,"
+   },
+   {
+    "i": "20",
+    "len": 43786,
+    "kind": "data:image/png;base64,"
+   },
+   {
+    "i": "11",
+    "len": 64866,
+    "kind": "data:image/png;base64,"
+   },
+   {
+    "i": "21",
+    "len": 60286,
+    "kind": "data:image/png;base64,"
+   }
+  ]
+ },
+ "cardsLegacy": {
+  "count": 23,
+  "png": 8,
+  "sample": [
+   {
+    "i": "8",
+    "src": "41/assets/photos/ship8.png"
+   },
+   {
+    "i": "20",
+    "src": "1/assets/photos/ship20.png"
+   },
+   {
+    "i": "11",
+    "src": "1/assets/photos/ship11.png"
+   },
+   {
+    "i": "21",
+    "src": "1/assets/photos/ship21.png"
+   }
+  ]
+ },
+ "settings": {
+  "found": false,
+  "selected": null,
+  "options": [],
+  "note": null
+ },
+ "reload": {
+  "legacy": true,
+  "shipsCat": false,
+  "playerGlb": false
+ }
+}

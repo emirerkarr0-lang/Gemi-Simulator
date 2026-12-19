@@ -445,6 +445,35 @@ function removePeer(id) {
   updateHudCount();
 }
 
+/* Gemi modeli değiştiğinde (eski/yeni model modu veya GLB hazır oldu) eş gemileri
+   YEREL olarak yeniden klonlar. Ağ protokolü değişmez: her oyuncu yalnız KENDİ
+   grafik tercihini görür — bir oyuncunun eski model tercihi diğerlerini etkilemez.
+   shipIdx verilirse yalnız o gemiyi kullanan eşler yenilenir. */
+function refreshPeerShips(shipIdx) {
+  if (!S.deps) return 0;
+  const only = (typeof shipIdx === 'number') ? (shipIdx | 0) : null;
+  let n = 0;
+  for (const peer of S.peers.values()) {
+    if (only !== null && (peer.ship | 0) !== only) continue;
+    try {
+      const g = S.deps.cloneShip(peer.ship | 0);
+      if (!g) continue;
+      const old = peer.group;
+      g.visible = old ? old.visible : false;
+      if (old) { g.position.copy(old.position); g.rotation.copy(old.rotation); }
+      g.rotation.order = 'YXZ';
+      if (old) { try { S.deps.scene.remove(old); } catch (_) {} }
+      S.deps.scene.add(g);
+      peer.group = g;
+      let tagH = peer.tagH || 8;
+      try { const bb = new THREE.Box3().setFromObject(g); tagH = Math.max(5, (bb.max.y - bb.min.y) + 3); } catch (_) {}
+      peer.tagH = tagH;
+      n++;
+    } catch (_) {}
+  }
+  return n;
+}
+
 /* ============================================================
    KARE GÜNCELLEMESİ
    ============================================================ */
@@ -492,6 +521,7 @@ function update(dt) {
     p.group.position.set(p.x, y, p.z);
     const roll = Math.sin(time * 1.4 + p.phase) * 0.02 * (1 + Math.min(1, Math.abs(p.v) * 0.08));
     p.group.rotation.set(0, p.th, roll, 'YXZ');
+    try { if (S.deps.animateShip) S.deps.animateShip(p.group, dt, p.v); } catch (_) {}   // GLB yelken/çark/pervane
     p.tag.position.set(p.x, y + p.tagH, p.z);
     p.group.visible = true; p.tag.visible = true;
   }
@@ -866,6 +896,7 @@ export const MP = {
   connect, requestList, shareWorld,
   treasureTaken, sendTreasureReset, barrelTaken, mapPeers, boardPlayers, sendMoney,
   currentWorldId, stopMP,
+  refreshPeerShips,
   isJoined: () => S.joined,
   isHost: () => S.isHost,
   peerCount: () => S.peers.size,

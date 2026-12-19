@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=32';
 import { SHIP_BUILDERS } from './fleet-models.js?v=3';
-import { MP } from './multiplayer.js?v=9';
+import { MP } from './multiplayer.js?v=10';
 import { Prestige } from './prestige.js?v=1';
 import { GamePass } from './gamepass.js?v=2';
 import { AssetManager } from './asset-manager.js?v=1';
@@ -25,7 +25,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.51.02';
+const GAME_VERSION = '1.52.00';
 
 /* ============================================================
    YARDIMCILAR
@@ -1235,8 +1235,9 @@ function getModel(i) {
     // Süs detayları (korkuluk, halat, el yapımı parçalar) düşük grafikte gizlenir → model maliyeti ↓
     m.gfxDetail = m.group.getObjectByName('Denizcilik detayları') || null;
     if (m.gfxDetail) m.gfxDetail.visible = (typeof SETTINGS === 'undefined' || SETTINGS.modelDetail !== false);   // yalnız 'Gemi Detayları' ayarına bağlı (profil zorlamaz)
-    // Gemi görselleri orijinal prosedürel modellerdir (fleet-models.js). GLB gemi entegrasyonu geri alındı.
+    // Gemi görselleri: aktif grafik ayarına göre prosedürel model veya yeni GLB filo modeli.
     models[i] = m;
+    try { ShipModels.sync(m, i); } catch (_) {}
   }
   return models[i];
 }
@@ -1251,6 +1252,206 @@ window.__fleetDebug = (i) => {
   m.group.traverse(o => { if (o.isMesh && o.geometry) { tm++; const g = o.geometry; tt += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
   return { name: m.name, L: m.L, B: m.B, dY: +m.dY.toFixed(2), minY: +b.min.y.toFixed(2), maxY: +b.max.y.toFixed(2),
     detMeshes: dm, detTris: Math.round(dt), meshes: tm, tris: Math.round(tt) };
+};
+
+/* ============================================================
+   GEMİ MODEL SEÇİMİ — ESKİ PROSEDÜREL ↔ YENİ GLB FİLO
+   ------------------------------------------------------------
+   Ayar: Ayarlar → Grafik → 🧊 3D Modeller → "Eski Gemi Modellerini Kullan"
+     • KAPALI (varsayılan) → her gemi yeni GLB modelini kullanır
+       (manifest rolü: ship.model.<id> → assets/models/ships/fleet-XX-*.glb)
+     • AÇIK                → fleet-models.js prosedürel Three.js modeli
+
+   İki sistem BAĞIMSIZDIR: GLB katmanı prosedürel modelin statik
+   meshlerini yalnızca GİZLER (silmez) → yükseltme parçaları, ışıklar,
+   gövde animasyonları ve prosedürel fallback her an çalışır.
+   Merkezi seçim noktası: getShipModel(id) / cloneShipModel(id).
+   ============================================================ */
+const ShipModels = {
+  _loading: new Map(),
+  _preloadP: null,
+  isLegacy() { return SETTINGS.legacyShipModels === true; },
+  useNew() { return !this.isLegacy(); },
+  count() { return builders.length; },
+  /* Bu gemi için GLB varlık anahtarı (manifest: ship.model.<id>). */
+  assetKey(i) { try { return GLB ? GLB._shipKey(i | 0) : null; } catch (_) { return null; } },
+  assetReady(i) {
+    const k = this.assetKey(i | 0);
+    return !!(k && GLB && GLB.am && GLB.am.template(k));
+  },
+  /* GLB gemi modelini (bir kez) yükler; hazır olunca cb çağrılır. */
+  load(i, cb) {
+    i = i | 0;
+    if (!this.useNew() || this.assetReady(i) || !GLB || !GLB.am) {
+      if (cb) { try { cb(); } catch (_) {} }
+      return Promise.resolve(this.assetReady(i));
+    }
+    let p = this._loading.get(i);
+    if (!p) {
+      p = new Promise((res) => { try { GLB.loadShip(i, () => res(true)); } catch (_) { res(false); } })
+        .then((ok) => { this._loading.delete(i); try { this._assetDone(i); } catch (_) {} return ok; });
+      this._loading.set(i, p);
+    }
+    if (cb) p.then(() => { try { cb(); } catch (_) {} }, () => {});
+    return p;
+  },
+  /* Modeli aktif moda getirir: yeni mod → GLB gövde uygula, eski mod → GLB'yi kaldır.
+     GLB henüz yüklenmediyse prosedürel model görünür kalır (güvenli fallback). */
+  sync(m, idx) {
+    if (!m || !m.group) return;
+    idx = idx | 0;
+    if (!GLB || !GLB.am || !GLB.am.manifest) return;      // GLB sistemi henüz hazır değil
+    if (this.useNew()) {
+      if (this.assetReady(idx)) { try { GLB.applyHull(m, idx); } catch (_) {} }
+      else {
+        try { GLB.removeHull(m); } catch (_) {}
+        this.load(idx, () => { try { GLB.applyHull(m, idx); } catch (_) {} });
+      }
+    } else {
+      try { GLB.removeHull(m); } catch (_) {}
+    }
+  },
+  /* Bu geminin görsel klonu (önizleme / fotoğraf / MP / cutscene). Geometri paylaşılır. */
+  clone(i) {
+    const idx = i | 0;
+    const m = getModel(idx);
+    this.sync(m, idx);
+    return cloneNoLights(m.group);
+  },
+  /* GLB gemi modeli hazır olduğunda canlı yüzeyleri tazele. */
+  _assetDone(i) {
+    const idx = i | 0;
+    try { if (ship && ship.model && (ship.idx | 0) === idx) GLB.applyHull(ship.model, idx); } catch (_) {}
+    try { for (const w of workers) if (w.model && (w.shipIdx | 0) === idx) GLB.applyHull(w.model, idx); } catch (_) {}
+    try { if (typeof MP !== 'undefined' && MP.refreshPeerShips) MP.refreshPeerShips(idx); } catch (_) {}
+    delete photoCache['ship' + idx];                     // kart görseli yeni modelden üretilsin
+    this.refreshCard(idx);
+    this.refreshPreview(idx);
+  },
+  /* Tek kartın görselini yeniler (yalnız ekranda varsa). */
+  refreshCard(i) {
+    let img = null;
+    try { img = document.querySelector('.ship-card[data-i="' + (i | 0) + '"] img'); } catch (_) {}
+    if (!img) return;
+    delete img.dataset.done;
+    try { lazyPhoto(img, 'ship' + (i | 0), () => cloneNoLights(getModel(i | 0).group)); } catch (_) {}
+  },
+  /* Açık 3D önizleme / satın alma cutscene'i bu gemiyi gösteriyorsa yenile. */
+  refreshPreview(i) {
+    const idx = i | 0;
+    try {
+      if (previewGroup && previewGroup.visible && previewObj && menuSel
+        && menuSel.kind === 'ship' && (menuSel.i | 0) === idx) {
+        showPreview(cloneNoLights(getModel(idx).group));
+      }
+    } catch (_) {}
+    try {
+      if (shipBuyCS && (shipBuyCS.idx | 0) === idx) {
+        mountMiniViewer($('scStage'), cloneNoLights(getModel(idx).group), { tour: true });
+      }
+    } catch (_) {}
+  },
+  /* Ekrandaki tüm gemi kartlarını aktif moda göre tazele. */
+  refreshCards() {
+    let cards = [];
+    try { cards = Array.from(document.querySelectorAll('.ship-card')); } catch (_) {}
+    for (const c of cards) {
+      const i = +(c.dataset.i | 0);
+      if (this.useNew() && !this.assetReady(i)) { this.load(i); continue; }   // hazır olunca _assetDone → refreshCard
+      delete photoCache['ship' + i];
+      this.refreshCard(i);
+    }
+  },
+  /* Canlı sahnedeki tüm gemileri (oyuncu, işçi kaptanlar, MP, önizleme) senkronla. */
+  syncLive() {
+    try { for (let i = 0; i < models.length; i++) if (models[i]) this.sync(models[i], i); } catch (_) {}
+    try { if (ship && ship.model) this.sync(ship.model, ship.idx); } catch (_) {}
+    try { for (const w of workers) if (w.model) this.sync(w.model, w.shipIdx | 0); } catch (_) {}
+    try { if (typeof MP !== 'undefined' && MP.refreshPeerShips) MP.refreshPeerShips(); } catch (_) {}
+    try {
+      if (previewGroup && previewGroup.visible && previewObj && menuSel && menuSel.kind === 'ship') {
+        showPreview(cloneNoLights(getModel(menuSel.i | 0).group));
+      }
+    } catch (_) {}
+    try {
+      if (shipBuyCS && typeof mountMiniViewer === 'function') {
+        mountMiniViewer($('scStage'), cloneNoLights(getModel(shipBuyCS.idx | 0).group), { tour: true });
+      }
+    } catch (_) {}
+  },
+  /* Tüm filo GLB'lerini arka planda (sınırlı eşzamanlılıkla) hazırlar. */
+  preloadAll(opts = {}) {
+    if (!this.useNew() || !GLB || !GLB.am) return Promise.resolve(0);
+    if (this._preloadP) return this._preloadP;
+    const queue = [];
+    for (let i = 0; i < this.count(); i++) if (!this.assetReady(i)) queue.push(i);
+    if (!queue.length) return Promise.resolve(0);
+    const conc = Math.max(1, opts.concurrency || 3);
+    let at = 0, done = 0;
+    const worker = async () => {
+      while (at < queue.length) {
+        const i = queue[at++];
+        await this.load(i);
+        done++;
+      }
+    };
+    this._preloadP = Promise.all(Array.from({ length: Math.min(conc, queue.length) }, worker))
+      .then(() => { this._preloadP = null; return done; }, () => { this._preloadP = null; return done; });
+    return this._preloadP;
+  },
+  /* Grafik ayarı değişti: tüm oyun yüzeyini (sahne + kart + önizleme) günceller. */
+  setMode() {
+    const legacy = this.isLegacy();
+    try { if (GLB) GLB.cats.ships = !legacy; } catch (_) {}
+    this.syncLive();
+    // Gemi PNG önbelleği geçersiz: yeni mod → GLB'den anlık render, eski mod → hazır PNG
+    try {
+      for (const k of Object.keys(photoCache)) if (/^ship\d/.test(k) || /^treasure_ship_/.test(k)) delete photoCache[k];
+    } catch (_) {}
+    this.refreshCards();
+    if (legacy) {                                        // eski mod: GLB gemi şablonlarını bellekten bırak
+      this._loading.clear();
+      try { if (GLB && GLB.freeShipAssets) GLB.freeShipAssets(); } catch (_) {}
+    } else {
+      try { this.preloadAll(); } catch (_) {}            // yeni mod: filo arka planda hazırlanır
+    }
+  }
+};
+
+/* ---- MERKEZİ GEMİ MODELİ SEÇİCİSİ ----
+   Aktif grafik ayarına göre geminin görsel modelini döndürür:
+     eski mod açık → prosedürel Three.js modeli (fleet-models.js)
+     kapalı        → yeni GLB filo modeli (prosedürel gövdenin üzerine uygulanır)
+   Dönen nesne getModel() ile aynı sözleşmeye sahiptir (.group, .name, .L, .B…). */
+function getShipModel(id) {
+  const i = id | 0;
+  const m = getModel(i);
+  try { ShipModels.sync(m, i); } catch (_) {}
+  return m;
+}
+/* Aynı seçimin görsel klonu (paylaşılan geometri → ucuz kopya). */
+function cloneShipModel(id) { return ShipModels.clone(id | 0); }
+try { window.getShipModel = getShipModel; } catch (_) {}
+try { window.__shipModels = ShipModels; } catch (_) {}
+/* Tanılama: aktif mod + filo GLB eşleşme durumu (konsol / test). */
+window.__shipModelsDiag = () => {
+  const rows = [];
+  for (let i = 0; i < builders.length; i++) {
+    const key = ShipModels.assetKey(i);
+    const mdl = key && GLB && GLB.am ? GLB.am.getModel(key) : null;
+    rows.push({ id: i, mode: ShipModels.useNew() ? 'glb' : 'legacy', role: 'ship.model.' + i,
+      key, file: mdl ? mdl.file : null, ready: ShipModels.assetReady(i),
+      applied: !!(models[i] && models[i].group && models[i].group.getObjectByName('GLB_HULL')) });
+  }
+  return { legacy: ShipModels.isLegacy(), useNew: ShipModels.useNew(), ships: builders.length,
+    glbReady: rows.filter((r) => r.ready).length, applied: rows.filter((r) => r.applied).length, rows };
+};
+/* Test / araç kancası: gemi model modunu programatik değiştirir (ayar + tüm yüzeyler). */
+window.__setShipModelMode = (legacy, save = false) => {
+  SETTINGS.legacyShipModels = !!legacy;
+  if (save) { try { saveSettings(); } catch (_) {} }
+  try { ShipModels.setMode(); } catch (e) { return 'ERR:' + e.message; }
+  return ShipModels.useNew() ? 'glb' : 'legacy';
 };
 
 /* ============================================================
@@ -3354,6 +3555,7 @@ function selectShip(i) {
   ship.hull = clamp((shipHull[i] && typeof shipHull[i].hull === 'number') ? shipHull[i].hull : ship.hullMax, 0, ship.hullMax);
   shipHull[i] = { hull: ship.hull };
   if (ship.model.gfxDetail) ship.model.gfxDetail.visible = (SETTINGS.modelDetail !== false);   // grafik ayarı yeni gemide de uygulanır
+  try { ShipModels.sync(ship.model, i); } catch (_) {}   // yeni GLB / eski prosedürel görsel (grafik ayarına göre)
   ship.thr = 0; ship.v *= 0.3;
   const nm = $('menuShipName'); if (nm) nm.textContent = ship.model.name;
   applyUpgrades();
@@ -3740,6 +3942,8 @@ function updateShip(dt) {
   m.group.position.set(ship.x,ship.y,ship.z);
   m.group.rotation.set(ship.pitch,ship.th,ship.roll,'YXZ');
   ship.hb = hb;
+  // Yeni GLB filo: yelken/bayrak/dümen/çark/pervane düğümleri (DYN_*) burada animasyonlanır
+  try { GLB.animateParts(m, dt, { v: ship.v, rud: ship.rud }); } catch (_) {}
   // yelken / bayrak animasyonu
   const mag = 0.1*clamp(0.5+ws/12,0.4,1.6);
   const sqf = clamp(wlz/ws,-1,1), fas = Math.tanh(wlx/ws*3);
@@ -7558,7 +7762,18 @@ function lazyPhoto(img, key, buildFn) {
   img._lazyFill = fill;
   _lazyObs.observe(img);
 }
+/* Gemi kartı görseli — aktif model sistemine göre:
+   yeni mod: GLB modeli hazır değilse önce yüklenir, hazır olunca kart görseli
+   o geminin GLB modelinden üretilir (eski prosedürel PNG gösterilmez).
+   eski mod : hazır PNG (yoksa prosedürel modelden anlık render). */
+function shipCardPhoto(img, i) {
+  if (!img) return;
+  if (ShipModels.useNew() && !ShipModels.assetReady(i)) { ShipModels.load(i); return; }
+  delete img.dataset.done;
+  lazyPhoto(img, 'ship' + i, () => cloneNoLights(getModel(i).group));
+}
 function renderShips(body) {
+  try { if (ShipModels.useNew()) ShipModels.preloadAll(); } catch (_) {}   // yeni filo: kart görselleri için GLB'leri hazırla
   SHIP_CATS.forEach(cat => {
     const idxs = [];
     builders.forEach((_, i) => { if ((SHIP_CAT[i] || 'sail') === cat.id) idxs.push(i); });
@@ -7575,12 +7790,12 @@ function renderShips(body) {
       card.className = 'ship-card' + (locked ? ' prestige-locked' : ''); card.dataset.i = i;
       card.innerHTML = `<img alt=""><div class="ship-card-info"><div class="ship-card-name">${getModel(i).name}</div><div class="ship-card-price"></div></div>`
         + (locked ? `<span class="pr-lock-flag">${Prestige.lockText(Prestige.shipReq(i))}</span>` : '');
-      lazyPhoto(card.querySelector('img'), 'ship' + i, () => cloneNoLights(getModel(i).group));
+      shipCardPhoto(card.querySelector('img'), i);
       card.addEventListener('click', () => {
         if (locked) toast('🔒 ' + getModel(i).name + ' — Prestij ' + Prestige.shipReq(i) + ' seviyesinde açılır', 'info', 'sistem');
         if (owned.has(i)) selectShip(i);
         menuSel = { kind:'ship', i };
-        try { if (GLB) GLB.loadShip(i); } catch (_) {}
+        try { ShipModels.load(i); } catch (_) {}      // yeni filo: tıklanan geminin GLB modeli yüklenir
         showPreview(cloneNoLights(getModel(i).group));
         showShipStats(i);                       // özellikler önizlemenin altında görünür
         refreshShipCards(); updateActionBar();
@@ -8227,7 +8442,11 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   seaQ: 'high', seaRefl: true, seaFoam: true, seaShore: true, seaCaustic: true, waveDetail: 'high',
   seaWake: true, seaEnv: false,
   grade: true, wetFX: true, smaa: true,
-  modelDetail: true };
+  modelDetail: true,
+  // ---- GEMİ MODEL SİSTEMİ (Ayarlar → Grafik → 3D Modeller) ----
+  // false (varsayılan): yeni GLB filo modelleri (assets/models/ships/fleet-XX-*.glb)
+  // true              : eski prosedürel Three.js modelleri (fleet-models.js) + eski kart görselleri
+  legacyShipModels: false };
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
 const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
 let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
@@ -8748,6 +8967,16 @@ function _gfxFillDetail(id, host, redraw) {
     P('FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; });
     P('Performans Paneli', [[true,'Göster'],[false,'Gizle']], SETTINGS.perfPanel === true, v => { setPerfPanel(v); });
   } else if (id === 'model3d') {
+    // ---- GEMİ MODEL SİSTEMİ: eski prosedürel ↔ yeni GLB filo (varsayılan: yeni GLB) ----
+    P('Eski Gemi Modellerini Kullan', [[true,'Açık'],[false,'Kapalı']], SETTINGS.legacyShipModels === true, v => {
+      SETTINGS.legacyShipModels = !!v;
+      try { ShipModels.setMode(); } catch (_) {}
+    });
+    const shipNote = document.createElement('div'); shipNote.className = 'gfx-note';
+    shipNote.textContent = 'Yeni GLB gemi modelleri yerine oyunun önceki Three.js modellerini ve görsellerini kullanır. '
+      + 'Kapalıyken bütün gemiler (oyuncu, liman/işçi gemileri, çok oyunculu gemiler ve gemi seçim görselleri) '
+      + 'yeni GLB filo modellerini kullanır.';
+    host.appendChild(shipNote);
     P('3D Model Kalitesi', [['auto','AUTO'],['low','Low'],['medium','Medium'],['high','High'],['ultra','Ultra']], (GLB ? GLB.qualityMode : 'auto'), v => { if (GLB) GLB.setQualityMode(v); });
     P('GLB Çevre Dekorasyonu', [[true,'Açık'],[false,'Kapalı']], (GLB ? GLB.decorEnabled : true), v => { if (GLB) GLB.setDecorEnabled(v); });
     P('3D Adalar (GLB)', [[true,'Açık'],[false,'Kapalı']], (GLB ? GLB.cats.islands : true), v => { if (GLB) GLB.setCat('islands', v); });
@@ -8759,7 +8988,7 @@ function _gfxFillDetail(id, host, redraw) {
     P('3D Deniz Canlıları', [[true,'Açık'],[false,'Kapalı']], false, v => { if (GLB && v) GLB.setCat('creatures', true); });
     P('3D Eşyalar', [[true,'Açık'],[false,'Kapalı']], false, v => { if (GLB && v) GLB.setCat('items', true); });
     const mn = document.createElement('div'); mn.className = 'gfx-note';
-    mn.textContent = 'GLB aktif: Adalar, Limanlar, NPC, Çevre. Gemiler orijinal prosedürel modellerdir (fleet-models.js). Deniz Canlıları / Eşyalar için doğrulanmış set yok — prosedürel fallback çalışır.';
+    mn.textContent = 'GLB aktif: Adalar, Limanlar, NPC, Çevre ve GEMİLER (yeni GLB filo modelleri). Eski prosedürel gemilere dönmek için «Eski Gemi Modellerini Kullan». Deniz Canlıları / Eşyalar için doğrulanmış set yok — prosedürel fallback çalışır.';
     host.appendChild(mn);
   }
 }
@@ -9753,13 +9982,21 @@ try {
     .catch(() => {})
     .finally(() => { photoManifestReady = true; });
 } catch (e) { photoManifestReady = true; }
-// Gemi görselleri YALNIZCA yeni model sürümüyle üretilmiş manifest'ten kullanılır;
-// eski (yanlış) gemi PNG'si gösterilmez → çalışma anında yeni modelden render edilir.
-const FLEET_PHOTO_VER = 2;   // prosedürel filo: hazır gemi PNG'leri kullanılır
+// Gemi görselleri YALNIZCA güncel sürümle üretilmiş manifest'ten kullanılır;
+// eski (yanlış) gemi PNG'si gösterilmez → çalışma anında modelden render edilir.
+// v3: `ship<i>` = YENİ GLB filo PNG'si, `shipLegacy<i>` = eski prosedürel filo PNG'si.
+const FLEET_PHOTO_VER = 3;
 function photoSrc(key) {
   const p = photoManifest[key];
-  if (!p) return null;
-  if (/^ship\d/.test(key) && photoManifest.__fleet !== FLEET_PHOTO_VER) return null;
+  const sm = /^ship(\d+)$/.exec(key);
+  if (sm) {
+    if (photoManifest.__fleet !== FLEET_PHOTO_VER) return null;
+    // Eski prosedürel model modu → prosedürel filo PNG'si (yoksa anlık render).
+    if (typeof ShipModels !== 'undefined' && !ShipModels.useNew()) {
+      return photoManifest['shipLegacy' + sm[1]] || null;
+    }
+    return p || null;        // yeni GLB filo modu → GLB'den üretilmiş hazır PNG
+  }
   return p;
 }
 // Çalışma anında offscreen WebGL render (PNG yoksa yedek yol)
@@ -9800,9 +10037,14 @@ function getPhoto(key, buildFn) {
 }
 // PNG üretici betiği (`tools/generate-photos.mjs`) bu fonksiyonu çağırır: tüm kart
 // görsellerini çalışma anında render edip dataURL olarak döndürür.
-window.__exportCardPhotos = () => {
+window.__exportCardPhotos = (opts = {}) => {
   const out = {};
-  builders.forEach((_, i) => { out['ship' + i] = renderPhotoRT(() => cloneNoLights(getModel(i).group)); });
+  /* Gemi fotoğrafları: aktif grafik modelinden (GLB ya da prosedürel) render edilir.
+     opts.prefix  → anahtar ön eki (varsayılan 'ship'; eski filo için 'shipLegacy')
+     opts.shipsOnly → yalnız gemi fotoğrafları (diğer kart aileleri atlanır) */
+  const prefix = typeof opts.prefix === 'string' ? opts.prefix : 'ship';
+  builders.forEach((_, i) => { out[prefix + i] = renderPhotoRT(() => cloneNoLights(getModel(i).group)); });
+  if (opts.shipsOnly) return out;
   RODS.forEach((_, i) => { out['rod' + i] = renderPhotoRT(() => buildRodModel(i)); });
   PADDLES.forEach((_, i) => { out['paddle' + i] = renderPhotoRT(() => buildPaddleModel(i)); });
   Object.keys(UPGRADES).forEach(k => { out['upg' + k] = renderPhotoRT(() => buildUpgModel(k)); });
@@ -10833,6 +11075,7 @@ function spawnWorkerModel(w) {
   m._hasDetail = det;
   m.gfxDetail = m.group.getObjectByName('Denizcilik detayları') || null;
   if (m.gfxDetail) m.gfxDetail.visible = det;
+  try { ShipModels.sync(m, idx); } catch (_) {}   // işçi kaptan gemisi de aktif model sistemini kullanır
   m.group.position.set(w.x, 0, w.z);
   scene.add(m.group);
   w.model = m;
@@ -11174,6 +11417,7 @@ function updateWorkers(dt) {
       const m = w.model;
       m.group.position.set(w.x, waveH(w.x, w.z, T) * 0.55, w.z);
       m.group.rotation.set(0, w.th, Math.sin(T * 0.9 + w.id) * 0.02, 'YXZ');
+      try { GLB.animateParts(m, dt, { v: w.v }); } catch (_) {}   // GLB yelken/çark/pervane
     }
   }
   workerSeparate();
@@ -14290,7 +14534,8 @@ MP.init({
   getTime: () => T,
   getLocal: () => ({ x: ship.x, z: ship.z, th: ship.th, v: ship.v, idx: ship.idx, hull: ship.hull, hullMax: ship.hullMax,
     money: sandbox ? 0 : (money | 0), tr: stats.treasure | 0, ft: tourney.my | 0 }),
-  cloneShip: (i) => cloneNoLights(getModel(i).group),
+  cloneShip: (i) => cloneShipModel(i),           // aktif grafik ayarına göre (GLB / prosedürel)
+  animateShip: (group, dt, v) => { try { GLB.animateParts(group, dt, { v }); } catch (_) {} },   // eş gemi dinamik parçaları
   shipName: (i) => { try { const m = getModel(i); return m ? m.name : ''; } catch (e) { return ''; } },
   shipCount: () => builders.length,
   getSeed: () => activeWorld ? (activeWorld.seed >>> 0) : 0,
@@ -15152,7 +15397,8 @@ water.position.set(camera.position.x, 0, camera.position.z);
 GLB = {
   qualityMode: 'auto', tierIdx: 2, tier: 'high', decorEnabled: true, built: false,
   // Kategori anahtarları: kapalı kategori → prosedürel/güvenli fallback, oyun sistemi çalışır.
-  cats: { ships: false, islands: true, ports: true, creatures: false, items: false, environment: true, npc: true },
+  // ships: "Eski Gemi Modellerini Kullan" ayarı kapalıyken (varsayılan) AÇIK → yeni GLB filo.
+  cats: { ships: SETTINGS.legacyShipModels !== true, islands: true, ports: true, creatures: false, items: false, environment: true, npc: true },
   animQuality: 'high', farDetail: 'high', _animAcc: 0,
   am: null, group: null, islandItems: [], harborGroups: [], _cullItems: [],
   _warm: 0, _lowT: 0, _highT: 0, _cooldown: 0, _n: 0, _t: 0, _hidden: false,
@@ -15172,7 +15418,7 @@ GLB = {
   async boot() {
     this._ui();
     try {
-      this.am = new AssetManager({ manifestUrl: 'assets/manifests/assets.json?v=7' });
+      this.am = new AssetManager({ manifestUrl: 'assets/manifests/assets.json?v=8' });
       await this.am.init();
     } catch (e) {
       console.warn('[GLB] Manifest yüklenemedi → prosedürel fallback:', e.message);
@@ -15181,6 +15427,9 @@ GLB = {
     await this.am.preloadRoles(this._ROLES, { concurrency: 6, onProgress: (p) => this._progress(p) });
     this._finishUI(false);
     if (activeWorld) { try { this.decorateWorld(); } catch (e) { console.warn('[GLB] decorate:', e.message); } }
+    // Gemi model sistemi: ayar yeni GLB filo modundaysa canlı gemiler senkronlanır
+    // (oyuncu gemisi + işçi kaptanlar + MP). Modeller talep üzerine yüklenir.
+    try { ShipModels.syncLive(); } catch (_) {}
   },
 
   _ui() {
@@ -15216,6 +15465,14 @@ setQualityMode(v) {
     }
     this.cats[key] = !!on;
     if (this.am && this.am.manifest && this.decorEnabled) { try { this.decorateWorld(); } catch (_) {} }
+  },
+  /* Gemi model sistemi anahtarı (Ayarlar → 3D Modeller → "Eski Gemi Modellerini Kullan").
+     true  → yeni GLB filo gövdeleri uygulanır; false → prosedürel modeller korunur. */
+  setShipsEnabled(on) {
+    const v = !!on;
+    if (this.cats.ships === v) return;
+    this.cats.ships = v;
+    try { this.reapplyShips(); } catch (_) {}
   },
   setAnimQuality(v) { this.animQuality = (['low', 'medium', 'high'].indexOf(v) >= 0) ? v : 'high'; },
   setFarDetail(v) { this.farDetail = (['low', 'medium', 'high'].indexOf(v) >= 0) ? v : 'high'; this._applyDetailVis(); },
@@ -15746,6 +16003,7 @@ GLB.removeHull = function (m) {
   if (st.glb && st.glb.parent) st.glb.parent.remove(st.glb);
   if (st.origDetail) { m.gfxDetail = st.origDetail; st.origDetail.visible = (SETTINGS.modelDetail !== false); }
   m.__extVisual = false;
+  if (m.group) m.group.__glbDyn = null;
   this._hullState.set(m, {});
   if (this._extState) this._extState.set(m, {});
 };
@@ -15790,19 +16048,28 @@ GLB._applyExternal = function (m, idx, key, tpl) {
   if (!this.cats.ships) { this.removeHull(m); return; }
   const st0 = this._extState.get(m);
   if (st0 && st0.applied && st0.glb && st0.glb.parent === m.group) return;
-  const norm = this._extNorm(tpl);
+  const role = this.am.getRole('ship.model.' + idx);
+  /* meta.unit: model OYUN ÖLÇEĞİNDE export edilmiş (1 birim = 1 m, pruva +Z,
+     pivot su hattı merkezli) → ölçek/yön/su hattı normalizasyonu YAPILMAZ. */
+  const unit = !!(role && role.meta && role.meta.unit);
+  const norm = unit ? null : this._extNorm(tpl);
   // Hem boy (L) hem genişlik (B) hedefine oturt (plan düzleminde hafif ölçek farkı olabilir).
   const L = m.L || 12, B = m.B || 5;
-  let sx, sz;
-  if (norm.longX) { sx = L / norm.sizeX; sz = B / norm.sizeZ; }
-  else { sx = B / norm.sizeX; sz = L / norm.sizeZ; }
-  const sy = (sx + sz) / 2;
+  let sx = 1, sy = 1, sz = 1, yaw = 0;
+  if (!unit) {
+    if (norm.longX) { sx = L / norm.sizeX; sz = B / norm.sizeZ; }
+    else { sx = B / norm.sizeX; sz = L / norm.sizeZ; }
+    sy = (sx + sz) / 2;
+    yaw = norm.yaw;
+  }
   const holder = new THREE.Group();
   const clone = tpl.group.clone(true);
-  clone.position.x -= norm.cx; clone.position.z -= norm.cz;
-  clone.position.y = -norm.minY - 0.22 * norm.sizeY;
+  if (!unit) {
+    clone.position.x -= norm.cx; clone.position.z -= norm.cz;
+    clone.position.y = -norm.minY - 0.22 * norm.sizeY;
+  }
   holder.add(clone);
-  holder.rotation.y = norm.yaw;
+  holder.rotation.y = yaw;
   holder.scale.set(sx, sy, sz);
   holder.name = 'GLB_HULL';
   holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -15816,6 +16083,7 @@ GLB._applyExternal = function (m, idx, key, tpl) {
   const origDetail = m.gfxDetail;
   m.gfxDetail = null;                       // dış modelde ayrı detay grubu yok
   m.__extVisual = true;
+  m.group.__glbDyn = null;                  // dinamik parça önbelleği tazelenecek
   const st = { applied: true, glb: holder, hidden, origDetail: origDetail || null, ext: true };
   this._extState.set(m, st);
   this._hullState.set(m, st);
@@ -15841,6 +16109,111 @@ GLB.loadAllShips = async function () {
     out.push({ i, ready: !!(this.am && this.am.template(this._shipKey(i))) });
   }
   return out;
+};
+
+/* ===== GLB DİNAMİK PARÇA ANİMASYONU =====
+   Filoyu üreten `tools/fleet-forge.js`, hareket eden parçaları statik gövdeye
+   karıştırmaz; her biri kendi pivotlu düğümünde export edilir:
+     DYN_SAIL_*    yelkenler (seren/pivot üst kenar)  → rüzgâr/hızla salınım
+     DYN_FLAG_*    bayraklar (direk tepesi pivot)     → dalgalanma
+     DYN_WHEEL     dümen çarkı (göbek pivot)          → dümen açısıyla döner
+     DYN_RUDDER*   dümen (hücum kenarı pivot)         → dümen açısıyla Y döner
+     DYN_PADDLE_*  yan çark (göbek pivot)             → hıza göre X döner
+     DYN_PROP_*    pervane (göbek pivot)              → hıza göre Z döner
+   Düğümler model başına BİR kez toplanır (kök nesnede önbellek) → kare başına traverse yok. */
+GLB._collectDyn = function (root) {
+  let d = root.__glbDyn;
+  if (d) return d;
+  d = { sails: [], flags: [], wheels: [], rudders: [], paddles: [], props: [] };
+  root.traverse((o) => {
+    const n = o.name || '';
+    if (n.indexOf('DYN_') !== 0) return;
+    if (n.indexOf('DYN_SAIL') === 0) d.sails.push(o);
+    else if (n.indexOf('DYN_FLAG') === 0) d.flags.push(o);
+    else if (n === 'DYN_WHEEL') d.wheels.push(o);
+    else if (n.indexOf('DYN_RUDDER') === 0) d.rudders.push(o);
+    else if (n.indexOf('DYN_PADDLE') === 0) d.paddles.push(o);
+    else if (n.indexOf('DYN_PROP') === 0) d.props.push(o);
+  });
+  for (let i = 0; i < d.sails.length; i++) {
+    const u = d.sails[i].userData;
+    u.dynPhY = (i * 1.73) % 6.283185307;   // salınım fazları (dt ile biriktirilir)
+    u.dynPhX = (i * 2.61) % 6.283185307;
+  }
+  for (let i = 0; i < d.flags.length; i++) d.flags[i].userData.dynPhY = (i * 2.31) % 6.283185307;
+  for (const p of d.paddles) p.userData.dynSpin = 0;
+  for (const p of d.props) p.userData.dynSpin = 0;
+  root.__glbDyn = d;
+  return d;
+};
+/* Model nesnesi (m) veya doğrudan bir grup (MP/eş gemi klonu) verilebilir. */
+GLB.animateParts = function (m, dt, opt) {
+  const root = (m && m.isObject3D) ? m : (m && m.group);
+  if (!root || !(dt > 0)) return;
+  const d = this._collectDyn(root);
+  if (!d.sails.length && !d.flags.length && !d.wheels.length && !d.rudders.length
+    && !d.paddles.length && !d.props.length) return;
+  opt = opt || {};
+  const v = +opt.v || 0, spd = Math.abs(v);
+  const rud = clamp(+opt.rud || 0, -1, 1);
+  const wind = (typeof cur !== 'undefined' && cur && typeof cur.wind === 'number') ? cur.wind : 4;
+  const TAU = 6.283185307;
+  /* Yelkenler: rüzgâr + hız → gözle görülür ama abartısız salınım.
+     Fazlar `dt` ile BİRİKTİRİLİR (T×frekans DEĞİL): rüzgâr/hız değiştiğinde
+     faz sıçramaz → yelken titremez, akıcı salınır. */
+  if (d.sails.length) {
+    const amp = 0.018 + Math.min(0.05, spd * 0.004) + Math.min(0.03, wind * 0.004);
+    const stepY = dt * (0.85 + wind * 0.05);
+    const stepX = dt * (1.6 + spd * 0.08);
+    for (const s of d.sails) {
+      const u = s.userData;
+      u.dynPhY = ((u.dynPhY || 0) + stepY) % TAU;
+      u.dynPhX = ((u.dynPhX || 0) + stepX) % TAU;
+      s.rotation.y = Math.sin(u.dynPhY) * amp;
+      s.rotation.x = Math.sin(u.dynPhX) * amp * 0.45;
+    }
+  }
+  // Bayraklar: rüzgârla dalgalanma (faz yine dt ile biriktirilir)
+  if (d.flags.length) {
+    const amp = 0.10 + Math.min(0.16, wind * 0.02);
+    const step = dt * (2.1 + wind * 0.11);
+    for (const f of d.flags) {
+      const u = f.userData;
+      u.dynPhY = ((u.dynPhY || 0) + step) % TAU;
+      f.rotation.y = Math.sin(u.dynPhY) * amp;
+    }
+  }
+  // Dümen çarkı + dümen: dümen açısıyla orantılı
+  if (d.wheels.length) for (const w of d.wheels) w.rotation.z = -rud * 1.3;
+  if (d.rudders.length) for (const r of d.rudders) r.rotation.y = -rud * 0.5;
+  // Yan çarklar (buharlı vapur): tekne hızıyla döner (geri viteste ters)
+  if (d.paddles.length) {
+    const w = dt * (0.55 + spd * 0.55) * (v >= 0 ? 1 : -1);
+    for (const p of d.paddles) { p.userData.dynSpin = (p.userData.dynSpin || 0) + w; p.rotation.x = p.userData.dynSpin; }
+  }
+  // Pervaneler: hızla artan devir
+  if (d.props.length) {
+    const w = dt * (3 + spd * 2.2) * (v >= 0 ? 1 : -1);
+    for (const p of d.props) { p.userData.dynSpin = (p.userData.dynSpin || 0) + w; p.rotation.z = p.userData.dynSpin; }
+  }
+};
+
+/* Eski model moduna geçilince GLB filo şablonlarını bellekten bırakır (dispose).
+   Yeni moda dönülürse modeller talep üzerine yeniden yüklenir (AssetManager cache).
+   Sahnedeki klonlar geometri/malzemeyi paylaştığından dispose ÖNCESİ tüm gemi
+   gövdeleri kaldırılmış olmalıdır (ShipModels.setMode → syncLive → removeHull). */
+GLB.freeShipAssets = function () {
+  if (!this.am) return 0;
+  let n = 0;
+  try {
+    for (let i = 0; i < 32; i++) {
+      const k = 'fleet.ship.' + String(i).padStart(2, '0');
+      if (this.am.template(k)) { this.am.dispose(k); n++; }
+    }
+  } catch (_) {}
+  this._extState = new WeakMap();
+  this._hullState = new WeakMap();
+  return n;
 };
 
 /* Performans/tanılama: renderer sayaçları. */
@@ -16055,7 +16428,16 @@ window.__lsOnGlbProgress = (p) => { try { LoadingScreen.setGlb(p); } catch (_) {
 /* Kart fotoğrafları: manifest + TÜM PNG'ler önden yüklenir (yükleme ekranı bitmeden). */
 async function preloadCardPhotos() {
   try { await photoManifestPromise; } catch (_) {}
-  const urls = Object.values(photoManifest).filter(v => typeof v === 'string' && v);
+  /* Gemi PNG'lerinin iki seti var (yeni GLB / eski prosedürel); önden yüklemede
+     yalnız aktif model moduna ait set yüklenir (boşa indirme olmaz). */
+  const legacyMode = (typeof ShipModels !== 'undefined') && !ShipModels.useNew();
+  const urls = [];
+  for (const [k, v] of Object.entries(photoManifest)) {
+    if (typeof v !== 'string' || !v) continue;
+    if (/^shipLegacy\d+$/.test(k) && !legacyMode) continue;
+    if (/^ship\d+$/.test(k) && legacyMode) continue;
+    urls.push(v);
+  }
   const total = urls.length;
   if (!total) { LoadingScreen.setImg(0, 0); return; }
   LoadingScreen.setImg(0, total);

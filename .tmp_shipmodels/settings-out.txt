@@ -1,0 +1,168 @@
+{
+ "settingsMenu": [
+  "ÔùÇ Geri",
+  "Grafikler & Atmosfer",
+  "Kontroller",
+  "Ses Ayarlar─▒",
+  "Kurtarma",
+  "┼Şimdi Kaydet"
+ ],
+ "gfxCats": [
+  "­şîèDeniz & DalgaÔÇ║",
+  "­şÆíI┼ş─▒k & G├ÂlgeÔÇ║",
+  "­şğ▒Doku & MalzemeÔÇ║",
+  "­şğè3D ModellerÔÇ║",
+  "­şîàAtmosferÔÇ║",
+  "ÔÜíPerformansÔÇ║"
+ ],
+ "rows": {
+  "rows": [
+   {
+    "t": "Kalite Profili",
+    "sel": "Dahili GPU",
+    "opts": [
+     "Performans",
+     "Dengeli",
+     "Y├╝ksek",
+     "Ultra",
+     "Dahili GPU",
+     "├ûzel"
+    ]
+   },
+   {
+    "t": "Grafik Kalitesi",
+    "sel": "Orta",
+    "opts": [
+     "D├╝┼ş├╝k",
+     "Orta",
+     "Y├╝ksek"
+    ]
+   },
+   {
+    "t": "├ç├Âz├╝n├╝rl├╝k ├ûl├ğe─şi",
+    "sel": null,
+    "opts": [
+     "50%",
+     "75%",
+     "100%",
+     "125%"
+    ]
+   },
+   {
+    "t": "Kenar Yumu┼şatma (AA)",
+    "sel": "Kapal─▒",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "Eski Gemi Modellerini Kullan",
+    "sel": "Kapal─▒",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "3D Model Kalitesi",
+    "sel": "AUTO",
+    "opts": [
+     "AUTO",
+     "Low",
+     "Medium",
+     "High",
+     "Ultra"
+    ]
+   },
+   {
+    "t": "GLB ├çevre Dekorasyonu",
+    "sel": "A├ğ─▒k",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "3D Adalar (GLB)",
+    "sel": "A├ğ─▒k",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "3D Limanlar (GLB)",
+    "sel": "A├ğ─▒k",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "3D NPC (GLB)",
+    "sel": "A├ğ─▒k",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "3D ├çevre Detay─▒",
+    "sel": "A├ğ─▒k",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "Animasyon Kalitesi",
+    "sel": "High",
+    "opts": [
+     "Low",
+     "Medium",
+     "High"
+    ]
+   },
+   {
+    "t": "Uzak Model Detay─▒",
+    "sel": "High",
+    "opts": [
+     "Low",
+     "Medium",
+     "High"
+    ]
+   },
+   {
+    "t": "3D Deniz Canl─▒lar─▒",
+    "sel": "Kapal─▒",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   },
+   {
+    "t": "3D E┼şyalar",
+    "sel": "Kapal─▒",
+    "opts": [
+     "A├ğ─▒k",
+     "Kapal─▒"
+    ]
+   }
+  ],
+  "note": "Yeni GLB gemi modelleri yerine oyunun ├Ânceki Three.js modellerini ve g├Ârsellerini kullan─▒r. Kapal─▒yken b├╝t├╝n gemiler (oyuncu, liman/i┼ş├ği gemileri, ├ğok oyunculu gemiler ve gemi se├ğim g├Ârselleri) yeni GLB filo modellerini kullan─▒r."
+ },
+ "clicked": "t─▒kland─▒",
+ "afterClick": {
+  "legacySetting": true,
+  "shipsCat": false,
+  "diagLegacy": true,
+  "selected": "A├ğ─▒k"
+ },
+ "backToNew": {
+  "legacySetting": false,
+  "shipsCat": true,
+  "legacy": false
+ },
+ "errors": []
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- FİLO GLB DERLEYİCİSİ (tarayıcı tarafı) — tools/build-fleet-glb.mjs tarafından açılır.
+     forge.js ile gemiyi kurar, GLTFExporter ile GLB üretir ve istatistikleri döndürür. -->
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Fleet GLB Builder</title>
+<script type="importmap">
+{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}
+</script>
+<style>html,body{margin:0;background:#0b0f14;color:#cfd8e3;font:13px system-ui}</style>
+</head>
+<body>
+<canvas id="cv" width="640" height="460"></canvas>
+<script type="module">
+import * as T from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { build } from './fleet-forge.js';
+
+const toB64 = (buf) => new Promise((res, rej) => {
+  const fr = new FileReader();
+  fr.onload = () => { const s = String(fr.result || ''); const i = s.indexOf(','); res(i >= 0 ? s.slice(i + 1) : ''); };
+  fr.onerror = rej;
+  fr.readAsDataURL(new Blob([buf]));
+});
+
+function stats(root) {
+  let tris = 0, meshes = 0;
+  const names = [];
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (o.name) names.push(o.name);
+    if (o.isMesh && o.geometry) {
+      meshes++;
+      const g = o.geometry;
+      tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    }
+  });
+  const box = new T.Box3().setFromObject(root);
+  const size = box.getSize(new T.Vector3());
+  const r3 = (v) => Math.round(v * 100) / 100;
+  return {
+    tris: Math.round(tris), meshes, names,
+    bbox: {
+      min: [r3(box.min.x), r3(box.min.y), r3(box.min.z)],
+      max: [r3(box.max.x), r3(box.max.y), r3(box.max.z)],
+      size: [r3(size.x), r3(size.y), r3(size.z)],
+    },
+  };
+}
+
+window.__buildFleetGlb = async (ship) => {
+  const group = build(ship);
+  const before = stats(group);
+  const bytes = await new GLTFExporter().parseAsync(group, { binary: true });
+  const b64 = await toB64(bytes);
+  // Geri yükleme doğrulaması: üretilen GLB gerçekten açılıyor mu?
+  const gltf = await new GLTFLoader().parseAsync(bytes.slice(0), '');
+  const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+  const after = stats(scene);
+  return { b64, bytes: bytes.byteLength, before, after,
+    images: (gltf.parser && gltf.parser.json && (gltf.parser.json.images || []).length) || 0,
+    animations: (gltf.animations || []).length };
+};
+window.__fleetReady = true;
+</script>
+</body>
+</html>

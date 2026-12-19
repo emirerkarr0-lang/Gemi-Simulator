@@ -45,9 +45,9 @@
     }
   },
   "counts": {
-    "models": 190,
-    "roles": 47,
-    "missing": 5,
+    "models": 213,
+    "roles": 70,
+    "missing": 4,
     "embeddedTextures": 119,
     "failed": 0
   },
@@ -1631,6 +1631,443 @@
       "bytes": 167232,
       "embeddedTexture": false,
       "animated": true
+    },
+    "fleet.ship.00": {
+      "file": "assets/models/ships/fleet-00-galleon.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 0,
+      "shipName": "Korsan Kalyonu",
+      "hull": {
+        "L": 17,
+        "B": 5.2,
+        "kind": "sail",
+        "prestige": 0
+      },
+      "triangles": 43048,
+      "bytes": 3779472,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.01": {
+      "file": "assets/models/ships/fleet-01-sloop.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 1,
+      "shipName": "Yelkenli Yat",
+      "hull": {
+        "L": 10.5,
+        "B": 3.1,
+        "kind": "sail",
+        "prestige": 0
+      },
+      "triangles": 15000,
+      "bytes": 1989224,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.02": {
+      "file": "assets/models/ships/fleet-02-freighter.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 2,
+      "shipName": "Yük Gemisi",
+      "hull": {
+        "L": 21,
+        "B": 5.6,
+        "kind": "engine",
+        "prestige": 0
+      },
+      "triangles": 22884,
+      "bytes": 2020580,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.03": {
+      "file": "assets/models/ships/fleet-03-tugboat.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 3,
+      "shipName": "Römorkör",
+      "hull": {
+        "L": 12,
+        "B": 4.4,
+        "kind": "engine",
+        "prestige": 0
+      },
+      "triangles": 24520,
+      "bytes": 1939420,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.04": {
+      "file": "assets/models/ships/fleet-04-catamaran.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 4,
+      "shipName": "Katamaran",
+      "hull": {
+        "L": 13,
+        "B": 6,
+        "kind": "sail",
+        "prestige": 1
+      },
+      "triangles": 24556,
+      "bytes": 2476108,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.05": {
+      "file": "assets/models/ships/fleet-05-yacht.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 5,
+      "shipName": "Lüks Yat",
+      "hull": {
+        "L": 17.5,
+        "B": 4.8,
+        "kind": "engine",
+        "prestige": 1
+      },
+      "triangles": 20788,
+      "bytes": 1870808,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.06": {
+      "file": "assets/models/ships/fleet-06-fishing-boat.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 6,
+      "shipName": "Balıkçı Teknesi",
+      "hull": {
+        "L": 12.5,
+        "B": 3.9,
+        "kind": "engine",
+        "prestige": 0
+      },
+      "triangles": 22580,
+      "bytes": 1874520,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.07": {
+      "file": "assets/models/ships/fleet-07-paddle-steamer.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 7,
+      "shipName": "Buharlı Vapur",
+      "hull": {
+        "L": 26,
+        "B": 6.4,
+        "kind": "engine",
+        "prestige": 0
+      },
+      "triangles": 23452,
+      "bytes": 2021104,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.08": {
+      "file": "assets/models/ships/fleet-08-speedboat.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 8,
+      "shipName": "Yarış Teknesi",
+      "hull": {
+        "L": 11,
+        "B": 2.9,
+        "kind": "engine",
+        "prestige": 1
+      },
+      "triangles": 6620,
+      "bytes": 1223064,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.09": {
+      "file": "assets/models/ships/fleet-09-frigate.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 9,
+      "shipName": "Yelkenli Firkateyn",
+      "hull": {
+        "L": 28,
+        "B": 7.4,
+        "kind": "sail",
+        "prestige": 2
+      },
+      "triangles": 41816,
+      "bytes": 3347640,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.10": {
+      "file": "assets/models/ships/fleet-10-patrol-boat.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 10,
+      "shipName": "Hücumbot",
+      "hull": {
+        "L": 14,
+        "B": 3.6,
+        "kind": "engine",
+        "prestige": 1
+      },
+      "triangles": 19220,
+      "bytes": 1778692,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.11": {
+      "file": "assets/models/ships/fleet-11-speed-catamaran.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 11,
+      "shipName": "Sürat Katamaranı",
+      "hull": {
+        "L": 15,
+        "B": 5.6,
+        "kind": "engine",
+        "prestige": 2
+      },
+      "triangles": 11656,
+      "bytes": 1431864,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.12": {
+      "file": "assets/models/ships/fleet-12-container-ship.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 12,
+      "shipName": "Konteyner Gemisi",
+      "hull": {
+        "L": 30,
+        "B": 8,
+        "kind": "engine",
+        "prestige": 2
+      },
+      "triangles": 25628,
+      "bytes": 2215620,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.13": {
+      "file": "assets/models/ships/fleet-13-oil-tanker.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 13,
+      "shipName": "Petrol Tankeri",
+      "hull": {
+        "L": 32,
+        "B": 8.4,
+        "kind": "engine",
+        "prestige": 3
+      },
+      "triangles": 25020,
+      "bytes": 1952224,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.14": {
+      "file": "assets/models/ships/fleet-14-ferry.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 14,
+      "shipName": "Yolcu Feribotu",
+      "hull": {
+        "L": 24,
+        "B": 6.6,
+        "kind": "engine",
+        "prestige": 1
+      },
+      "triangles": 22396,
+      "bytes": 1949984,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.15": {
+      "file": "assets/models/ships/fleet-15-trawler.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 15,
+      "shipName": "Trol Teknesi",
+      "hull": {
+        "L": 18,
+        "B": 5,
+        "kind": "engine",
+        "prestige": 0
+      },
+      "triangles": 23220,
+      "bytes": 1911604,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.16": {
+      "file": "assets/models/ships/fleet-16-gulet.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 16,
+      "shipName": "Ahşap Gulet",
+      "hull": {
+        "L": 18,
+        "B": 4.6,
+        "kind": "sail",
+        "prestige": 0
+      },
+      "triangles": 21264,
+      "bytes": 2296040,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.17": {
+      "file": "assets/models/ships/fleet-17-trimaran.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 17,
+      "shipName": "Trimaran",
+      "hull": {
+        "L": 16,
+        "B": 6,
+        "kind": "sail",
+        "prestige": 3
+      },
+      "triangles": 34352,
+      "bytes": 2962860,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.18": {
+      "file": "assets/models/ships/fleet-18-destroyer.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 18,
+      "shipName": "Savaş Firkateyni",
+      "hull": {
+        "L": 34,
+        "B": 8.6,
+        "kind": "engine",
+        "prestige": 3
+      },
+      "triangles": 20200,
+      "bytes": 1829504,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.19": {
+      "file": "assets/models/ships/fleet-19-mega-yacht.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 19,
+      "shipName": "Mega Yat",
+      "hull": {
+        "L": 28,
+        "B": 6.4,
+        "kind": "engine",
+        "prestige": 4
+      },
+      "triangles": 24452,
+      "bytes": 2068080,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.20": {
+      "file": "assets/models/ships/fleet-20-jet-speed.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 20,
+      "shipName": "Jet Sürat 900",
+      "hull": {
+        "L": 11,
+        "B": 2.9,
+        "kind": "engine",
+        "prestige": 1
+      },
+      "triangles": 6360,
+      "bytes": 1207484,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.21": {
+      "file": "assets/models/ships/fleet-21-storm-catamaran.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 21,
+      "shipName": "Fırtına Katamaranı",
+      "hull": {
+        "L": 15,
+        "B": 5.6,
+        "kind": "engine",
+        "prestige": 2
+      },
+      "triangles": 12076,
+      "bytes": 1442312,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
+    },
+    "fleet.ship.22": {
+      "file": "assets/models/ships/fleet-22-royal-pearl.glb",
+      "category": "ships",
+      "source": "Project Fleet (redesign)",
+      "license": "Project-owned",
+      "shipId": 22,
+      "shipName": "Kraliyet İncisi",
+      "hull": {
+        "L": 28,
+        "B": 6.4,
+        "kind": "engine",
+        "prestige": 5
+      },
+      "triangles": 27024,
+      "bytes": 2198948,
+      "embeddedTexture": true,
+      "unit": "game",
+      "animations": 0
     }
   },
   "roles": {
@@ -2386,6 +2823,443 @@
         "ultra": "chars.walk"
       },
       "note": "animasyonlu (walk)"
+    },
+    "ship.model.0": {
+      "id": "ship.model.0",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.00"
+      ],
+      "lods": {
+        "low": "fleet.ship.00",
+        "medium": "fleet.ship.00",
+        "high": "fleet.ship.00",
+        "ultra": "fleet.ship.00"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 0
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.1": {
+      "id": "ship.model.1",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.01"
+      ],
+      "lods": {
+        "low": "fleet.ship.01",
+        "medium": "fleet.ship.01",
+        "high": "fleet.ship.01",
+        "ultra": "fleet.ship.01"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 1
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.2": {
+      "id": "ship.model.2",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.02"
+      ],
+      "lods": {
+        "low": "fleet.ship.02",
+        "medium": "fleet.ship.02",
+        "high": "fleet.ship.02",
+        "ultra": "fleet.ship.02"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 2
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.3": {
+      "id": "ship.model.3",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.03"
+      ],
+      "lods": {
+        "low": "fleet.ship.03",
+        "medium": "fleet.ship.03",
+        "high": "fleet.ship.03",
+        "ultra": "fleet.ship.03"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 3
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.4": {
+      "id": "ship.model.4",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.04"
+      ],
+      "lods": {
+        "low": "fleet.ship.04",
+        "medium": "fleet.ship.04",
+        "high": "fleet.ship.04",
+        "ultra": "fleet.ship.04"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 4
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.5": {
+      "id": "ship.model.5",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.05"
+      ],
+      "lods": {
+        "low": "fleet.ship.05",
+        "medium": "fleet.ship.05",
+        "high": "fleet.ship.05",
+        "ultra": "fleet.ship.05"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 5
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.6": {
+      "id": "ship.model.6",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.06"
+      ],
+      "lods": {
+        "low": "fleet.ship.06",
+        "medium": "fleet.ship.06",
+        "high": "fleet.ship.06",
+        "ultra": "fleet.ship.06"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 6
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.7": {
+      "id": "ship.model.7",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.07"
+      ],
+      "lods": {
+        "low": "fleet.ship.07",
+        "medium": "fleet.ship.07",
+        "high": "fleet.ship.07",
+        "ultra": "fleet.ship.07"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 7
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.8": {
+      "id": "ship.model.8",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.08"
+      ],
+      "lods": {
+        "low": "fleet.ship.08",
+        "medium": "fleet.ship.08",
+        "high": "fleet.ship.08",
+        "ultra": "fleet.ship.08"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 8
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.9": {
+      "id": "ship.model.9",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.09"
+      ],
+      "lods": {
+        "low": "fleet.ship.09",
+        "medium": "fleet.ship.09",
+        "high": "fleet.ship.09",
+        "ultra": "fleet.ship.09"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 9
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.10": {
+      "id": "ship.model.10",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.10"
+      ],
+      "lods": {
+        "low": "fleet.ship.10",
+        "medium": "fleet.ship.10",
+        "high": "fleet.ship.10",
+        "ultra": "fleet.ship.10"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 10
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.11": {
+      "id": "ship.model.11",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.11"
+      ],
+      "lods": {
+        "low": "fleet.ship.11",
+        "medium": "fleet.ship.11",
+        "high": "fleet.ship.11",
+        "ultra": "fleet.ship.11"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 11
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.12": {
+      "id": "ship.model.12",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.12"
+      ],
+      "lods": {
+        "low": "fleet.ship.12",
+        "medium": "fleet.ship.12",
+        "high": "fleet.ship.12",
+        "ultra": "fleet.ship.12"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 12
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.13": {
+      "id": "ship.model.13",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.13"
+      ],
+      "lods": {
+        "low": "fleet.ship.13",
+        "medium": "fleet.ship.13",
+        "high": "fleet.ship.13",
+        "ultra": "fleet.ship.13"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 13
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.14": {
+      "id": "ship.model.14",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.14"
+      ],
+      "lods": {
+        "low": "fleet.ship.14",
+        "medium": "fleet.ship.14",
+        "high": "fleet.ship.14",
+        "ultra": "fleet.ship.14"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 14
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.15": {
+      "id": "ship.model.15",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.15"
+      ],
+      "lods": {
+        "low": "fleet.ship.15",
+        "medium": "fleet.ship.15",
+        "high": "fleet.ship.15",
+        "ultra": "fleet.ship.15"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 15
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.16": {
+      "id": "ship.model.16",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.16"
+      ],
+      "lods": {
+        "low": "fleet.ship.16",
+        "medium": "fleet.ship.16",
+        "high": "fleet.ship.16",
+        "ultra": "fleet.ship.16"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 16
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.17": {
+      "id": "ship.model.17",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.17"
+      ],
+      "lods": {
+        "low": "fleet.ship.17",
+        "medium": "fleet.ship.17",
+        "high": "fleet.ship.17",
+        "ultra": "fleet.ship.17"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 17
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.18": {
+      "id": "ship.model.18",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.18"
+      ],
+      "lods": {
+        "low": "fleet.ship.18",
+        "medium": "fleet.ship.18",
+        "high": "fleet.ship.18",
+        "ultra": "fleet.ship.18"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 18
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.19": {
+      "id": "ship.model.19",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.19"
+      ],
+      "lods": {
+        "low": "fleet.ship.19",
+        "medium": "fleet.ship.19",
+        "high": "fleet.ship.19",
+        "ultra": "fleet.ship.19"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 19
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.20": {
+      "id": "ship.model.20",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.20"
+      ],
+      "lods": {
+        "low": "fleet.ship.20",
+        "medium": "fleet.ship.20",
+        "high": "fleet.ship.20",
+        "ultra": "fleet.ship.20"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 20
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.21": {
+      "id": "ship.model.21",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.21"
+      ],
+      "lods": {
+        "low": "fleet.ship.21",
+        "medium": "fleet.ship.21",
+        "high": "fleet.ship.21",
+        "ultra": "fleet.ship.21"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 21
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
+    },
+    "ship.model.22": {
+      "id": "ship.model.22",
+      "category": "ship",
+      "variants": [
+        "fleet.ship.22"
+      ],
+      "lods": {
+        "low": "fleet.ship.22",
+        "medium": "fleet.ship.22",
+        "high": "fleet.ship.22",
+        "ultra": "fleet.ship.22"
+      },
+      "meta": {
+        "ext": true,
+        "unit": true,
+        "shipId": 22
+      },
+      "note": "Yeni GLB filo modeli — oyun ölçeğinde (L×B), pruva +Z, pivot su hattı merkezli."
     }
   },
   "missing": [
@@ -2412,12 +3286,6 @@
       "category": "fish",
       "status": "missing",
       "reason": "Yalnız 2 statik balık GLB (survival fish/fish-large) var; tür çeşitliliği + yüzme animasyonlu okul balıkları için lisansı doğrulanmış 3D set sağlanamadı. Okul balıkları prosedürel animasyonlu instancing olarak korunuyor."
-    },
-    {
-      "id": "ship.semireal.<0-23>",
-      "category": "ship",
-      "status": "missing",
-      "reason": "Filo orijinal prosedürel modellerle (fleet-models.js) çalışır; dış GLB gemi entegrasyonu kullanıcı isteğiyle geri alındı."
     }
   ],
   "failed": []

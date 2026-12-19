@@ -1,0 +1,790 @@
+{
+ "version": "v1.52.00",
+ "mode": false,
+ "manifest": [
+  {
+   "i": 0,
+   "key": "fleet.ship.00",
+   "file": "assets/models/ships/fleet-00-galleon.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 0
+   }
+  },
+  {
+   "i": 1,
+   "key": "fleet.ship.01",
+   "file": "assets/models/ships/fleet-01-sloop.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 1
+   }
+  },
+  {
+   "i": 2,
+   "key": "fleet.ship.02",
+   "file": "assets/models/ships/fleet-02-freighter.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 2
+   }
+  },
+  {
+   "i": 3,
+   "key": "fleet.ship.03",
+   "file": "assets/models/ships/fleet-03-tugboat.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 3
+   }
+  },
+  {
+   "i": 4,
+   "key": "fleet.ship.04",
+   "file": "assets/models/ships/fleet-04-catamaran.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 4
+   }
+  },
+  {
+   "i": 5,
+   "key": "fleet.ship.05",
+   "file": "assets/models/ships/fleet-05-yacht.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 5
+   }
+  },
+  {
+   "i": 6,
+   "key": "fleet.ship.06",
+   "file": "assets/models/ships/fleet-06-fishing-boat.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 6
+   }
+  },
+  {
+   "i": 7,
+   "key": "fleet.ship.07",
+   "file": "assets/models/ships/fleet-07-paddle-steamer.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 7
+   }
+  },
+  {
+   "i": 8,
+   "key": "fleet.ship.08",
+   "file": "assets/models/ships/fleet-08-speedboat.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 8
+   }
+  },
+  {
+   "i": 9,
+   "key": "fleet.ship.09",
+   "file": "assets/models/ships/fleet-09-frigate.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 9
+   }
+  },
+  {
+   "i": 10,
+   "key": "fleet.ship.10",
+   "file": "assets/models/ships/fleet-10-patrol-boat.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 10
+   }
+  },
+  {
+   "i": 11,
+   "key": "fleet.ship.11",
+   "file": "assets/models/ships/fleet-11-speed-catamaran.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 11
+   }
+  },
+  {
+   "i": 12,
+   "key": "fleet.ship.12",
+   "file": "assets/models/ships/fleet-12-container-ship.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 12
+   }
+  },
+  {
+   "i": 13,
+   "key": "fleet.ship.13",
+   "file": "assets/models/ships/fleet-13-oil-tanker.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 13
+   }
+  },
+  {
+   "i": 14,
+   "key": "fleet.ship.14",
+   "file": "assets/models/ships/fleet-14-ferry.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 14
+   }
+  },
+  {
+   "i": 15,
+   "key": "fleet.ship.15",
+   "file": "assets/models/ships/fleet-15-trawler.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 15
+   }
+  },
+  {
+   "i": 16,
+   "key": "fleet.ship.16",
+   "file": "assets/models/ships/fleet-16-gulet.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 16
+   }
+  },
+  {
+   "i": 17,
+   "key": "fleet.ship.17",
+   "file": "assets/models/ships/fleet-17-trimaran.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 17
+   }
+  },
+  {
+   "i": 18,
+   "key": "fleet.ship.18",
+   "file": "assets/models/ships/fleet-18-destroyer.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 18
+   }
+  },
+  {
+   "i": 19,
+   "key": "fleet.ship.19",
+   "file": "assets/models/ships/fleet-19-mega-yacht.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 19
+   }
+  },
+  {
+   "i": 20,
+   "key": "fleet.ship.20",
+   "file": "assets/models/ships/fleet-20-jet-speed.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 20
+   }
+  },
+  {
+   "i": 21,
+   "key": "fleet.ship.21",
+   "file": "assets/models/ships/fleet-21-storm-catamaran.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 21
+   }
+  },
+  {
+   "i": 22,
+   "key": "fleet.ship.22",
+   "file": "assets/models/ships/fleet-22-royal-pearl.glb",
+   "meta": {
+    "ext": true,
+    "unit": true,
+    "shipId": 22
+   }
+  }
+ ],
+ "preload": {
+  "loaded": 22,
+  "ms": 55625,
+  "glbReady": 23,
+  "applied": 23,
+  "ships": 23
+ },
+ "geo": [
+  {
+   "i": 0,
+   "name": "Korsan Kalyonu",
+   "L": 17,
+   "B": 5.2,
+   "tris": 43048,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    7.49,
+    17.56,
+    21.65
+   ],
+   "hasGLB": true,
+   "hidden": 34
+  },
+  {
+   "i": 1,
+   "name": "Yelkenli Yat",
+   "L": 10.5,
+   "B": 3.1,
+   "tris": 15000,
+   "meshes": 13,
+   "mats": 13,
+   "size": [
+    3.16,
+    10.7,
+    10.71
+   ],
+   "hasGLB": true,
+   "hidden": 20
+  },
+  {
+   "i": 2,
+   "name": "Yük Gemisi",
+   "L": 21,
+   "B": 5.6,
+   "tris": 22884,
+   "meshes": 13,
+   "mats": 13,
+   "size": [
+    5.71,
+    10.09,
+    21.47
+   ],
+   "hasGLB": true,
+   "hidden": 32
+  },
+  {
+   "i": 3,
+   "name": "Römorkör",
+   "L": 12,
+   "B": 4.4,
+   "tris": 24520,
+   "meshes": 10,
+   "mats": 10,
+   "size": [
+    4.63,
+    6.37,
+    12.28
+   ],
+   "hasGLB": true,
+   "hidden": 21
+  },
+  {
+   "i": 4,
+   "name": "Katamaran",
+   "L": 13,
+   "B": 6,
+   "tris": 24556,
+   "meshes": 13,
+   "mats": 13,
+   "size": [
+    6.07,
+    12.09,
+    13.25
+   ],
+   "hasGLB": true,
+   "hidden": 20
+  },
+  {
+   "i": 5,
+   "name": "Lüks Yat",
+   "L": 17.5,
+   "B": 4.8,
+   "tris": 20788,
+   "meshes": 10,
+   "mats": 10,
+   "size": [
+    4.89,
+    6.69,
+    18.31
+   ],
+   "hasGLB": true,
+   "hidden": 18
+  },
+  {
+   "i": 6,
+   "name": "Balıkçı Teknesi",
+   "L": 12.5,
+   "B": 3.9,
+   "tris": 22580,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    3.97,
+    6.16,
+    12.77
+   ],
+   "hasGLB": true,
+   "hidden": 23
+  },
+  {
+   "i": 7,
+   "name": "Buharlı Vapur",
+   "L": 26,
+   "B": 6.4,
+   "tris": 23452,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    7.7,
+    11.79,
+    26.51
+   ],
+   "hasGLB": true,
+   "hidden": 31
+  },
+  {
+   "i": 8,
+   "name": "Yarış Teknesi",
+   "L": 11,
+   "B": 2.9,
+   "tris": 6620,
+   "meshes": 9,
+   "mats": 9,
+   "size": [
+    2.96,
+    1.53,
+    11.39
+   ],
+   "hasGLB": true,
+   "hidden": 18
+  },
+  {
+   "i": 9,
+   "name": "Yelkenli Firkateyn",
+   "L": 28,
+   "B": 7.4,
+   "tris": 41816,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    12.34,
+    28.07,
+    37.46
+   ],
+   "hasGLB": true,
+   "hidden": 36
+  },
+  {
+   "i": 10,
+   "name": "Hücumbot",
+   "L": 14,
+   "B": 3.6,
+   "tris": 19220,
+   "meshes": 10,
+   "mats": 10,
+   "size": [
+    3.68,
+    4.94,
+    14.27
+   ],
+   "hasGLB": true,
+   "hidden": 23
+  },
+  {
+   "i": 11,
+   "name": "Sürat Katamaranı",
+   "L": 15,
+   "B": 5.6,
+   "tris": 11656,
+   "meshes": 9,
+   "mats": 9,
+   "size": [
+    5.68,
+    2.5,
+    15.53
+   ],
+   "hasGLB": true,
+   "hidden": 22
+  },
+  {
+   "i": 12,
+   "name": "Konteyner Gemisi",
+   "L": 30,
+   "B": 8,
+   "tris": 25628,
+   "meshes": 13,
+   "mats": 13,
+   "size": [
+    8.16,
+    14.18,
+    30.69
+   ],
+   "hasGLB": true,
+   "hidden": 33
+  },
+  {
+   "i": 13,
+   "name": "Petrol Tankeri",
+   "L": 32,
+   "B": 8.4,
+   "tris": 25020,
+   "meshes": 9,
+   "mats": 9,
+   "size": [
+    8.57,
+    14.98,
+    32.76
+   ],
+   "hasGLB": true,
+   "hidden": 28
+  },
+  {
+   "i": 14,
+   "name": "Yolcu Feribotu",
+   "L": 24,
+   "B": 6.6,
+   "tris": 22396,
+   "meshes": 10,
+   "mats": 10,
+   "size": [
+    6.73,
+    11.42,
+    24.51
+   ],
+   "hasGLB": true,
+   "hidden": 29
+  },
+  {
+   "i": 15,
+   "name": "Trol Teknesi",
+   "L": 18,
+   "B": 5,
+   "tris": 23220,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    7.33,
+    9.18,
+    18.4
+   ],
+   "hasGLB": true,
+   "hidden": 26
+  },
+  {
+   "i": 16,
+   "name": "Ahşap Gulet",
+   "L": 18,
+   "B": 4.6,
+   "tris": 21264,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    4.83,
+    15.26,
+    18.42
+   ],
+   "hasGLB": true,
+   "hidden": 15
+  },
+  {
+   "i": 17,
+   "name": "Trimaran",
+   "L": 16,
+   "B": 6,
+   "tris": 34352,
+   "meshes": 13,
+   "mats": 13,
+   "size": [
+    6.09,
+    18.55,
+    17.02
+   ],
+   "hasGLB": true,
+   "hidden": 22
+  },
+  {
+   "i": 18,
+   "name": "Savaş Firkateyni",
+   "L": 34,
+   "B": 8.6,
+   "tris": 20200,
+   "meshes": 10,
+   "mats": 10,
+   "size": [
+    8.78,
+    18.38,
+    34.69
+   ],
+   "hasGLB": true,
+   "hidden": 28
+  },
+  {
+   "i": 19,
+   "name": "Mega Yat",
+   "L": 28,
+   "B": 6.4,
+   "tris": 24452,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    7.58,
+    12.98,
+    28.56
+   ],
+   "hasGLB": true,
+   "hidden": 31
+  },
+  {
+   "i": 20,
+   "name": "Jet Sürat 900",
+   "L": 11,
+   "B": 2.9,
+   "tris": 6360,
+   "meshes": 8,
+   "mats": 8,
+   "size": [
+    2.96,
+    1.57,
+    11.39
+   ],
+   "hasGLB": true,
+   "hidden": 18
+  },
+  {
+   "i": 21,
+   "name": "Fırtına Katamaranı",
+   "L": 15,
+   "B": 5.6,
+   "tris": 12076,
+   "meshes": 8,
+   "mats": 8,
+   "size": [
+    5.68,
+    2.29,
+    15.52
+   ],
+   "hasGLB": true,
+   "hidden": 26
+  },
+  {
+   "i": 22,
+   "name": "Kraliyet İncisi",
+   "L": 28,
+   "B": 6.4,
+   "tris": 27024,
+   "meshes": 11,
+   "mats": 11,
+   "size": [
+    7.21,
+    14.24,
+    28.57
+   ],
+   "hasGLB": true,
+   "hidden": 36
+  }
+ ],
+ "playerShip": {
+  "idx": 0,
+  "name": "Korsan Kalyonu",
+  "extVisual": true,
+  "applied": true,
+  "hasGlbChild": true,
+  "glbKey": "fleet.ship.00",
+  "templateLoaded": true,
+  "groupVisible": true,
+  "groupPos": [
+   0,
+   -0.2,
+   0
+  ],
+  "groupScale": [
+   1,
+   1,
+   1
+  ],
+  "visibleBBox": [
+   11.62,
+   17.74,
+   22.86
+  ],
+  "visibleMinY": -1.82,
+  "glbMeshes": 11,
+  "glbVisible": 11,
+  "procMeshes": 34,
+  "procVisible": 0,
+  "glbTris": 43048,
+  "procTris": 0
+ },
+ "diagNew": {
+  "legacy": false,
+  "glbReady": 23,
+  "applied": 23
+ },
+ "shotErrors": [
+  "01-new-mode-scene.png: page.screenshot: Timeout 90000ms exceeded.\nCall log:\n\u001b[2m  - taking page screenshot\u001b[22m\n\u001b[2m  - waiting for fonts to load...\u001b[22m\n\u001b[2m  - fonts loaded\u001b[22m\n"
+ ],
+ "switchLegacy": "legacy",
+ "playerShipLegacy": {
+  "idx": 0,
+  "name": "Korsan Kalyonu",
+  "extVisual": false,
+  "applied": false,
+  "hasGlbChild": false,
+  "glbKey": "fleet.ship.00",
+  "templateLoaded": false,
+  "groupVisible": true,
+  "groupPos": [
+   0,
+   -0.2,
+   0
+  ],
+  "groupScale": [
+   1,
+   1,
+   1
+  ],
+  "visibleBBox": [
+   8.74,
+   19.48,
+   21.49
+  ],
+  "visibleMinY": -2.08,
+  "glbMeshes": 0,
+  "glbVisible": 0,
+  "procMeshes": 34,
+  "procVisible": 34,
+  "glbTris": 0,
+  "procTris": 14568
+ },
+ "diagLegacy": {
+  "legacy": true,
+  "glbReady": 0,
+  "applied": 0,
+  "templates": 0
+ },
+ "storage": {
+  "legacyShipModels": true
+ },
+ "switchBack": "glb",
+ "playerShipBack": {
+  "idx": 0,
+  "name": "Korsan Kalyonu",
+  "extVisual": true,
+  "applied": true,
+  "hasGlbChild": true,
+  "glbKey": "fleet.ship.00",
+  "templateLoaded": true,
+  "groupVisible": true,
+  "groupPos": [
+   0,
+   -0.32,
+   0
+  ],
+  "groupScale": [
+   1,
+   1,
+   1
+  ],
+  "visibleBBox": [
+   11.96,
+   18.14,
+   23.07
+  ],
+  "visibleMinY": -2.14,
+  "glbMeshes": 11,
+  "glbVisible": 11,
+  "procMeshes": 34,
+  "procVisible": 0,
+  "glbTris": 43048,
+  "procTris": 0
+ },
+ "cards": {
+  "count": 23,
+  "filled": 8,
+  "sample": [
+   {
+    "i": "8",
+    "len": 48998,
+    "kind": "data:image/png;base64,"
+   },
+   {
+    "i": "20",
+    "len": 43786,
+    "kind": "data:image/png;base64,"
+   },
+   {
+    "i": "11",
+    "len": 64866,
+    "kind": "data:image/png;base64,"
+   },
+   {
+    "i": "21",
+    "len": 60286,
+    "kind": "data:image/png;base64,"
+   }
+  ]
+ },
+ "switchLegacy2": "legacy",
+ "cardsLegacy": {
+  "count": 23,
+  "png": 8,
+  "sample": [
+   {
+    "i": "8",
+    "src": "41/assets/photos/ship8.png"
+   },
+   {
+    "i": "20",
+    "src": "1/assets/photos/ship20.png"
+   },
+   {
+    "i": "11",
+    "src": "1/assets/photos/ship11.png"
+   },
+   {
+    "i": "21",
+    "src": "1/assets/photos/ship21.png"
+   }
+  ]
+ },
+ "settingsRow": {
+  "found": false,
+  "selected": null,
+  "options": [],
+  "note": null
+ },
+ "afterReload": {
+  "legacy": true,
+  "shipsCat": false,
+  "playerGlb": false
+ },
+ "errors": [],
+ "warns": []
+}

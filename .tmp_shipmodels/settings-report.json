@@ -1,0 +1,168 @@
+{
+ "settingsMenu": [
+  "◀ Geri",
+  "Grafikler & Atmosfer",
+  "Kontroller",
+  "Ses Ayarları",
+  "Kurtarma",
+  "Şimdi Kaydet"
+ ],
+ "gfxCats": [
+  "🌊Deniz & Dalga›",
+  "💡Işık & Gölge›",
+  "🧱Doku & Malzeme›",
+  "🧊3D Modeller›",
+  "🌅Atmosfer›",
+  "⚡Performans›"
+ ],
+ "rows": {
+  "rows": [
+   {
+    "t": "Kalite Profili",
+    "sel": "Dahili GPU",
+    "opts": [
+     "Performans",
+     "Dengeli",
+     "Yüksek",
+     "Ultra",
+     "Dahili GPU",
+     "Özel"
+    ]
+   },
+   {
+    "t": "Grafik Kalitesi",
+    "sel": "Orta",
+    "opts": [
+     "Düşük",
+     "Orta",
+     "Yüksek"
+    ]
+   },
+   {
+    "t": "Çözünürlük Ölçeği",
+    "sel": null,
+    "opts": [
+     "50%",
+     "75%",
+     "100%",
+     "125%"
+    ]
+   },
+   {
+    "t": "Kenar Yumuşatma (AA)",
+    "sel": "Kapalı",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "Eski Gemi Modellerini Kullan",
+    "sel": "Kapalı",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "3D Model Kalitesi",
+    "sel": "AUTO",
+    "opts": [
+     "AUTO",
+     "Low",
+     "Medium",
+     "High",
+     "Ultra"
+    ]
+   },
+   {
+    "t": "GLB Çevre Dekorasyonu",
+    "sel": "Açık",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "3D Adalar (GLB)",
+    "sel": "Açık",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "3D Limanlar (GLB)",
+    "sel": "Açık",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "3D NPC (GLB)",
+    "sel": "Açık",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "3D Çevre Detayı",
+    "sel": "Açık",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "Animasyon Kalitesi",
+    "sel": "High",
+    "opts": [
+     "Low",
+     "Medium",
+     "High"
+    ]
+   },
+   {
+    "t": "Uzak Model Detayı",
+    "sel": "High",
+    "opts": [
+     "Low",
+     "Medium",
+     "High"
+    ]
+   },
+   {
+    "t": "3D Deniz Canlıları",
+    "sel": "Kapalı",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   },
+   {
+    "t": "3D Eşyalar",
+    "sel": "Kapalı",
+    "opts": [
+     "Açık",
+     "Kapalı"
+    ]
+   }
+  ],
+  "note": "Yeni GLB gemi modelleri yerine oyunun önceki Three.js modellerini ve görsellerini kullanır. Kapalıyken bütün gemiler (oyuncu, liman/işçi gemileri, çok oyunculu gemiler ve gemi seçim görselleri) yeni GLB filo modellerini kullanır."
+ },
+ "clicked": "tıklandı",
+ "afterClick": {
+  "legacySetting": true,
+  "shipsCat": false,
+  "diagLegacy": true,
+  "selected": "Açık"
+ },
+ "backToNew": {
+  "legacySetting": false,
+  "shipsCat": true,
+  "legacy": false
+ },
+ "errors": []
+}

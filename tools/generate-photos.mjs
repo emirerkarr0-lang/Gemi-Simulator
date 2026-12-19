@@ -21,9 +21,16 @@
  *
  * OTOMATİK ALGILAMA: Gemi ve eşya sayısı ELLE girilmez. Betik, oyun içindeki
  * `window.__exportCardPhotos()` fonksiyonunu çağırır; o fonksiyon script.js'teki
- * `builders` (gemiler) ve `ITEMS` (eşyalar) dizilerinin TAMAMINI gezer. Bu yüzden
- * yeni eklenen 10 gemi (ship0..ship19) ve 10 eşya (item<hâd>..) fotoğrafı
- * otomatik olarak üretilir — ayrıca liste güncellemek GEREKMEZ.
+ * `builders` (gemiler) ve `ITEMS` (eşyalar) dizilerinin TAMAMINI gezer.
+ *
+ * İKİ GEMİ SETİ ÜRETİLİR:
+ *   • `ship<i>`       → YENİ GLB filo modelinin PNG'si (oyun içi varsayılan mod).
+ *                       Üretimden önce tüm filo GLB'leri yüklenir ve gövdeye
+ *                       uygulanır (`__shipModels.preloadAll()`), doğrulanır.
+ *   • `shipLegacy<i>` → ESKİ prosedürel filo modelinin PNG'si ("Eski Gemi
+ *                       Modellerini Kullan" ayarı açıkken kullanılır).
+ * `photoSrc` (script.js) aktif moda göre doğru seti seçer; manifest'teki
+ * `__fleet` sürümü bu betikteki FLEET_PHOTO_VER ile eşleşmelidir.
  *
  * PNG'LERİ SİLERSEN NE OLUR? assets/photos altındaki tüm PNG'leri silsen bile
  * bu betiği yeniden çalıştırmak TÜM görselleri (gemi, eşya, olta, kürek, balık,
@@ -40,8 +47,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'assets', 'photos');
 /* Gemi PNG'leri yalnız bu sürümle üretilmiş manifest'te kullanılır.
-   DİKKAT: script.js içindeki FLEET_PHOTO_VER ile AYNI olmalı. */
-const FLEET_PHOTO_VER = 2;
+   DİKKAT: script.js içindeki FLEET_PHOTO_VER ile AYNI olmalı.
+   v3: ship<i> = GLB filo PNG'si · shipLegacy<i> = prosedürel filo PNG'si */
+const FLEET_PHOTO_VER = 3;
 /* Oyunda kullanılan TÜM 3D kart modelleri __exportCardPhotos() üzerinden
    otomatik sayılır; burada hangi ailelerin zorunlu olduğunu doğrularız. */
 const REQUIRED_PREFIXES = ['ship', 'rod', 'paddle', 'upg', 'item', 'captain', 'sprayer', 'ingotworker', 'furnace', 'fish:', 'ore:', 'chest', 'barrel'];
@@ -94,8 +102,31 @@ const safe = k => k.replace(/[^a-z0-9._-]+/gi, '__').toLowerCase();
   await page.waitForFunction(() => typeof window.__exportCardPhotos === 'function', null, { timeout: 120000 });
   await page.waitForTimeout(1500);   // dokular/tema kurulsun
 
-  console.log('▶ Görseller render ediliyor...');
+  /* ---- 1) YENİ GLB FİLO: yeni model modu zorlanır + tüm gemi GLB'leri yüklenir ---- */
+  const fleet = await page.evaluate(async () => {
+    try { if (window.__setShipModelMode) window.__setShipModelMode(false); } catch (_) {}
+    const t0 = performance.now();
+    let loaded = 0;
+    try { if (window.__shipModels && window.__shipModels.preloadAll) loaded = await window.__shipModels.preloadAll(); } catch (_) {}
+    const d = (window.__shipModelsDiag ? window.__shipModelsDiag() : null) || {};
+    return { loaded, ms: Math.round(performance.now() - t0), ships: d.ships || 0,
+      glbReady: d.glbReady || 0, applied: d.applied || 0 };
+  });
+  console.log(`▶ GLB filo hazır: ${fleet.applied}/${fleet.ships} gemi gövdeye uygulandı (${fleet.ms} ms)`);
+  if (fleet.ships && fleet.applied < fleet.ships) {
+    console.warn(`⚠ ${fleet.ships - fleet.applied} gemi GLB'si uygulanamadı → o gemiler prosedürel gövdeyle render edilir`);
+  }
+
+  console.log('▶ Görseller render ediliyor (yeni GLB filo)…');
   const photos = await page.evaluate(() => window.__exportCardPhotos());
+
+  /* ---- 2) ESKİ PROSEDÜREL FİLO: yalnız gemi PNG'leri (shipLegacy<i>) ---- */
+  console.log('▶ Eski prosedürel filo gemileri render ediliyor…');
+  const legacyShips = await page.evaluate(() => {
+    try { if (window.__setShipModelMode) window.__setShipModelMode(true); } catch (_) {}
+    return window.__exportCardPhotos({ shipsOnly: true, prefix: 'shipLegacy' });
+  });
+  Object.assign(photos, legacyShips || {});
 
   /* Manifest: __fleet sürümü + tüm anahtarlar. Eski/artık üretilmeyen kayıtlar
      yazılmaz → oyunda "hayalet" PNG yolu kalmaz. */
@@ -130,7 +161,18 @@ const safe = k => k.replace(/[^a-z0-9._-]+/gi, '__').toLowerCase();
   for (const p of REQUIRED_PREFIXES) {
     if (!exported.some(k => k.startsWith(p))) problems.push('model ailesi eksik: ' + p);
   }
-  if (!exported.some(k => k.startsWith('ship'))) problems.push('hiç gemi fotoğrafı üretilmedi');
+  if (!exported.some(k => /^ship\d+$/.test(k))) problems.push('hiç gemi fotoğrafı üretilmedi');
+  /* Yeni GLB filo + eski prosedürel filo setleri birebir eşleşmeli. */
+  const shipIds = exported.filter(k => /^ship\d+$/.test(k)).map(k => k.slice(4));
+  for (const id of shipIds) {
+    if (!exported.includes('shipLegacy' + id)) problems.push('eski filo PNG yok: shipLegacy' + id);
+  }
+  if (fleet.ships && shipIds.length !== fleet.ships) {
+    problems.push(`gemi sayısı uyuşmuyor: ${shipIds.length} PNG ≠ ${fleet.ships} gemi`);
+  }
+  if (fleet.ships && fleet.applied < fleet.ships) {
+    problems.push(`${fleet.ships - fleet.applied} gemi GLB'si uygulanamadı (PNG'ler prosedürel gövdeyle üretildi)`);
+  }
   if (problems.length) {
     console.error('❌ Doğrulama sorunları (' + problems.length + '):');
     for (const s of problems.slice(0, 40)) console.error('   - ' + s);
@@ -139,9 +181,10 @@ const safe = k => k.replace(/[^a-z0-9._-]+/gi, '__').toLowerCase();
     console.log('✅ Doğrulama: ' + exported.length + ' 3D model anahtarının tamamı doğru yolda.');
   }
   if (removed) console.log('🧹 ' + removed + ' eski PNG silindi.');
-  const nShips = exported.filter(k => k.startsWith('ship')).length;
+  const nShips = exported.filter(k => /^ship\d+$/.test(k)).length;
+  const nLegacy = exported.filter(k => /^shipLegacy\d+$/.test(k)).length;
   const nItems = exported.filter(k => k.startsWith('item')).length;
-  console.log(`   🚢 ${nShips} gemi · 🛍️ ${nItems} eşya fotoğrafı`);
+  console.log(`   🚢 ${nShips} GLB gemi · 🪵 ${nLegacy} eski gemi · 🛍️ ${nItems} eşya fotoğrafı`);
   console.log(`✅ Tamam: ${n} PNG → assets/photos/  (manifest.json dahil, __fleet=${FLEET_PHOTO_VER})`);
 
   await browser.close();
