@@ -25,7 +25,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.52.00';
+const GAME_VERSION = '1.53.00';
 
 /* ============================================================
    YARDIMCILAR
@@ -2217,6 +2217,11 @@ function harborSignTexture(title) {
 }
 
 function makeHarborNpc(color = 0x2f6f9f) {
+  /* NESNE MODEL MODU: Astra liman görevlisi figürü. */
+  if (typeof GLB === 'object' && GLB && GLB.objHarborNpc) {
+    const gn = GLB.objHarborNpc();
+    if (gn) return gn;
+  }
   const g = new THREE.Group();
   const skin = M(0xd8a477, 0.8), cloth = M(color, 0.75), dark = M(0x22303c, 0.8);
   g.add(mcyl(0.20, 0.28, 0.9, cloth, 0, 0.65, 0, 10));          // gövde
@@ -2748,8 +2753,11 @@ function makeRay() {
    RASTGELE OLAYLAR: yüzen varil
 ============================================================ */
 const barrels = [];
+/* Yüzen varil: nesne model modu (GLB "Deniz Varili") ya da eski prosedürel fıçı.
+   Altın parıltı her iki modda da eklenir (oyuncuya ipucu). */
 function makeBarrel() {
   const g = new THREE.Group();
+  if (typeof GLB === 'object' && GLB && GLB.fillBarrel) return GLB.fillBarrel(g);
   g.add(mcyl(0.42, 0.42, 1.05, withTexture(M(0x8a5a2e, 0.85), 'plank', 1, 1), 0, 0.55, 0, 12));
   const hoop = M(0x4a4f55, 0.5, 0.5);
   g.add(mcyl(0.44, 0.44, 0.08, hoop, 0, 0.30, 0, 12), mcyl(0.44, 0.44, 0.08, hoop, 0, 0.82, 0, 12));
@@ -2849,7 +2857,10 @@ function makeTreasure(x,z,q,isMap,R) {
   const qq = q == null ? pickTreasureQ(x, z, R) : clamp(q|0, 0, 3);
   const rr = (typeof R === 'function') ? (a = 0, b = 1) => a + R() * (b - a) : (a = 0, b = 1) => wr(a, b);
   const g = new THREE.Group();
-  g.add(buildTreasureModel(qq));                     // nadirliğe göre sandık modeli
+  const chestHolder = buildTreasureModel(qq);        // nadirliğe göre sandık modeli (GLB ya da prosedürel)
+  g.add(chestHolder);
+  g.userData.chestHolder = chestHolder;              // nesne model modu değişince yenilenir (GLB.refreshObjects)
+  g.userData.chestQ = qq;
   const bm = tBeamMat.clone();                       // ışın rengi nadirliğe göre
   bm.color.set(TREASURE_BEAM[qq]); bm.opacity = 0.15 + qq * 0.075;
   const b = new THREE.Mesh(beamGeo, bm); b.position.y = 30; g.add(b);
@@ -5941,6 +5952,8 @@ function generateWorld(seed, tgen) {
   rebuildHarborIndex();                // Phase 2: yeni dünyanın liman arama indeksini kur
   try { if (GLB) GLB.decorateWorld(); } catch (_) {}   // GLB çevre/liman dekorasyonu (fallback: prosedürel)
   placeSchools();
+  // Nesne model modu: denizdeki sürüler yeni GLB balıkla çizilsin (sürü verisi değişmez)
+  try { if (typeof GLB === 'object' && GLB && GLB.buildFishSchools) GLB.buildFishSchools(); } catch (_) {}
   placeTreasures(treasureGen);
   lastFishCount = -1;
 }
@@ -6745,6 +6758,11 @@ function checkKraken() {
 }
 /* ---- 3D KRAKEN MODELİ (baş + gövde + 8 kıvrımlı dokunaç) ---- */
 function makeKrakenModel() {
+  /* NESNE MODEL MODU: Astra Kraken modeli (kendi "Saldırı" animasyonu ile). */
+  if (typeof GLB === 'object' && GLB && GLB.objKraken) {
+    const gk = GLB.objKraken();
+    if (gk) return gk;
+  }
   const g = new THREE.Group();
   const skin  = M(0x2b3d50, 0.55, 0.15), skin2 = M(0x1b2634, 0.6, 0.2);
   const eyeW  = M(0xf2e6c8, 0.4), eyeB = M(0x0a0e12, 0.3, 0.2), beak = M(0x121820, 0.5, 0.3);
@@ -8446,7 +8464,12 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   // ---- GEMİ MODEL SİSTEMİ (Ayarlar → Grafik → 3D Modeller) ----
   // false (varsayılan): yeni GLB filo modelleri (assets/models/ships/fleet-XX-*.glb)
   // true              : eski prosedürel Three.js modelleri (fleet-models.js) + eski kart görselleri
-  legacyShipModels: false };
+  legacyShipModels: false,
+  // ---- GEMİ DIŞI NESNE MODEL SİSTEMİ (Ayarlar → Grafik → 3D Modeller) ----
+  // false (varsayılan): yeni GLB nesne modelleri (balık, sandık, varil, kürek, fırın, atölye, liman/ada…)
+  // true              : oyunun önceki prosedürel Three.js nesne modelleri (nesne GLB'leri yüklenmez)
+  // Gemi ayarından TAMAMEN bağımsızdır (legacyShipModels ile birlikte 4 kombinasyon çalışır).
+  legacyObjectModels: false };
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
 const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
 let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
@@ -8842,7 +8865,7 @@ function setBackBtn(body, target) {
 // Grafik ekranı satırları için: geçiş animasyonu yalnız bu ekranlarda ve yalnız
 // görsel etkili satırlarda tetiklenir (ses/kontrol/FPS gibi satırlar atlanır).
 let _gfxUIActive = false;
-const _GFX_NONVISUAL = new Set(['Dinamik Çözünürlük', 'FPS Sayacı', 'Performans Paneli', 'FPS Sınırı', 'Gemi Detayları (Süslemeler)']);
+const _GFX_NONVISUAL = new Set(['Dinamik Çözünürlük', 'FPS Sayacı', 'Performans Paneli', 'FPS Sınırı', 'Gemi Detayları (Süslemeler)', 'Eski Nesne Modellerini Kullan']);
 function _gfxChangeIsVisual(title) { return !_GFX_NONVISUAL.has(title); }
 function setOptRow(body, title, opts, cur, cb, redraw) {
   const w = document.createElement('div'); w.className = 'set-row';
@@ -8977,6 +9000,17 @@ function _gfxFillDetail(id, host, redraw) {
       + 'Kapalıyken bütün gemiler (oyuncu, liman/işçi gemileri, çok oyunculu gemiler ve gemi seçim görselleri) '
       + 'yeni GLB filo modellerini kullanır.';
     host.appendChild(shipNote);
+    // ---- GEMİ DIŞI NESNE MODEL SİSTEMİ: eski prosedürel ↔ yeni GLB (varsayılan: yeni GLB) ----
+    // Gemi ayarından BAĞIMSIZDIR; ikisi birlikte dört kombinasyonu da destekler.
+    P('Eski Nesne Modellerini Kullan', [[true,'Açık'],[false,'Kapalı']], SETTINGS.legacyObjectModels === true, v => {
+      SETTINGS.legacyObjectModels = !!v;
+      try { if (GLB && GLB.setObjectsMode) GLB.setObjectsMode(); } catch (_) {}
+    });
+    const objNote = document.createElement('div'); objNote.className = 'gfx-note';
+    objNote.textContent = 'Kapalıyken balıklar, sandıklar, variller, kürekler, oltalar, fırınlar, fısfıslar, kargo kasaları, '
+      + 'madenler, eşyalar, atölye, liman ve ada nesneleri yeni GLB modellerini kullanır. Açıkken oyunun önceki Three.js '
+      + 'modelleri kullanılır ve nesne GLB\'leri boşuna yüklenmez. Bu ayar «Eski Gemi Modellerini Kullan» ayarından bağımsızdır.';
+    host.appendChild(objNote);
     P('3D Model Kalitesi', [['auto','AUTO'],['low','Low'],['medium','Medium'],['high','High'],['ultra','Ultra']], (GLB ? GLB.qualityMode : 'auto'), v => { if (GLB) GLB.setQualityMode(v); });
     P('GLB Çevre Dekorasyonu', [[true,'Açık'],[false,'Kapalı']], (GLB ? GLB.decorEnabled : true), v => { if (GLB) GLB.setDecorEnabled(v); });
     P('3D Adalar (GLB)', [[true,'Açık'],[false,'Kapalı']], (GLB ? GLB.cats.islands : true), v => { if (GLB) GLB.setCat('islands', v); });
@@ -8985,10 +9019,10 @@ function _gfxFillDetail(id, host, redraw) {
     P('3D Çevre Detayı', [[true,'Açık'],[false,'Kapalı']], (GLB ? GLB.cats.environment : true), v => { if (GLB) GLB.setCat('environment', v); });
     P('Animasyon Kalitesi', [['low','Low'],['medium','Medium'],['high','High']], (GLB ? GLB.animQuality : 'high'), v => { if (GLB) GLB.setAnimQuality(v); });
     P('Uzak Model Detayı', [['low','Low'],['medium','Medium'],['high','High']], (GLB ? GLB.farDetail : 'high'), v => { if (GLB) GLB.setFarDetail(v); });
-    P('3D Deniz Canlıları', [[true,'Açık'],[false,'Kapalı']], false, v => { if (GLB && v) GLB.setCat('creatures', true); });
-    P('3D Eşyalar', [[true,'Açık'],[false,'Kapalı']], false, v => { if (GLB && v) GLB.setCat('items', true); });
     const mn = document.createElement('div'); mn.className = 'gfx-note';
-    mn.textContent = 'GLB aktif: Adalar, Limanlar, NPC, Çevre ve GEMİLER (yeni GLB filo modelleri). Eski prosedürel gemilere dönmek için «Eski Gemi Modellerini Kullan». Deniz Canlıları / Eşyalar için doğrulanmış set yok — prosedürel fallback çalışır.';
+    mn.textContent = 'GLB nesne modelleri: balıklar (envanter/önizleme/sürüler), sandıklar, variller, kürekler, oltalar, '
+      + 'madenler, eşyalar, fırınlar, fısfıslar, atölye, NPC, mağara, liman ve ada/çevre dekoru. Eski prosedürel nesnelere '
+      + 'dönmek için «Eski Nesne Modellerini Kullan», eski gemilere dönmek için «Eski Gemi Modellerini Kullan».';
     host.appendChild(mn);
   }
 }
@@ -9997,14 +10031,38 @@ function photoSrc(key) {
     }
     return p || null;        // yeni GLB filo modu → GLB'den üretilmiş hazır PNG
   }
+  /* Gemi dışı kartlar (balık, maden, külçe, eşya, olta, kürek, yükseltme, kaptan,
+     fırın, fısfıs, sandık, varil) — Ayarlar → 3D Modeller → "Eski Nesne
+     Modellerini Kullan" ayarına göre İKİ SET vardır:
+       • KAPALI (yeni GLB modu) → `key`        : Astra GLB'den üretilmiş PNG
+       • AÇIK   (eski mod)      → `legacy.key` : prosedürel Three.js'ten üretilmiş PNG
+     Eski set PNG'si yoksa null döner → kart çalışma anında aktif modelden
+     render edilir (görsel her zaman kullanılan modelle aynı kalır). */
+  if (typeof GLB === 'object' && GLB && GLB.objectsEnabled === false) {
+    return photoManifest['legacy.' + key] || null;
+  }
   return p;
 }
-// Çalışma anında offscreen WebGL render (PNG yoksa yedek yol)
-function renderPhotoRT(buildFn) {
-  const w = 340, h = 200;
+/* Toplu fotoğraf üretimi (Astra nesne seti = 190+ model) için PAYLAŞILAN renderer.
+   Her karede yeni WebGL bağlamı açmak yerine tek bağlam yeniden kullanılır;
+   `renderPhotoRT(fn, sharedRT)` ikinci parametreyle bu renderer'ı alır. */
+let photoRTSharedInstance = null;
+function photoRTShared() {
+  if (photoRTSharedInstance) return photoRTSharedInstance;
   const rt = new THREE.WebGLRenderer({ antialias:true, alpha:true, preserveDrawingBuffer:true });
-  rt.setPixelRatio(2); rt.setSize(w, h);
+  rt.setPixelRatio(2); rt.setSize(340, 200);
   rt.toneMapping = THREE.ACESFilmicToneMapping; rt.toneMappingExposure = 1.05;
+  photoRTSharedInstance = rt;
+  return rt;
+}
+// Çalışma anında offscreen WebGL render (PNG yoksa yedek yol)
+function renderPhotoRT(buildFn, sharedRT) {
+  const w = 340, h = 200;
+  const rt = sharedRT || new THREE.WebGLRenderer({ antialias:true, alpha:true, preserveDrawingBuffer:true });
+  if (!sharedRT) {
+    rt.setPixelRatio(2); rt.setSize(w, h);
+    rt.toneMapping = THREE.ACESFilmicToneMapping; rt.toneMappingExposure = 1.05;
+  }
   const sc = new THREE.Scene();
   sc.add(new THREE.HemisphereLight(0xdfeaff, 0x2a3c4c, 2.0));
   const sun = new THREE.DirectionalLight(0xfff0d0, 2.6); sun.position.set(6, 9, 4); sc.add(sun);
@@ -10018,7 +10076,7 @@ function renderPhotoRT(buildFn) {
   cam.position.set(d * 0.8, d * 0.42, d * 0.72); cam.lookAt(0, 0, 0);
   rt.render(sc, cam);
   const url = rt.domElement.toDataURL();
-  rt.dispose(); rt.forceContextLoss();
+  if (!sharedRT) { rt.dispose(); rt.forceContextLoss(); }
   return url;
 }
 // Kart görseli üretilemezse (bilinmeyen tür vb.) kullanılan şeffaf "?" görseli
@@ -10040,24 +10098,99 @@ function getPhoto(key, buildFn) {
 window.__exportCardPhotos = (opts = {}) => {
   const out = {};
   /* Gemi fotoğrafları: aktif grafik modelinden (GLB ya da prosedürel) render edilir.
-     opts.prefix  → anahtar ön eki (varsayılan 'ship'; eski filo için 'shipLegacy')
-     opts.shipsOnly → yalnız gemi fotoğrafları (diğer kart aileleri atlanır) */
+     opts.prefix        → anahtar ön eki (varsayılan 'ship'; eski filo için 'shipLegacy')
+     opts.shipsOnly     → yalnız gemi fotoğrafları (diğer kart aileleri atlanır)
+     opts.objectsOnly   → gemiler atlanır (yalnız gemi dışı kart aileleri)
+     opts.legacyObjects → anahtarlar `legacy.` ön ekiyle yazılır (ESKİ prosedürel
+                          nesne seti; "Eski Nesne Modellerini Kullan" için)
+     opts.log           → her çekilen fotoğrafın anahtarını konsola yazar (üretici betik
+                          bu satırları terminale canlı aktarır) */
   const prefix = typeof opts.prefix === 'string' ? opts.prefix : 'ship';
-  builders.forEach((_, i) => { out[prefix + i] = renderPhotoRT(() => cloneNoLights(getModel(i).group)); });
+  const log = opts.log === true;
+  const legacy = opts.legacyObjects === true;
+  const ok = (k) => (legacy ? 'legacy.' + k : k);
+  const shot = (key, fn) => {
+    if (log) { try { console.log('[foto] ' + key); } catch (_) {} }
+    out[key] = renderPhotoRT(fn);
+  };
+  if (!opts.objectsOnly) builders.forEach((_, i) => { shot(prefix + i, () => cloneNoLights(getModel(i).group)); });
   if (opts.shipsOnly) return out;
-  RODS.forEach((_, i) => { out['rod' + i] = renderPhotoRT(() => buildRodModel(i)); });
-  PADDLES.forEach((_, i) => { out['paddle' + i] = renderPhotoRT(() => buildPaddleModel(i)); });
-  Object.keys(UPGRADES).forEach(k => { out['upg' + k] = renderPhotoRT(() => buildUpgModel(k)); });
-  ITEMS.forEach(it => { out['item' + it.id] = renderPhotoRT(() => buildItemModel(it.id)); });
-  WORKER_TIERS.forEach(t => { out['captain' + t.tier] = renderPhotoRT(() => buildCaptainModel(t.tier)); });
-  SPRAYERS.forEach((_, i) => { out['sprayer' + i] = renderPhotoRT(() => buildSprayerModel(i)); });                 // fısfıslar
-  INGOT_TIERS.forEach(t => { out['ingotworker' + t.tier] = renderPhotoRT(() => buildIngotWorkerModel(t.tier)); }); // külçe işçileri
-  FURNACES.forEach((_, i) => { out['furnace' + i] = renderPhotoRT(() => buildFurnaceModel(i)); });                 // fırınlar
-  for (const f of FISH) out['fish:' + f.name] = renderPhotoRT(() => buildFishModel(f));
-  for (const o of ORES) out['ore:' + o.name] = renderPhotoRT(() => buildOreModel(o));
-  for (let q = 0; q < 4; q++) out['chest' + q] = renderPhotoRT(() => buildTreasureModel(q));
-  out['barrel'] = renderPhotoRT(() => makeBarrel());
+  RODS.forEach((_, i) => { shot(ok('rod' + i), () => buildRodModel(i)); });
+  PADDLES.forEach((_, i) => { shot(ok('paddle' + i), () => buildPaddleModel(i)); });
+  Object.keys(UPGRADES).forEach(k => { shot(ok('upg' + k), () => buildUpgModel(k)); });
+  ITEMS.forEach(it => { shot(ok('item' + it.id), () => buildItemModel(it.id)); });
+  WORKER_TIERS.forEach(t => { shot(ok('captain' + t.tier), () => buildCaptainModel(t.tier)); });
+  SPRAYERS.forEach((_, i) => { shot(ok('sprayer' + i), () => buildSprayerModel(i)); });                 // fısfıslar
+  INGOT_TIERS.forEach(t => { shot(ok('ingotworker' + t.tier), () => buildIngotWorkerModel(t.tier)); }); // külçe işçileri
+  FURNACES.forEach((_, i) => { shot(ok('furnace' + i), () => buildFurnaceModel(i)); });                 // fırınlar
+  for (const f of FISH) shot(ok('fish:' + f.name), () => buildFishModel(f));
+  shot(ok('fish:Kraken'), () => makeKrakenModel());                                                     // Kraken avı kartı
+  for (const o of ORES) shot(ok('ore:' + o.name), () => buildOreModel(o));
+  for (const d of INGOT_DEFS) shot(ok('ingot:' + d.name), () => buildIngotModel(d));                    // Astra külçe modelleri
+  for (let q = 0; q < 4; q++) shot(ok('chest' + q), () => buildTreasureModel(q));
+  shot(ok('barrel'), () => makeBarrel());
   return out;
+};
+
+/* ---- ASTRA (GEMİ DIŞI) GLB MODELLERİ: her model anahtarı için kart fotoğrafı ----
+   `tools/generate-photos.mjs` bu iki kancayı kullanır. Fotoğraflar önceden
+   yüklü GLB şablonlarından üretilir (balık, eşya, maden, atölye, liman, çevre,
+   karakter, eşya/yükseltme setlerinin TAMAMI). PNG yoksa oyun çalışma anında
+   `renderPhotoRT` ile aynı görüntüyü kendisi üretir (yedek yol korunur). */
+window.__astraPhotoKeys = () => {
+  const g = (typeof GLB === 'object' && GLB && GLB.am) ? GLB : null;
+  const models = (g && g.am && g.am.manifest && g.am.manifest.models) || null;
+  if (!models) return [];
+  const pre = g._OBJ_PREFIX || 'astra.';
+  return Object.keys(models).filter(k => k.indexOf(pre) === 0);
+};
+window.__exportAstraPhotos = (opts = {}) => {
+  const g = (typeof GLB === 'object' && GLB && GLB.am) ? GLB : null;
+  const allKeys = window.__astraPhotoKeys();
+  const want = Array.isArray(opts.keys) && opts.keys.length
+    ? allKeys.filter(k => opts.keys.indexOf(k) >= 0) : allKeys;
+  const log = opts.log === true;
+  const rt = photoRTShared();
+  const out = {}, missing = [];
+  for (const key of want) {
+    const tpl = g && g.am ? g.am.template(key) : null;
+    if (!tpl) {
+      missing.push(key);
+      if (log) { try { console.log('[foto] ✗ ' + key + ' (GLB şablonu yok)'); } catch (_) {} }
+      continue;
+    }
+    if (log) { try { console.log('[foto] ' + key); } catch (_) {} }
+    let mixer = null;
+    try {
+      // Pivot tabanı y=0, yatay merkez 0 + iskeletli modeller için güvenli klon.
+      const holder = g.am.instantiate(key, { animate: false });
+      if (!holder) { missing.push(key); continue; }
+      // Animasyonlu modeller (karakterler/balıklar) bind pozunda donmasın:
+      // ilk klibi kısa süre ilerletip o pozdan kare al.
+      const clips = tpl.animations || [];
+      if (clips.length) {
+        const clip = clips.find(a => /idle/i.test(a.name || '')) || clips[0];
+        if (clip) {
+          mixer = new THREE.AnimationMixer(holder);
+          mixer.clipAction(clip).play();
+          mixer.update(0.4);
+        }
+      }
+      out[key] = renderPhotoRT(() => holder, rt);
+    } catch (e) {
+      missing.push(key);
+      if (log) { try { console.log('[foto] ✗ ' + key + ' → ' + (e && e.message)); } catch (_) {} }
+    } finally {
+      if (mixer) { try { mixer.stopAllAction(); } catch (_) {} }
+    }
+  }
+  if (log) {
+    try {
+      console.log('[foto] Astra özeti: ' + Object.keys(out).length + '/' + want.length
+        + ' fotoğraf · ' + missing.length + ' eksik');
+    } catch (_) {}
+  }
+  return { photos: out, missing, total: want.length };
 };
 function getShipPhotos() {
   return builders.map((_, i) => getPhoto('ship' + i, () => cloneNoLights(getModel(i).group)));
@@ -10305,6 +10438,8 @@ function showPreview(obj) {
   ring.rotation.x = -Math.PI/2; ring.position.set(0, -size.y/2 - 0.01, 0); previewGroup.add(ring);
   previewGroup.visible = true;
   previewObj = obj; previewSpin = spin;
+  // GLB nesne animasyonu varsa (balık yüzme, pervane dönüşü, sandık kapağı…) önizlemede oynatılır.
+  try { if (typeof GLB === 'object' && GLB && GLB.objAnim) GLB.objAnim(obj, 1); } catch (_) {}
   // Kamera mesafesi: küçük parçalar ekranı doldurmasın → ölçek normalize edilir
   previewFit = { d: clamp(m * 1.85, 1.1, 28) };
   previewIn = 0;                                   // yumuşak fade-in (ani model değişimi olmaz)
@@ -10329,6 +10464,13 @@ function clearPreview() {
 /* ---- öğe modelleri ---- */
 /* Deniz canlısı avı: önizleme/envanterde canlının kendi 3D modeli kullanılır. */
 function buildSeaModel(kind) {
+  /* NESNE MODEL MODU: deniz canlıları da Astra GLB setinden (kaplumbağa/vatoz/yunus).
+     Model yoksa prosedürel model aynen kullanılır. */
+  if (typeof GLB === 'object' && GLB && GLB.objFishBySlug) {
+    const map = { turtle: ['deniz-kaplumbagasi', 1.5], ray: ['vatoz', 1.8], dolphin: ['yunus', 2.2] };
+    const m = map[kind];
+    if (m) { const gm = GLB.objFishBySlug(m[0], m[1]); if (gm) return gm; }
+  }
   if (kind === 'turtle') return makeTurtle();
   if (kind === 'ray') return makeRay();
   return makeDolphin();
@@ -10339,6 +10481,11 @@ function buildSeaModel(kind) {
    geriye süpürülmüş göğüs yüzgeçleri, 4 solungaç yarığı ve dişli ağız. */
 function makeSharkModel(f) {
   const L = (f && f.len) || 3.0;
+  /* NESNE MODEL MODU: Astra köpek balığı modeli (boy = 3 m, yüzme animasyonlu). */
+  if (typeof GLB === 'object' && GLB && GLB.objFishBySlug) {
+    const gs = GLB.objFishBySlug('kopek-baligi', L);
+    if (gs) return gs;
+  }
   const col = new THREE.Color((f && f.col) || 0x54636e);
   const g = new THREE.Group();
   const skin = withTexture(new THREE.MeshStandardMaterial({ color: col.getHex(), roughness:0.34, metalness:0.40,
@@ -10414,6 +10561,12 @@ function makeSharkModel(f) {
   return g;
 }
 function buildFishModel(f) {
+  /* NESNE MODEL MODU: türe özel Astra GLB balık (boy = FISH.len, yüzme animasyonlu).
+     Yakalama/değer/nadirlik verileri DEĞİŞMEZ — yalnız görsel katman. */
+  if (typeof GLB === 'object' && GLB && GLB.objFish) {
+    const gf = GLB.objFish(f);
+    if (gf) return gf;
+  }
   if (f && f.special === 'shark') return makeSharkModel(f);
   if (f && f.sea) return buildSeaModel(f.sea);
   // Bilinmeyen tür (eski kayıtlarda kalmış isim vb.) → jenerik balık: çökme yok.
@@ -10526,6 +10679,10 @@ function treasureDecor(chest, q) {
   return chest;
 }
 function buildTreasureModel(q = 0, tint) {
+  /* NESNE MODEL MODU: GLB sandık (nadirliğe/özel hazineye göre ayrı model).
+     Yüklenmediyse/mod kapalıysa prosedürel sandık aynen kullanılır. */
+  const gc = (typeof GLB === 'object' && GLB && GLB.objChest) ? GLB.objChest(q, tint) : null;
+  if (gc) return gc.g;
   const c = treasureDecor(detailedChest(), clamp(q | 0, 0, 3));
   if (tint) tintGroup(c.g, tint);
   return c.g;
@@ -10992,6 +11149,11 @@ function resetWorkshopState() {
 
 /* Kaptan figürü — her kademe farklı palto/şapka/şerit ile 3D model */
 function buildCaptainModel(tier) {
+  /* NESNE MODEL MODU: Astra kaptan figürü (Çırak/Tecrübeli/Usta/Sürat). */
+  if (typeof GLB === 'object' && GLB && GLB.objCaptain) {
+    const gc = GLB.objCaptain(tier);
+    if (gc) return gc;
+  }
   const t = WORKER_TIERS[clamp(tier | 0, 0, WORKER_TIERS.length - 1)];
   const g = new THREE.Group();
   const coat = M(t.coat, 0.62), hat = M(t.hat, 0.55), trim = M(t.trim, 0.35, 0.55),
@@ -11483,6 +11645,9 @@ function buildCargoBox(count, vip) {
   const strap = M(0x5a5f66, 0.5, 0.4), rope = M(0x8a7350, 0.9);
   const goldMat = M(0xd9b24a, 0.25, 0.95);
   const boxW = 1.20, boxH = 0.90, boxD = 0.95, gap = 0.08;
+  /* NESNE MODEL MODU: Astra kargo kasası (VIP için ayrı model). Yükseklik kutu yüksekliğine
+     oturtulur; yüklenmediyse/mod kapalıysa prosedürel kasa çizilir. */
+  const glbCrate = (typeof GLB === 'object' && GLB && GLB.objCargoCrate) ? (h, v) => GLB.objCargoCrate(h, v) : null;
   const perRow = n <= 2 ? n : 3;
   const rows = Math.ceil(n / perRow);
   let placed = 0;
@@ -11491,13 +11656,19 @@ function buildCargoBox(count, vip) {
     for (let c = 0; c < cols; c++) {
       const x = (c - (cols - 1) / 2) * (boxW + gap);
       const y = boxH / 2 + r * (boxH + gap), z = 0;
-      g.add(mbox(boxW, boxH, boxD, wood, x, y, z));
-      g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y + 0.27, z));
-      g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y - 0.27, z));
-      g.add(mbox(0.08, boxH + 0.04, boxD + 0.04, rope, x, y, z));
-      const label = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34),
-        new THREE.MeshStandardMaterial({ color:0xf2e6c8, roughness:0.9 }));
-      label.position.set(x, y + 0.07, z + boxD / 2 + 0.006); g.add(label);
+      const crateBox = glbCrate ? glbCrate(boxH, vip) : null;
+      if (crateBox) {
+        crateBox.position.set(x, y - boxH / 2, z);       // GLB pivotu taban → kutu merkezine oturt
+        g.add(crateBox);
+      } else {
+        g.add(mbox(boxW, boxH, boxD, wood, x, y, z));
+        g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y + 0.27, z));
+        g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y - 0.27, z));
+        g.add(mbox(0.08, boxH + 0.04, boxD + 0.04, rope, x, y, z));
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34),
+          new THREE.MeshStandardMaterial({ color:0xf2e6c8, roughness:0.9 }));
+        label.position.set(x, y + 0.07, z + boxD / 2 + 0.006); g.add(label);
+      }
       if (vip) {
         g.add(mbox(boxW + 0.08, 0.05, boxD + 0.06, goldMat, x, y + boxH / 2 + 0.01, z));
         g.add(mbox(0.14, 0.16, 0.06, goldMat, x, y - 0.04, z + boxD / 2 + 0.03));
@@ -12503,6 +12674,11 @@ document.querySelectorAll('#harbor [data-hview]').forEach(b => b.addEventListene
 
 function buildOreModel(o) {
   if (!o) o = ORES[0];                       // bilinmeyen isim → jenerik maden (çökme yok)
+  /* NESNE MODEL MODU: Astra cevher modeli (16 maden). */
+  if (typeof GLB === 'object' && GLB && GLB.objOre) {
+    const go = GLB.objOre(o);
+    if (go) return go;
+  }
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color:o.col, roughness:0.2, metalness:0.78, emissive:new THREE.Color(o.col).multiplyScalar(0.16) });
   const shine = new THREE.MeshStandardMaterial({ color:new THREE.Color(o.col).lerp(new THREE.Color(0xffffff), 0.55), roughness:0.12, metalness:0.9 });
@@ -12541,6 +12717,27 @@ function tintGroup(g, tint) {
   return g;
 }
 function buildOpenableChest(q, tint) {
+  /* NESNE MODEL MODU: GLB sandık + kendi "Açılma" animasyonu (kapak Joint0).
+     Cutscene bu klibi ilerletir; yoksa prosedürel kapak döndürülür. */
+  const gc = (typeof GLB === 'object' && GLB && GLB.objChest) ? GLB.objChest(q, tint) : null;
+  if (gc) {
+    const lid = { rotation: { x: 0 }, userData: {} };
+    if (gc.joint) {
+      const anim = gc.g.userData.glbAnim || (gc.joint.parent && gc.joint.parent.userData && gc.joint.parent.userData.glbAnim);
+      const clips = (anim && anim.clips) || [];
+      const clip = clips.find((c) => /açıl|acil|open/i.test(c.name || '')) || clips[0];
+      if (clip) {
+        try {
+          const mixer = new THREE.AnimationMixer(gc.g);
+          const act = mixer.clipAction(clip);
+          act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.play();
+          act.time = 0; mixer.update(0);
+          lid.userData.openAct = act; lid.userData.mixer = mixer;
+        } catch (_) {}
+      }
+    }
+    return { g: gc.g, lid, joint: gc.joint };
+  }
   const c = treasureDecor(detailedChest(), clamp(q | 0, 0, 3));
   if (tint) tintGroup(c.g, tint);                              // özel hazineler: mitik sandığın renkli hâli
   return c;
@@ -12938,9 +13135,19 @@ function closeChestCutscene() {
   if (curSub === 'Envanter') openSub('Envanter', true);
 }
 function buildRodModel(i) {
+  /* NESNE MODEL MODU: Astra olta modeli (Basit→Karbon→Pro→Efsane→Titanyum). */
+  if (typeof GLB === 'object' && GLB && GLB.objRod) {
+    const gr = GLB.objRod(i);
+    if (gr) return gr;
+  }
   return detailedRod(i);
 }
 function buildPaddleModel(i) {
+  /* NESNE MODEL MODU: Astra kürek modeli (Tahta→Demir→Altın→Yakut→Zümrüt→Elmas). */
+  if (typeof GLB === 'object' && GLB && GLB.objPaddle) {
+    const gp = GLB.objPaddle(i);
+    if (gp) return gp;
+  }
   const g = new THREE.Group();
   const col = PADDLES[i].col;
   const headMat = withTexture(new THREE.MeshStandardMaterial({ color:col, roughness:0.28, metalness:0.8, emissive:new THREE.Color(col).multiplyScalar(0.14) }), 'metal', 2, 2);
@@ -13051,6 +13258,12 @@ function buildHullPlate(L, y, pH, B2, seg, sd, matPlate, matRivet, matTrim) {
   return grp;
 }
 function buildUpgModel(k) {
+  /* NESNE MODEL MODU: Astra yükseltme modeli (seviye 1-3). Sahip olunan seviye gösterilir. */
+  if (typeof GLB === 'object' && GLB && GLB.objUpg) {
+    const lv = clamp((typeof upg === 'object' && upg && upg[k]) ? upg[k] : 1, 1, 3);
+    const gu = GLB.objUpg(k, lv);
+    if (gu) return gu;
+  }
   const g = new THREE.Group();
   const steel = M(0x8a9099,0.28,0.92), dark = M(0x222a31,0.4,0.5), hull = M(0x2c3e50,0.4,0.55),
         brass = M(0xc9a24a,0.3,0.9), wood = M(0xb9803a,0.4,0.6);
@@ -13169,6 +13382,11 @@ function buildUpgModel(k) {
   return g;
 }
 function buildItemModel(id) {
+  /* NESNE MODEL MODU: Astra eşya modeli (fener, harita, yem, fanus, sonar, kanca…). */
+  if (typeof GLB === 'object' && GLB && GLB.objItem) {
+    const gi = GLB.objItem(id);
+    if (gi) return gi;
+  }
   const g = new THREE.Group();
   const brass = M(0xc9a24a,0.28,0.92), dark = M(0x2f3640,0.4,0.35), metal = withTexture(M(0x39424b,0.45,0.7), 'metal', 2, 2);
   const glassClear = new THREE.MeshStandardMaterial({ color:0xbfe6ff, transparent:true, opacity:0.24, roughness:0.05, metalness:0.25 });
@@ -13948,6 +14166,11 @@ function buildWorldModel(seed) {
 // (Eski küre görünümü kaldırıldı: dünya önizlemesi artık buildWorldModel ile gerçek oyun haritası.)
 
 function buildMoneyModel() {
+  /* NESNE MODEL MODU: Astra altın para destesi + banknot (hızlı teslimat vitrini). */
+  if (typeof GLB === 'object' && GLB && GLB.objCoinStack) {
+    const gm = GLB.objCoinStack();
+    if (gm) return gm;
+  }
   const g = new THREE.Group();
   const gold  = new THREE.MeshStandardMaterial({ color:0xffcf4a, roughness:0.24, metalness:0.98,
     emissive:0x3a2600, emissiveIntensity:0.35 });
@@ -15293,6 +15516,7 @@ water.position.set(camera.position.x, 0, camera.position.z);
   camera.updateMatrixWorld();
   CULL.update();
   try { if (GLB) GLB.update(dt); } catch (_) {}       // GLB: mesafe LOD + otomatik kalite yönetimi
+  try { if (GLB && GLB.updateObjAnims) GLB.updateObjAnims(dt); } catch (_) {}   // nesne GLB animasyonları (önizleme/dünya)
   updateIslandLife(dt);                               // ada çevresi kuş/yengeç + mesafeye bağlı LOD
   if (!paused) updateTreasures(dt,T);
   for (const o of islandObjs) {
@@ -15324,7 +15548,15 @@ water.position.set(camera.position.x, 0, camera.position.z);
       const t = clamp((cutscene.t - 0.45) / 0.9, 0, 1);
       const e = 1 - Math.pow(1 - t, 3);
       const over = Math.sin(t * Math.PI) * 0.22;
-      cutsceneLid.rotation.x = -(1.95 * e + over);
+      const oa = cutsceneLid.userData && cutsceneLid.userData.openAct;
+      if (oa) {
+        // GLB sandık: kendi "Açılma" klibi cutscene ilerlemesine göre sürülür.
+        const d = (oa.getClip() && oa.getClip().duration) || 1;
+        oa.time = clamp(e + over * 0.10, 0, 1) * d;
+        try { cutsceneLid.userData.mixer.update(0); } catch (_) {}
+      } else {
+        cutsceneLid.rotation.x = -(1.95 * e + over);
+      }
     }
     if (previewSpin) {
       const s = 0.72 + 0.28 * (1 - Math.pow(1 - clamp(cutscene.t / 0.7, 0, 1), 3));
@@ -15398,7 +15630,11 @@ GLB = {
   qualityMode: 'auto', tierIdx: 2, tier: 'high', decorEnabled: true, built: false,
   // Kategori anahtarları: kapalı kategori → prosedürel/güvenli fallback, oyun sistemi çalışır.
   // ships: "Eski Gemi Modellerini Kullan" ayarı kapalıyken (varsayılan) AÇIK → yeni GLB filo.
-  cats: { ships: SETTINGS.legacyShipModels !== true, islands: true, ports: true, creatures: false, items: false, environment: true, npc: true },
+  // Ada/liman/çevre/NPC: "Eski Nesne Modellerini Kullan" ayarı kapalıyken (varsayılan) AÇIK.
+  cats: { ships: SETTINGS.legacyShipModels !== true,
+    islands: SETTINGS.legacyObjectModels !== true, ports: SETTINGS.legacyObjectModels !== true,
+    creatures: false, items: false,
+    environment: SETTINGS.legacyObjectModels !== true, npc: SETTINGS.legacyObjectModels !== true },
   animQuality: 'high', farDetail: 'high', _animAcc: 0,
   am: null, group: null, islandItems: [], harborGroups: [], _cullItems: [],
   _warm: 0, _lowT: 0, _highT: 0, _cooldown: 0, _n: 0, _t: 0, _hidden: false,
@@ -15406,26 +15642,46 @@ GLB = {
     'veg.palm': 7.5, 'veg.tree': 6.5, 'veg.pine': 7.5, 'veg.bush': 1.7,
     'veg.flower': 0.7, 'veg.cactus': 2.4, 'veg.grass': 0.9, 'veg.log': 0.9,
     'rock.cluster': 2.4, 'rock.beach': 1.4, 'rock.large': 3.2, 'rock.small': 1.2,
-    'rock.tall': 4.2, 'rock.stone': 2.6
+    'rock.tall': 4.2, 'rock.stone': 2.6,
+    // ---- ASTRA yeni ada/çevre modelleri (model yüksekliği hedefi) ----
+    'veg.islandpalm': 7.0, 'veg.islandtree': 7.0, 'veg.islandbush': 1.5, 'veg.islandgrass': 0.8,
+    'veg.deadtree': 4.2, 'rock.coast': 1.6, 'rock.seastack': 6.5, 'life.crab': 0.30, 'life.gull': 0.55,
+    'env.crystal': 2.2, 'env.ice': 3.0
   },
   _ROLES: ['veg.palm', 'veg.tree', 'veg.pine', 'veg.bush', 'veg.flower', 'veg.cactus',
     'veg.grass', 'veg.log', 'rock.cluster', 'rock.beach', 'rock.large', 'rock.small', 'rock.tall',
-    'port.barrel', 'port.crate', 'port.chest', 'port.bottle', 'port.flag', 'prop.pot', 'prop.sign',
+    'port.barrel', 'port.crate', 'port.chest', 'port.bottle', 'port.flag', 'port.cannon', 'prop.pot', 'prop.sign',
     // genişletme paketi (city/cave/shop/survival/characters)
     'cave.entrance', 'port.building', 'port.container', 'port.industrial',
-    'market.goods', 'market.cart', 'prop.workbench', 'prop.fishstand', 'npc.idle'],
+    'market.goods', 'market.cart', 'prop.workbench', 'prop.fishstand', 'npc.idle',
+    // ---- ASTRA (gemi dışı) yeni modeller: ada / çevre / liman / ekipman ----
+    'veg.islandpalm', 'veg.islandtree', 'veg.islandbush', 'veg.islandgrass', 'veg.deadtree',
+    'rock.coast', 'rock.seastack', 'env.seaarch', 'env.crystal', 'env.ice', 'env.pond',
+    'port.lighthouse', 'port.pier', 'port.warehouse', 'port.stall', 'port.sign', 'port.harborflag',
+    'port.buoy', 'port.lamp', 'port.piling', 'port.rope', 'port.gate',
+    'prop.anchor', 'prop.binocular', 'prop.stabilizer', 'prop.buoy', 'prop.bilgepump', 'prop.crane'],
 
   async boot() {
     this._ui();
     try {
-      this.am = new AssetManager({ manifestUrl: 'assets/manifests/assets.json?v=8' });
+      this.am = new AssetManager({ manifestUrl: 'assets/manifests/assets.json?v=9' });
       await this.am.init();
     } catch (e) {
       console.warn('[GLB] Manifest yüklenemedi → prosedürel fallback:', e.message);
       this._finishUI(true); return;
     }
-    await this.am.preloadRoles(this._ROLES, { concurrency: 6, onProgress: (p) => this._progress(p) });
+    /* Nesne GLB'leri YALNIZ "Eski Nesne Modellerini Kullan" kapalıyken yüklenir.
+       Eski nesne modunda ağ/bellek tasarrufu: ada/liman/çevre/NPC + nesne modelleri
+       hiç indirilmez; gemi GLB'leri (ShipModels) kendi moduna göre talep üzerine gelir. */
+    if (this.objectsEnabled) {
+      const keys = this.objPreloadKeys();
+      await this.am.preload(keys, { concurrency: 6, onProgress: (p) => this._progress(p) });
+      this._objLoaded = true;
+    }
     this._finishUI(false);
+    if (this.objectsEnabled) {
+      try { this.refreshObjects(); } catch (e) { console.warn('[GLB] nesne modelleri:', e.message); }
+    }
     if (activeWorld) { try { this.decorateWorld(); } catch (e) { console.warn('[GLB] decorate:', e.message); } }
     // Gemi model sistemi: ayar yeni GLB filo modundaysa canlı gemiler senkronlanır
     // (oyuncu gemisi + işçi kaptanlar + MP). Modeller talep üzerine yüklenir.
@@ -15454,7 +15710,7 @@ setQualityMode(v) {
   },
   setDecorEnabled(on) {
     this.decorEnabled = !!on;
-    if (!on) this._clearDecor();
+    if (!on || !this.objectsEnabled) this._clearDecor();
     else if (this.am && this.am.manifest) { try { this.decorateWorld(); } catch (_) {} }
   },
   setCat(key, on) {
@@ -15464,6 +15720,7 @@ setQualityMode(v) {
       return;
     }
     this.cats[key] = !!on;
+    if (!this.objectsEnabled) { this._clearDecor(); return; }   // eski nesne modu: GLB dekoru kapalı
     if (this.am && this.am.manifest && this.decorEnabled) { try { this.decorateWorld(); } catch (_) {} }
   },
   /* Gemi model sistemi anahtarı (Ayarlar → 3D Modeller → "Eski Gemi Modellerini Kullan").
@@ -15519,10 +15776,448 @@ setQualityMode(v) {
   }
 };
 
+/* ============================================================
+   GEMİ DIŞI NESNE MODELLERİ — ESKİ PROSEDÜREL ↔ YENİ ASTRA GLB
+   ------------------------------------------------------------
+   Ayar: Ayarlar → Grafik → 🧊 3D Modeller → "Eski Nesne Modellerini Kullan"
+     • KAPALI (varsayılan): balık, sandık, varil, kürek, olta, fırın, fısfıs,
+       maden/külçe, eşya, yükseltme, kaptan/külçeci, atölye, liman ve ada/çevre
+       nesneleri yeni GLB modellerini (public/assets/models/**) kullanır.
+     • AÇIK: oyunun önceki prosedürel Three.js modelleri; nesne GLB'leri
+       YÜKLENMEZ ve yüklü olanlar bellekten bırakılır (dispose).
+   Gemi model ayarından (SETTINGS.legacyShipModels) TAMAMEN bağımsızdır.
+   Yükleme hatasında ilgili nesne prosedürel modele düşer (güvenli fallback).
+   ============================================================ */
+GLB.objectsEnabled = SETTINGS.legacyObjectModels !== true;
+GLB._objLoaded = false;
+GLB._objMixers = [];
+GLB._fishSchoolG = null;
+GLB._OBJ_PREFIX = 'astra.';
+/* Kategori + slug → manifest anahtarı (ör. 'astra.fish.hamsi') */
+GLB.objKey = function (cat, slug) { return 'astra.' + cat + '.' + slug; };
+/* Ön yüklenecek anahtarlar: rol varyantları + tüm astra nesne modelleri.
+   (Filo gemi anahtarları `fleet.ship.*` DAHİL DEĞİL — onlar ShipModels'e ait.) */
+GLB.objPreloadKeys = function () {
+  const keys = [];
+  if (this.am) {
+    for (const role of this._ROLES) for (const k of this.am.roleVariants(role)) keys.push(k);
+    for (const k of Object.keys((this.am.manifest && this.am.manifest.models) || {})) {
+      if (k.indexOf(this._OBJ_PREFIX) === 0) keys.push(k);
+    }
+  }
+  return [...new Set(keys)];
+};
+/* Şablon hazır mı? Mod kapalı / model yüklenmedi → null → prosedürel fallback. */
+GLB.objTpl = function (key) {
+  if (!this.objectsEnabled || !this.am || !key) return null;
+  const t = this.am.template(key);
+  if (t) return t;
+  // Tembel yükleme: eksik anahtar arka planda indirilir (ilk çağrı prosedürel kalır).
+  if (this.am.getModel(key)) { try { this.am.loadKey(key); } catch (_) {} }
+  return null;
+};
+/* Merkezî nesne klonu. Klonlar şablon geometri/materyalini PAYLAŞIR (bellek dostu).
+   opts: { fit (en uzun kenar), fitH (yükseklik), fitL (yatay uzunluk), scale,
+           rotY/rotX/rotZ, pivot:'base'|'center', cast (gölge), anim (klip adı) } */
+GLB.obj = function (key, opts) {
+  const tpl = this.objTpl(key);
+  if (!tpl) return null;
+  const o = opts || {};
+  const holder = new THREE.Group();
+  holder.name = 'GLB_OBJ:' + key;
+  holder.userData.objKey = key;
+  const c = tpl.group.clone(true);
+  c.position.x -= tpl.center.x; c.position.z -= tpl.center.z;
+  c.position.y -= (o.pivot === 'center') ? tpl.center.y : tpl.box.min.y;
+  holder.add(c);
+  let s = 1;
+  if (o.scale != null) s = o.scale;
+  else if (o.fit) s = o.fit / Math.max(tpl.size.x, tpl.size.y, tpl.size.z, 1e-4);
+  else if (o.fitH) s = o.fitH / Math.max(tpl.size.y, 1e-4);
+  else if (o.fitL) s = o.fitL / Math.max(tpl.size.x, tpl.size.z, 1e-4);
+  holder.scale.setScalar(s);
+  holder.rotation.set(o.rotX || 0, o.rotY || 0, o.rotZ || 0);
+  holder.traverse((m) => {
+    if (!m.isMesh) return;
+    m.userData.__glbShared = true;                  // şablonla paylaşılır → dispose edilmez
+    if (o.cast === false) m.castShadow = false;
+  });
+  if (tpl.animations && tpl.animations.length) {
+    holder.userData.glbAnim = { clips: tpl.animations, name: o.anim || null };
+  }
+  return holder;
+};
+/* Animasyonu başlat (klip varsa). mixer kökü holder → sahne dışına çıkınca otomatik düşer. */
+GLB.objAnim = function (root, speed, name) {
+  if (!root || !root.userData) return null;
+  const rec = root.userData.glbAnim;
+  if (!rec) return null;
+  if (root.userData.__mixer) return root.userData.__mixer;
+  try {
+    const clip = (name && rec.clips.find((a) => a.name === name)) || rec.clips[0];
+    if (!clip) return null;
+    const mixer = new THREE.AnimationMixer(root);
+    const act = mixer.clipAction(clip);
+    act.setLoop(THREE.LoopRepeat, Infinity);
+    act.play();
+    root.userData.__mixer = mixer;
+    this._objMixers.push({ mixer, speed: speed || 1 });
+    return mixer;
+  } catch (_) { return null; }
+};
+/* Kare başına: sahnedeki nesne animasyonlarını günceller (menü önizlemeleri dahil). */
+GLB.updateObjAnims = function (dt) {
+  const list = this._objMixers;
+  if (!list || !list.length || !(dt > 0)) return;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const rec = list[i];
+    let rt = null; try { rt = rec.mixer.getRoot(); } catch (_) {}
+    if (!rt || !rt.parent) { try { rec.mixer.stopAllAction(); } catch (_) {} list.splice(i, 1); continue; }
+    rec.mixer.update(dt * (rec.speed || 1));
+  }
+};
+/* Paylaşılan şablon meshlerine dokunmadan yalnız prosedürel geometri/materyali bırakır. */
+GLB.disposeObj = function (root) {
+  if (!root || !root.traverse) return;
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.__glbShared) return;
+    if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+    const arr = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of arr) if (m && m.dispose) m.dispose();
+  });
+};
+/* Klonu dış bir sarmalayıcıya alır: çağıran taraf konum/ölçek/dönüşü serbestçe uygular. */
+GLB.wrapObj = function (holder, name) {
+  if (!holder) return null;
+  const w = new THREE.Group();
+  w.name = name || holder.name;
+  w.userData.objKey = holder.userData.objKey;
+  if (holder.userData.glbAnim) w.userData.glbAnim = holder.userData.glbAnim;
+  w.add(holder);
+  return w;
+};
+
+/* ============================================================
+   NESNE KATALOĞU — oyun nesnesi → Astra GLB modeli
+   ============================================================ */
+/* Balık türü adı → fish/<slug>.glb */
+GLB._FISH_SLUG = {
+  'Hamsi':'hamsi', 'Sardalye':'sardalye', 'Uskumru':'uskumru', 'Levrek':'levrek', 'Çipura':'cipura',
+  'Ton Balığı':'ton-baligi', 'Kılıç Balığı':'kilic-baligi', 'Mavi Marlin':'mavi-marlin',
+  'Altın Ringa':'altin-ringa', 'Deniz Kaplumbağası':'deniz-kaplumbagasi', 'Vatoz':'vatoz', 'Yunus':'yunus',
+  'Mezgit':'mezgit', 'Kefal':'kefal', 'Orkinos':'orkinos', 'Kırmızı Mercan':'kirmizi-mercan',
+  'Ay Balığı':'ay-baligi', 'Palamut':'palamut', 'Lüfer':'lufer', 'Barlam':'barlam', 'Kalkan':'kalkan',
+  'Orfoz':'orfoz', 'Köpek Balığı':'kopek-baligi'
+};
+/* Cevher adı → resources/<slug>.glb */
+GLB._ORE_SLUG = {
+  'Bakır Cevheri':'bakir-cevheri', 'Gümüş Cevheri':'gumus-cevheri', 'Altın Cevheri':'altin-cevheri',
+  'Yakut':'yakut', 'Zümrüt':'zumrut', 'Elmas':'elmas', 'Kalay Cevheri':'kalay-cevheri',
+  'Demir Cevheri':'demir-cevheri', 'Obsidyen':'obsidyen', 'Ametist':'ametist', 'Safir':'safir',
+  'Kurşun Cevheri':'kursun-cevheri', 'Nikel Cevheri':'nikel-cevheri', 'Titanyum Cevheri':'titanyum-cevheri',
+  'Akuamarin':'akuamarin', 'Turmalin':'turmalin'
+};
+/* Külçe adı → resources/<slug>-kulcesi.glb */
+GLB._INGOT_SLUG = {
+  'Bakır Külçesi':'bakir-kulcesi', 'Gümüş Külçesi':'gumus-kulcesi', 'Altın Külçesi':'altin-kulcesi',
+  'Yakut Külçesi':'yakut-kulcesi', 'Zümrüt Külçesi':'zumrut-kulcesi', 'Elmas Külçesi':'elmas-kulcesi',
+  'Kalay Külçesi':'kalay-kulcesi', 'Demir Külçesi':'demir-kulcesi', 'Obsidyen Külçesi':'obsidyen-kulcesi',
+  'Ametist Külçesi':'ametist-kulcesi', 'Safir Külçesi':'safir-kulcesi', 'Kurşun Külçesi':'kursun-kulcesi',
+  'Nikel Külçesi':'nikel-kulcesi', 'Titanyum Külçesi':'titanyum-kulcesi',
+  'Akuamarin Külçesi':'akuamarin-kulcesi', 'Turmalin Külçesi':'turmalin-kulcesi'
+};
+GLB._ROD_SLUG  = ['basit-olta', 'karbon-olta', 'pro-olta', 'efsane-olta', 'titanyum-olta'];
+GLB._PAD_SLUG  = ['tahta-kurek', 'demir-kurek', 'altin-kurek', 'yakut-kurek', 'zumrut-kurek', 'elmas-kurek'];
+GLB._SPRAY_SLUG = ['eski-fisfis', 'bakir-fisfis', 'gumus-fisfis', 'altin-fisfis', 'elmas-fisfis'];
+GLB._FURN_SLUG = ['tas-firin', 'kil-firin', 'demir-firin', 'buhar-firini', 'ejder-ocagi'];
+GLB._UPG_SLUG = {
+  engine:'dis-motor', prop:'pervane', brake:'fren-sistemi', turbo:'turbo', radar:'radar-menzil',
+  lucky:'sans-tilsimi', hull:'govde-guclendirme', auto:'otopilot-kontrol-unitesi', crane:'kargo-vinci',
+  fishmaster:'balikci-ustasi', salvage:'hazine-ustasi'
+};
+GLB._CAPTAIN_SLUG = ['cirak-kaptan', 'tecrubeli-kaptan', 'usta-kaptan', 'surat-kaptani'];
+GLB._INGOTWORKER_SLUG = ['cirak-kulceci', 'usta-kulceci', 'bas-dokumcu'];
+GLB._CHEST_SLUG = ['siradan-sandik', 'nadir-sandik', 'efsanevi-sandik', 'mistik-sandik'];
+GLB._ITEM_SLUG = {
+  lantern:'fener', map:'deniz-haritasi', bait:'balik-yemi', fanus:'fanus', tmap:'hazine-haritasi',
+  sonar:'sonar', goldhook:'altin-kanca', plating:'takviye-plakalari', merchantseal:'tuccar-muhru',
+  repairkit:'tamir-takimi'
+};
+
+/* ---------- BALIK / DENİZ CANLISI ---------- */
+/* Astra balık modelleri: 1 birim = 1 m, boy = FISH.len, pivot merkez, baş -X.
+   Oyunun balık modeli +Z'ye bakar → rotY = +90° (baş -X → +Z). */
+GLB.objFishBySlug = function (slug, len) {
+  if (!slug) return null;
+  const h = this.obj(this.objKey('fish', slug), { fitL: len || 1, pivot: 'center', rotY: Math.PI / 2, cast: false });
+  return this.wrapObj(h, 'GLB_FISH:' + slug);
+};
+GLB.objFish = function (f) {
+  if (!f || !this.objectsEnabled) return null;
+  const slug = this._FISH_SLUG[f.name];
+  if (!slug) return null;
+  return this.objFishBySlug(slug, f.len || 0.7);
+};
+GLB.objKraken = function () {
+  const h = this.obj(this.objKey('fish', 'kraken'), { fit: 9.5, pivot: 'center', cast: false });
+  return this.wrapObj(h, 'GLB_KRAKEN');
+};
+/* ---------- HAZİNE SANDIKLARI ----------
+   Nadirliğe göre gövde modeli; özel hazineler (olta/kürek/gemi) kendi modellerini kullanır. */
+GLB.objChest = function (q, tint) {
+  if (!this.objectsEnabled) return null;
+  let slug;
+  if (tint === 'green') slug = 'olta-hazinesi';
+  else if (tint === 'red') slug = 'kurek-hazinesi';
+  else if (tint === 'cyan') slug = 'gemi-hazinesi';
+  else slug = this._CHEST_SLUG[clamp(q | 0, 0, 3)];
+  const h = this.obj(this.objKey('items', slug), { fitL: 1.5, cast: true });
+  if (!h) return null;
+  const w = this.wrapObj(h, 'GLB_CHEST:' + slug);
+  const joint = h.getObjectByName('Joint0');
+  return { g: w, lid: joint || null, joint };
+};
+/* ---------- VARİL / KARGO KASASI ---------- */
+GLB.objBarrel = function (h) {
+  const g = this.obj(this.objKey('items', 'deniz-varili'), { fitH: h || 1.05 });
+  return this.wrapObj(g, 'GLB_BARREL');
+};
+GLB.objCargoCrate = function (boxH, vip) {
+  const g = this.obj(this.objKey('items', vip ? 'vip-kargo-kasasi' : 'kargo-kasasi'), { fitH: boxH || 0.9 });
+  return this.wrapObj(g, 'GLB_CARGO');
+};
+/* ---------- MADEN / KÜLÇE ---------- */
+GLB.objOre = function (o) {
+  if (!o) return null;
+  const slug = this._ORE_SLUG[o.name];
+  if (!slug) return null;
+  return this.wrapObj(this.obj(this.objKey('resources', slug), { fit: 1.0 }), 'GLB_ORE:' + slug);
+};
+GLB.objIngot = function (def) {
+  if (!def) return null;
+  const slug = this._INGOT_SLUG[def.name];
+  if (!slug) return null;
+  return this.wrapObj(this.obj(this.objKey('resources', slug), { fit: 1.0 }), 'GLB_INGOT:' + slug);
+};
+/* ---------- EŞYA / YÜKSELTME / OLTA / KÜREK / FIRIN / FIRFIR ----------
+   Kart görselleri ve 3D önizleme için ortak "vitrin" ölçüsü (~1.8 birim). */
+GLB.objItem = function (id) {
+  const slug = this._ITEM_SLUG[id];
+  if (slug) return this.wrapObj(this.obj(this.objKey('items', slug), { fit: 1.9 }), 'GLB_ITEM:' + slug);
+  if (id === 'crane') return this.objUpg('crane', 1);
+  return null;
+};
+GLB.objUpg = function (k, lv) {
+  const base = this._UPG_SLUG[k];
+  if (!base) return null;
+  const n = clamp(lv | 0, 1, 3);
+  return this.wrapObj(this.obj(this.objKey('upgrades', base + '-' + n), { fit: 2.0 }), 'GLB_UPG:' + k + n);
+};
+GLB.objRod = function (i) {
+  const slug = this._ROD_SLUG[clamp(i | 0, 0, this._ROD_SLUG.length - 1)];
+  return this.wrapObj(this.obj(this.objKey('fishing-rods', slug), { scale: 1 }), 'GLB_ROD:' + slug);
+};
+GLB.objPaddle = function (i) {
+  const slug = this._PAD_SLUG[clamp(i | 0, 0, this._PAD_SLUG.length - 1)];
+  return this.wrapObj(this.obj(this.objKey('shovels', slug), { scale: 1 }), 'GLB_PADDLE:' + slug);
+};
+GLB.objSprayer = function (i) {
+  const slug = this._SPRAY_SLUG[clamp(i | 0, 0, this._SPRAY_SLUG.length - 1)];
+  return this.wrapObj(this.obj(this.objKey('fountains', slug), { fitH: 1.35, cast: false }), 'GLB_SPRAYER:' + slug);
+};
+GLB.objFurnace = function (i) {
+  const slug = this._FURN_SLUG[clamp(i | 0, 0, this._FURN_SLUG.length - 1)];
+  return this.wrapObj(this.obj(this.objKey('furnaces', slug), { fit: 2.6, cast: false }), 'GLB_FURNACE:' + slug);
+};
+/* ---------- KARAKTERLER (kaptanlar / külçeciler / liman görevlisi) ---------- */
+GLB.objCaptain = function (tier) {
+  const slug = this._CAPTAIN_SLUG[clamp(tier | 0, 0, this._CAPTAIN_SLUG.length - 1)];
+  return this.wrapObj(this.obj(this.objKey('characters', slug), { fitH: 1.85 }), 'GLB_CAPTAIN:' + slug);
+};
+GLB.objIngotWorker = function (tier) {
+  const slug = this._INGOTWORKER_SLUG[clamp(tier | 0, 0, this._INGOTWORKER_SLUG.length - 1)];
+  return this.wrapObj(this.obj(this.objKey('characters', slug), { fitH: 1.85 }), 'GLB_INGOTWORKER:' + slug);
+};
+GLB.objHarborNpc = function () {
+  return this.wrapObj(this.obj(this.objKey('characters', 'liman-gorevlisi'), { fitH: 1.75, cast: false }), 'GLB_HARBOR_NPC');
+};
+/* ---------- ATÖLYE / ÇEVRE / LİMAN TEKİL NESNELERİ ---------- */
+GLB.objAnvil = function () {
+  return this.wrapObj(this.obj(this.objKey('workshop', 'demirci-orsu'), { fitL: 1.5 }), 'GLB_ANVIL');
+};
+GLB.objWs = function (slug, opts) {
+  return this.wrapObj(this.obj(this.objKey('workshop', slug), opts || { fitH: 1.2 }), 'GLB_WS:' + slug);
+};
+GLB.objEnv = function (slug, opts) {
+  return this.wrapObj(this.obj(this.objKey('environment', slug), opts || { fitH: 2 }), 'GLB_ENV:' + slug);
+};
+GLB.objHarbor = function (slug, opts) {
+  return this.wrapObj(this.obj(this.objKey('harbor', slug), opts || { fitH: 2 }), 'GLB_PORT:' + slug);
+};
+GLB.objEquip = function (slug, opts) {
+  return this.wrapObj(this.obj(this.objKey('equipment', slug), opts || { fit: 1.2 }), 'GLB_EQUIP:' + slug);
+};
+/* ---------- PARA (altın para + banknot destesi) ---------- */
+GLB.objCoinStack = function () {
+  if (!this.objectsEnabled) return null;
+  const coins = this.obj(this.objKey('items', 'altin-paralar'), { fit: 1.35 });
+  const note  = this.obj(this.objKey('items', 'banknot-destesi'), { fit: 1.0 });
+  if (!coins && !note) return null;
+  const w = new THREE.Group(); w.name = 'GLB_MONEY';
+  if (coins) w.add(coins);
+  if (note) { note.position.y = 0.40; note.rotation.y = 0.26; w.add(note); }
+  w.userData.objKey = 'astra.items.altin-paralar';
+  w.userData.miniOwned = true;   // yalnız mini görüntüleyici kullanır
+  return w;
+};
+
+/* ---------- YÜZEN VARİL (mevcut grup yeniden doldurulur) ---------- */
+GLB.fillBarrel = function (g) {
+  if (!g) return g;
+  for (let i = g.children.length - 1; i >= 0; i--) {
+    const c = g.children[i]; g.remove(c); this.disposeObj(c);
+  }
+  const glb = this.objBarrel(1.05);
+  if (glb) g.add(glb);
+  else {
+    g.add(mcyl(0.42, 0.42, 1.05, withTexture(M(0x8a5a2e, 0.85), 'plank', 1, 1), 0, 0.55, 0, 12));
+    const hoop = M(0x4a4f55, 0.5, 0.5);
+    g.add(mcyl(0.44, 0.44, 0.08, hoop, 0, 0.30, 0, 12), mcyl(0.44, 0.44, 0.08, hoop, 0, 0.82, 0, 12));
+  }
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd24a }));
+  glow.position.y = 1.22; g.add(glow);
+  g.userData.glow = glow;
+  return g;
+};
+
+/* ---------- DENİZDEKİ BALIK SÜRÜLERİ (InstancedMesh, sürü verisi DEĞİŞMEZ) ---------- */
+GLB._clearFishSchools = function () {
+  if (this._fishSchoolG) {
+    try { scene.remove(this._fishSchoolG); } catch (_) {}
+    // InstancedMesh geometrisi bu grup için birleştirilerek üretildi → kendisine ait.
+    this._fishSchoolG.traverse((o) => { if (o.isInstancedMesh && o.geometry) o.geometry.dispose(); });
+    this._fishSchoolG = null;
+  }
+  try { if (fishMesh) fishMesh.visible = true; } catch (_) {}
+};
+GLB.buildFishSchools = function () {
+  this._clearFishSchools();
+  if (!this.objectsEnabled || !this.am) return false;
+  const key = this.objKey('fish', 'suru-baligi');
+  const tpl = this.am.template(key);
+  if (!tpl) return false;
+  const len = Math.max(tpl.size.x, tpl.size.z, 1e-4);       // model uzunluğu (X ekseni)
+  const list = [];
+  for (let s = 0; s < schools.length; s++) {
+    const sc = schools[s];
+    const target = 1.6 * sc.size;                            // prosedürel sürü balığı boyuyla uyumlu
+    const sca = target / len;
+    for (let i = 0; i < PER; i++) {
+      const f = sc.fish[i];
+      list.push({ x: sc.ax + Math.cos(f.a) * f.r,
+        y: -sc.depth + f.y - 0.08 * sca,                     // pivot telafisi (model tabanı y=0)
+        z: sc.az + Math.sin(f.a) * f.r,
+        rotY: f.a + Math.PI + Math.PI / 2,                   // baş -X → sürü yönü
+        scale: sca });
+    }
+  }
+  if (!list.length) return false;
+  let meshes = [];
+  try { meshes = this.am.buildInstances(key, list, { castShadow: false, receiveShadow: false }); }
+  catch (e) { console.warn('[GLB] sürü balığı örnekleri kurulamadı:', e && e.message); return false; }
+  if (!meshes.length) return false;
+  const g = new THREE.Group(); g.name = 'GLB_FishSchools';
+  for (const m of meshes) g.add(m);
+  this._fishSchoolG = g; scene.add(g);
+  try { if (fishMesh) fishMesh.visible = false; } catch (_) {}   // prosedürel sürü gizlenir
+  return true;
+};
+
+/* ---------- CANLI SAHNEYİ MODA GÖRE YENİLEME ---------- */
+/* Ayar değişince (sayfa yenilemeden) dünyadaki nesneler yeni/eski modele döner. */
+GLB.refreshObjects = function () {
+  try { for (const b of barrels) if (b && b.g) fillBarrel(b.g); } catch (_) {}
+  try { this.rebuildTreasures(); } catch (_) {}
+  try { this.buildFishSchools(); } catch (_) {}
+  try { this.rebuildWorkshopRoom(); } catch (_) {}
+};
+/* Dünyadaki hazinelerin sandık görselini yeniden kurar (ışın/konum/nadirlik korunur). */
+GLB.rebuildTreasures = function () {
+  for (const t of treasures) {
+    if (!t || !t.g) continue;
+    const old = t.g.userData.chestHolder;
+    const fresh = buildTreasureModel(t.q, t.g.userData.chestTint || null);
+    if (old) { try { t.g.remove(old); } catch (_) {} this.disposeObj(old); }
+    t.g.add(fresh);
+    t.g.userData.chestHolder = fresh;
+  }
+};
+/* Atölye odası açıksa yeni moda göre yeniden kurulur (renderer yeniden yaratılmaz). */
+GLB.rebuildWorkshopRoom = function () {
+  if (typeof WS === 'undefined' || !WS || !WS.inited || !WS.room || typeof wsBuildRoom !== 'function') return;
+  try {
+    const old = WS.room;
+    this.disposeObj(old && old.scene);
+    const room = wsBuildRoom();
+    WS.room = room; WS.scenes.room = room;
+    if (WS.mode === 'room') WS.cur = room;
+  } catch (e) { try { console.warn('[GLB] atölye odası:', e.message); } catch (_) {} }
+};
+/* Kart görseli önbelleğini boşaltır (fotoğraflar aktif modelden yeniden üretilsin). */
+GLB.clearObjPhotos = function () {
+  if (typeof photoCache !== 'object' || !photoCache) return 0;
+  const re = /^(fish:|ore:|ingot:|rod\d|paddle\d|upg|item|captain\d|sprayer\d|furnace\d|ingotworker\d|chest\d|barrel$|treasure_green|treasure_red)/;
+  let n = 0;
+  for (const k of Object.keys(photoCache)) if (re.test(k)) { delete photoCache[k]; n++; }
+  return n;
+};
+/* Nesne GLB şablonlarını bellekten bırakır. GEMİ şablonlarına DOKUNMAZ. */
+GLB.freeObjectAssets = function () {
+  if (!this.am) return 0;
+  let n = 0;
+  const isShip = (k) => /^fleet\.ship\./.test(k);
+  const drop = (k) => {
+    if (!k || isShip(k)) return;
+    if (this.am.template(k)) { try { this.am.dispose(k); n++; } catch (_) {} }
+  };
+  for (const k of Object.keys((this.am.manifest && this.am.manifest.models) || {})) {
+    if (k.indexOf(this._OBJ_PREFIX) === 0) drop(k);
+  }
+  for (const role of this._ROLES) for (const k of this.am.roleVariants(role)) drop(k);
+  this._clearFishSchools();
+  this._objLoaded = false;
+  return n;
+};
+/* Ayar anahtarı: "Eski Nesne Modellerini Kullan" (gemi ayarından BAĞIMSIZ). */
+GLB.setObjectsMode = function () {
+  const on = SETTINGS.legacyObjectModels !== true;
+  if (this.objectsEnabled === on) return;
+  this.objectsEnabled = on;
+  if (on) {
+    // Nesne kategorileri tekrar etkin (kullanıcı alt anahtarları sonra değiştirebilir).
+    this.cats.islands = true; this.cats.ports = true; this.cats.environment = true; this.cats.npc = true;
+    const keys = this.objPreloadKeys();
+    Promise.resolve(this.am && this.am.manifest ? this.am.preload(keys, { concurrency: 6, onProgress: (p) => this._progress(p) }) : null)
+      .then(() => {
+        this._objLoaded = true;
+        try { this.refreshObjects(); } catch (_) {}
+        if (activeWorld && this.am && this.am.manifest) { try { this.decorateWorld(); } catch (_) {} }
+      }).catch(() => {});
+  } else {
+    this.cats.islands = false; this.cats.ports = false; this.cats.environment = false; this.cats.npc = false;
+    try { this._clearDecor(); } catch (_) {}          // ada/liman GLB dekoru sahneden kaldırılır
+    try { this.refreshObjects(); } catch (_) {}       // varil/sandık/sürüler/atölye prosedürele döner
+    try { this.freeObjectAssets(); } catch (_) {}     // nesne GLB şablonları bellekten bırakılır
+  }
+  try { this.clearObjPhotos(); } catch (_) {}
+};
+
 /* Ada + liman çevresini GLB modellerle süsler (var olan prosedürel sisteme EK).
    Model hazır değilse ilgili tür atlanır → oyun bozulmaz. */
 GLB.decorateWorld = function () {
   if (this.group) this._clearDecor();          // eski dünyanın dekoru her koşulda temizlenir
+  // Eski nesne modu: GLB ada/liman/çevre dekoru ÇİZİLMEZ (prosedürel dünya korunur).
+  if (!this.objectsEnabled) return;
   if (!this.am || !this.am.manifest || !this.decorEnabled) return;
   const group = new THREE.Group(); group.name = 'GLB_Decor';
   this.group = group; scene.add(group);
@@ -15644,6 +16339,20 @@ GLB.decorateWorld = function () {
         }
       }
     }
+    /* --- ASTRA: deniz kemeri + deniz sütunu (yalnız liman adalarında, kıyı açığında suda) --- */
+    if (I.harbor) {
+      for (const spec of [['env.seaarch', 1.24, -1.1, 11], ['rock.seastack', 1.15, -1.4, 29], ['rock.seastack', 1.31, -1.6, 43]]) {
+        const role = spec[0];
+        const key = this._pickVariant(role, (I.seed + spec[3]) >>> 0);
+        if (!key || !this.am.template(key)) continue;
+        const ang = ((I.seed * 13 + spec[3] * 101) % 628) / 100;
+        const rr = shoreR(I, ang) * spec[1];
+        const sx = Math.cos(ang) * rr, sz = Math.sin(ang) * rr;
+        const obj = this.am.instantiate(key, { targetHeight: this._ROLE_H[role] || 6, rotationY: ang,
+          x: sx, y: spec[2], z: sz });
+        if (obj) mainG.add(obj);
+      }
+    }
     detG.visible = this.tierIdx >= 1;
     group.add(islGroup);
     try { CULL.add(islGroup, { cy: I.H * 0.4 + 3, r: shoreMax + 14, range: () => RENDER_DIST + I.R + 140, tag: 'glb-island' }); } catch (_) {}
@@ -15657,6 +16366,16 @@ GLB.decorateWorld = function () {
   const humanSlots = [
     { role: 'port.crate', x: -3.6, z: 2.2, ry: 0.4 },
     { role: 'port.barrel', x: 3.6, z: 2.2, ry: 1.1 },
+    /* ---- ASTRA yeni liman modelleri (giriş bölgesi → yüksek öncelik) ---- */
+    { role: 'port.sign', x: -1.4, z: 3.4, ry: 0.1 },
+    { role: 'port.lamp', x: -4.2, z: 4.0, ry: 0.0 },
+    { role: 'port.rope', x: 1.6, z: 4.6, ry: Math.PI / 2 },
+    { role: 'prop.anchor', x: -3.4, z: 11.0, ry: 0.6 },
+    { role: 'life.gull', x: 2.4, z: 6.2, ry: 1.2 },
+    { role: 'prop.bilgepump', x: -4.0, z: 13.6, ry: 0.4 },
+    { role: 'port.lamp', x: 4.2, z: 16.0, ry: 0.0 },
+    { role: 'port.piling', x: 4.8, z: 9.0, ry: 0.2 },
+    /* ---- mevcut liman slotları ---- */
     { role: 'prop.pot', x: -3.6, z: 5.2, ry: 2.0 },
     { role: 'port.crate', x: 3.6, z: 5.2, ry: 0.3 },
     { role: 'port.barrel', x: -5.0, z: 'end+1.6', ry: 0.7 },
@@ -15667,6 +16386,10 @@ GLB.decorateWorld = function () {
     // genişletme paketi — tezgâh/balık standı önce, sonra pazar (±; LOW'da da önemli olanlar gelir)
     { role: 'prop.workbench', x: -3.0, z: 6.6, ry: 0.6 },
     { role: 'prop.fishstand', x: 3.4, z: 7.4, ry: -0.6 },
+    { role: 'port.harborflag', x: -5.4, z: 'end+3.4', ry: 0.0 },
+    { role: 'port.stall', x: 3.2, z: 15.0, ry: 0.5 },
+    { role: 'prop.crane', x: 5.6, z: 'end+2.2', ry: 0.9 },
+    { role: 'prop.binocular', x: 1.6, z: 'end+7.4', ry: 0.8 },
     { role: 'market.goods', x: -6.0, z: 'end+8.2', ry: 0.5 },
     { role: 'market.goods', x: 6.0, z: 'end+8.2', ry: 2.3 },
     { role: 'market.cart', x: -3.2, z: 'end+8.2', ry: 1.0 }
@@ -15713,7 +16436,11 @@ GLB.decorateWorld = function () {
       // Depo çevresi: YANLAR + ARKA (ön yüzde prosedürel kasa sırası var → çakışma olmaz)
       const ring = [[-9.6, 1.0, 'port.barrel', 0.3], [9.6, 1.0, 'port.crate', 1.1],
         [-9.6, -2.0, 'port.crate', 0.8], [9.6, -2.0, 'port.barrel', 2.0],
-        [0, -7.8, 'prop.pot', 0.0], [-8.8, 6.4, 'port.chest', 1.6]];
+        [0, -7.8, 'prop.pot', 0.0], [-8.8, 6.4, 'port.chest', 1.6],
+        /* ---- ASTRA yeni liman modelleri (depo çevresi / kara) ---- */
+        [7.2, -7.6, 'prop.anchor', 0.4], [-6.6, -8.4, 'prop.crane', 1.2],
+        [11.6, 6.6, 'port.stall', 2.2], [5.6, 8.6, 'life.gull', 1.0],
+        [12.4, -3.4, 'prop.stabilizer', 0.7], [-11.4, -4.6, 'prop.buoy', 0.0]];
       const ux = frame.ux, uz = frame.uz;
       for (const [ox, oz, role, ry] of ring) {
         if (count >= maxHarbor + 4) break;
@@ -15763,6 +16490,25 @@ GLB.decorateWorld = function () {
       placeLandAt(14, 4, 'port.container', 1.4);
       placeLandAt(0, -12, 'port.container', 0.8);
       placeLandAt(-14, -5, 'port.industrial', 0.0);
+      /* ---- ASTRA: liman deposu + giriş takı (kara) ---- */
+      placeLandAt(-12.5, 3.5, 'port.warehouse', 0.1);
+      placeLandAt(0, -6.4, 'port.gate', 0.0);
+      /* ---- ASTRA: deniz feneri + yan iskele + şamandıra (su) ---- */
+      const putWater = (role, lx, lz, ry, y) => {
+        const key = this._pickVariant(role, (I.seed + Math.round(Math.abs(lx) * 19 + Math.abs(lz) * 13)) >>> 0);
+        if (!key || !this.am.template(key)) return false;
+        const wp = hg.localToWorld(new THREE.Vector3(lx, 0, lz));
+        const obj = this.am.instantiate(key, { targetHeight: this._HUMAN_H[role] || 2,
+          rotationY: hg.rotation.y + (ry || 0), x: wp.x - I.x, y: y, z: wp.z - I.z });
+        if (!obj) return false;
+        hsub.add(obj); count++;
+        this.placements.push({ kind: 'water', role, islandId: I.seed, wx: wp.x, wy: y, wz: wp.z,
+          groundY: y, localR: Math.hypot(lx, lz), shoreMax: (I.shoreMax || I.R), lx, lz });
+        return true;
+      };
+      putWater('port.lighthouse', -8.6, frame.pierEndZ + 6.0, 0.0, -0.5);
+      putWater('port.pier', 11.5, 9.0, 0.0, -0.35);
+      putWater('port.buoy', -7.6, frame.pierEndZ + 1.4, 0.0, 0.3);
       // Sanayi/liman binası: depo çevresinde BOŞ kara ara (ağaç/yapı üstüne koyma)
       const bkey = this._pickVariant('port.building', ((I.seed * 7 + 13) >>> 0));
       if (bkey && this.am.template(bkey)) {
@@ -15874,13 +16620,28 @@ GLB._CFG = {
   'rock.small': { spacing: 1.6, upright: false, align: true, maxSlope: 2.2, detail: true, varMin: 0.70, varMax: 1.30 },
   'rock.cluster': { spacing: 2.6, upright: false, align: true, maxSlope: 2.2, detail: false, varMin: 0.80, varMax: 1.30 },
   'rock.large': { spacing: 3.2, upright: false, align: true, maxSlope: 2.4, detail: false, varMin: 0.80, varMax: 1.25 },
-  'rock.tall': { spacing: 3.2, upright: false, align: true, maxSlope: 2.4, detail: false, varMin: 0.80, varMax: 1.20 }
+  'rock.tall': { spacing: 3.2, upright: false, align: true, maxSlope: 2.4, detail: false, varMin: 0.80, varMax: 1.20 },
+  // ---- ASTRA yeni ada/çevre modelleri ----
+  'veg.islandpalm': { spacing: 4.0, upright: true, align: false, maxSlope: 1.1, detail: false, varMin: 0.85, varMax: 1.20 },
+  'veg.islandtree': { spacing: 3.8, upright: true, align: false, maxSlope: 1.1, detail: false, varMin: 0.85, varMax: 1.20 },
+  'veg.islandbush': { spacing: 2.4, upright: true, align: false, maxSlope: 1.5, detail: true, varMin: 0.80, varMax: 1.30 },
+  'veg.islandgrass': { spacing: 1.6, upright: true, align: false, maxSlope: 1.8, detail: true, varMin: 0.85, varMax: 1.30 },
+  'veg.deadtree':  { spacing: 3.4, upright: true, align: false, maxSlope: 1.4, detail: false, varMin: 0.80, varMax: 1.20 },
+  'rock.coast':    { spacing: 2.2, upright: false, align: true, maxSlope: 2.2, detail: false, varMin: 0.70, varMax: 1.30 },
+  'env.crystal':   { spacing: 3.0, upright: false, align: true, maxSlope: 2.2, detail: false, varMin: 0.80, varMax: 1.25 },
+  'env.ice':       { spacing: 3.0, upright: false, align: true, maxSlope: 2.0, detail: false, varMin: 0.75, varMax: 1.20 },
+  'life.crab':     { spacing: 2.0, upright: true, align: true, maxSlope: 2.0, detail: true, varMin: 0.85, varMax: 1.25 }
 };
 GLB._HUMAN_H = { 'port.barrel': 1.15, 'port.crate': 1.0, 'port.chest': 0.75, 'port.bottle': 0.5,
-  'prop.pot': 0.75, 'prop.sign': 1.3, 'port.flag': 2.4,
+  'prop.pot': 0.75, 'prop.sign': 1.3, 'port.flag': 2.4, 'port.cannon': 1.05,
   // genişletme paketi
   'market.goods': 1.5, 'market.cart': 1.2, 'prop.workbench': 1.05, 'prop.fishstand': 1.5,
-  'port.container': 2.6, 'port.industrial': 9.0, 'port.building': 8.0, 'npc.idle': 1.8, 'npc.walk': 1.8 };
+  'port.container': 2.6, 'port.industrial': 9.0, 'port.building': 8.0, 'npc.idle': 1.8, 'npc.walk': 1.8,
+  // ---- ASTRA yeni liman / ekipman modelleri ----
+  'port.sign': 1.8, 'port.harborflag': 5.0, 'port.buoy': 1.4, 'port.lamp': 1.4, 'port.piling': 3.0,
+  'port.rope': 1.1, 'port.gate': 5.0, 'port.stall': 2.9, 'port.lighthouse': 12.0, 'port.warehouse': 5.0,
+  'port.pier': 2.2, 'prop.anchor': 1.4, 'prop.binocular': 0.35, 'prop.stabilizer': 0.9,
+  'prop.buoy': 0.35, 'prop.bilgepump': 0.75, 'prop.crane': 2.0, 'life.gull': 0.45, 'life.crab': 0.3 };
 GLB._placeCfg = function (role) {
   return this._CFG[role] || { spacing: 2.0, upright: true, align: false, maxSlope: 1.4, detail: false, varMin: 0.8, varMax: 1.2 };
 };
@@ -15890,23 +16651,39 @@ GLB._pickRole = function (zone, veg, bio, rng, detailBuild) {
   const has = (r) => this.am && this.am.roleVariants(r).some((k) => this.am.template(k));
   if (zone === 'beach') {
     if (has('rock.beach')) picks.push('rock.beach');
+    if (has('rock.coast')) picks.push('rock.coast');                 // ASTRA kıyı taşı / volkanik / tortul
     if ((veg.palm || 0) > 0.5 && has('veg.palm')) picks.push('veg.palm');
+    if ((veg.palm || 0) > 0.5 && has('veg.islandpalm')) picks.push('veg.islandpalm');
     if (has('veg.log')) picks.push('veg.log');
+    if (bio.id === 'arctic' && has('env.ice')) picks.push('env.ice');
+    if (detailBuild && has('life.crab')) picks.push('life.crab');
+    if (detailBuild && has('veg.islandgrass')) picks.push('veg.islandgrass');
     if (detailBuild && has('veg.grass')) picks.push('veg.grass');
   } else if (zone === 'highland') {
     if (has('rock.large')) picks.push('rock.large');
     if (has('rock.tall')) picks.push('rock.tall');
     if (has('rock.small')) picks.push('rock.small');
+    if (has('rock.coast')) picks.push('rock.coast');
     if (detailBuild && has('veg.bush')) picks.push('veg.bush');
+    if (detailBuild && has('veg.islandbush')) picks.push('veg.islandbush');
+    if (bio.id === 'arctic' && has('env.ice')) picks.push('env.ice');
     if ((bio.id === 'redrock' || bio.id === 'volcanic') && has('veg.cactus')) picks.push('veg.cactus');
+    if ((bio.id === 'redrock' || bio.id === 'volcanic') && has('veg.deadtree')) picks.push('veg.deadtree');
   } else {
     if ((veg.palm || 0) > 0.35 && has('veg.palm')) picks.push('veg.palm');
+    if ((veg.palm || 0) > 0.35 && has('veg.islandpalm')) picks.push('veg.islandpalm');
     if ((veg.pine || 0) > 0.35 && has('veg.pine')) picks.push('veg.pine');
     if ((veg.broad || 0) > 0.35 && has('veg.tree')) picks.push('veg.tree');
+    if ((veg.broad || 0) > 0.35 && has('veg.islandtree')) picks.push('veg.islandtree');
+    if ((veg.pine || 0) > 0.35 && has('veg.islandtree')) picks.push('veg.islandtree');
     if (((veg.shrub || 0) > 0.25 || (veg.fern || 0) > 0.30) && has('veg.bush')) picks.push('veg.bush');
+    if (((veg.shrub || 0) > 0.25 || (veg.fern || 0) > 0.30) && has('veg.islandbush')) picks.push('veg.islandbush');
     if (detailBuild && (veg.grass || 0) > 0.4 && has('veg.grass')) picks.push('veg.grass');
+    if (detailBuild && (veg.grass || 0) > 0.4 && has('veg.islandgrass')) picks.push('veg.islandgrass');
     if (detailBuild && has('veg.flower')) picks.push('veg.flower');
     if (has('rock.small')) picks.push('rock.small');
+    if (bio.id === 'mystic' && has('env.crystal')) picks.push('env.crystal');
+    if (bio.id === 'arctic' && has('env.ice')) picks.push('env.ice');
   }
   if (!picks.length) { if (has('veg.tree')) picks.push('veg.tree'); else if (has('rock.cluster')) picks.push('rock.cluster'); }
   if (!picks.length) return null;
@@ -16251,6 +17028,76 @@ GLB.tierIdx = SETTINGS.quality === 'low' ? 0 : SETTINGS.quality === 'mid' ? 1
   : (SETTINGS.profile === 'ultra' ? 3 : 2);
 GLB.tier = ['low', 'medium', 'high', 'ultra'][GLB.tierIdx];
 window.__glb = GLB;                 // programatik test/tanılama kancası
+/* Nesne model modu tanılama: hangi oyun nesnesi hangi modeli kullanıyor? (yalnız test/araç) */
+window.__objectModelsDiag = () => {
+  const g = (typeof GLB === 'object' && GLB) ? GLB : null;
+  const isGlb = (o) => !!(o && o.userData && o.userData.objKey);
+  const astraKeys = g && g.am && g.am.manifest ? Object.keys(g.am.manifest.models).filter((k) => k.indexOf('astra.') === 0) : [];
+  const ready = astraKeys.filter((k) => g.am.template(k));
+  const missing = astraKeys.filter((k) => !g.am.template(k));
+  const fish = (typeof FISH !== 'undefined') ? FISH.map((f) => {
+    const m = buildFishModel(f);
+    return { name: f.name, model: isGlb(m) ? 'glb' : 'proc' };
+  }) : [];
+  const chests = [0, 1, 2, 3].map((q) => ({ q, model: isGlb(buildTreasureModel(q)) ? 'glb' : 'proc' }));
+  const chestTints = ['green', 'red', 'cyan'].map((t) => ({ tint: t, model: isGlb(buildTreasureModel(3, t)) ? 'glb' : 'proc' }));
+  const openChest = (() => { try {
+    const c = buildOpenableChest(1);
+    return { hasLid: !!c.lid, openAct: !!(c.lid && c.lid.userData && c.lid.userData.openAct), glb: isGlb(c.g) };
+  } catch (e) { return { error: e.message }; } })();
+  const upg = {};
+  for (const k of Object.keys(UPGRADES)) upg[k] = isGlb(buildUpgModel(k)) ? 'glb' : 'proc';
+  const schoolG = scene.getObjectByName('GLB_FishSchools');
+  return {
+    legacySetting: SETTINGS.legacyObjectModels === true,
+    objectsEnabled: !!(g && g.objectsEnabled),
+    shipLegacy: (typeof ShipModels !== 'undefined') ? ShipModels.isLegacy() : null,
+    cats: g ? Object.assign({}, g.cats) : null,
+    decorBuilt: !!(g && g.built),
+    decorIslands: g ? g.islandItems.length : 0,
+    decorHarbors: g ? g.harborGroups.length : 0,
+    astraTotal: astraKeys.length, readyKeys: ready.length, missingKeys: missing,
+    roleMissing: (() => {
+      if (!g || !g.am || !g.am.manifest) return [];
+      const need = g.objPreloadKeys();
+      return need.filter((k) => !g.am.template(k));
+    })(),
+    fish, fishGlb: fish.filter((f) => f.model === 'glb').length,
+    sea: ['turtle', 'ray', 'dolphin'].map((k) => ({ k, model: isGlb(buildSeaModel(k)) ? 'glb' : 'proc' })),
+    shark: isGlb(makeSharkModel({ len: 3, col: 0x54636e })) ? 'glb' : 'proc',
+    kraken: isGlb(makeKrakenModel()) ? 'glb' : 'proc',
+    chests, chestTints, openChest,
+    barrel: (() => { const b = makeBarrel(); return (b.userData && b.userData.objKey) || isGlb(b.children[0]) ? 'glb' : 'proc'; })(),
+    cargo: isGlb(buildCargoBox(1, false).children[0]) ? 'glb' : 'proc',
+    cargoVip: isGlb(buildCargoBox(1, true).children[0]) ? 'glb' : 'proc',
+    rods: RODS.map((r, i) => isGlb(buildRodModel(i)) ? 'glb' : 'proc'),
+    paddles: PADDLES.map((p, i) => isGlb(buildPaddleModel(i)) ? 'glb' : 'proc'),
+    sprayers: SPRAYERS.map((s, i) => isGlb(buildSprayerModel(i)) ? 'glb' : 'proc'),
+    furnaces: FURNACES.map((f, i) => isGlb(buildFurnaceModel(i)) ? 'glb' : 'proc'),
+    captains: WORKER_TIERS.map((t) => isGlb(buildCaptainModel(t.tier)) ? 'glb' : 'proc'),
+    ingotWorkers: INGOT_TIERS.map((t) => isGlb(buildIngotWorkerModel(t.tier)) ? 'glb' : 'proc'),
+    items: ITEMS.map((it) => ({ id: it.id, model: isGlb(buildItemModel(it.id)) ? 'glb' : 'proc' })),
+    ores: ORES.map((o) => (isGlb(buildOreModel(o)) ? 'glb' : 'proc')),
+    ingots: INGOT_DEFS.map((d) => (isGlb(buildIngotModel(d)) ? 'glb' : 'proc')),
+    upg,
+    anvil: isGlb(buildAnvilModel()) ? 'glb' : 'proc',
+    money: isGlb(buildMoneyModel()) ? 'glb' : 'proc',
+    harborNpc: isGlb(makeHarborNpc()) ? 'glb' : 'proc',
+    treasureModels: (typeof treasures !== 'undefined') ? treasures.slice(0, 12).map((t) => isGlb(t.g.userData.chestHolder) ? 'glb' : 'proc') : [],
+    fishSchools: schoolG ? { meshes: schoolG.children.length, count: schoolG.children.reduce((s, m) => s + (m.count || 0), 0) } : null,
+    fishMeshVisible: (typeof fishMesh !== 'undefined') ? fishMesh.visible : null,
+    amCache: (g && g.am) ? g.am.cache.size : 0,
+    renderCalls: (() => { try { return renderer.info.render.calls; } catch (_) { return null; } })(),
+    triangles: (() => { try { return renderer.info.render.triangles; } catch (_) { return null; } })()
+  };
+};
+/* Test kancası: nesne model modunu programatik değiştirir (ayar + tüm yüzeyler). */
+window.__setObjectModelMode = (legacy, save = true) => {
+  SETTINGS.legacyObjectModels = !!legacy;
+  if (save) { try { saveSettings(); } catch (_) {} }
+  try { GLB.setObjectsMode(); } catch (e) { return 'ERR:' + e.message; }
+  return { legacy: SETTINGS.legacyObjectModels, objectsEnabled: GLB.objectsEnabled };
+};
 /* Tanılama: bir dünyayı programatik kurup GLB dekorasyonunu doğrular (yalnız test). */
 window.__glbBuildWorld = (seed) => {
   try { generateWorld((seed >>> 0) || 20240607); } catch (e) { return { error: e.message }; }
@@ -16488,6 +17335,11 @@ setInterval(() => { if (started) onIdle(() => { if (started) saveGame(); }); }, 
    ============================================================ */
 /* ---------- 3D: FISFIS MODELİ ---------- */
 function buildSprayerModel(i) {
+  /* NESNE MODEL MODU: Astra fısfıs modeli (Eski→Bakır→Gümüş→Altın→Elmas). */
+  if (typeof GLB === 'object' && GLB && GLB.objSprayer) {
+    const gs = GLB.objSprayer(i);
+    if (gs) return gs;
+  }
   const s = SPRAYERS[clamp(i | 0, 0, SPRAYERS.length - 1)];
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: s.col, roughness: 0.34, metalness: 0.55,
@@ -16530,6 +17382,11 @@ function renderSprayers(body) {
 }
 /* ---------- 3D: FIRIN MODELİ ---------- */
 function buildFurnaceModel(i) {
+  /* NESNE MODEL MODU: Astra fırın modeli (Taş→Kil→Demir→Buhar→Ejder Ocağı). */
+  if (typeof GLB === 'object' && GLB && GLB.objFurnace) {
+    const gf = GLB.objFurnace(i);
+    if (gf) return gf;
+  }
   const f = FURNACES[clamp(i | 0, 0, FURNACES.length - 1)];
   const g = new THREE.Group();
   const body = withTexture(M(f.col, 0.92, 0.06), 'stone', 3, 3);
@@ -16598,6 +17455,11 @@ function pickChestReward(q) {
 /* ---------- 3D: SAF KÜLÇE MODELİ ---------- */
 function buildIngotModel(def) {
   const dd = (typeof def === 'string' ? INGOT_BY_NAME.get(def) : def) || INGOT_DEFS[0];
+  /* NESNE MODEL MODU: Astra külçe modeli (16 metal). */
+  if (typeof GLB === 'object' && GLB && GLB.objIngot) {
+    const gi = GLB.objIngot(dd);
+    if (gi) return gi;
+  }
   const g = new THREE.Group();
   const base = new THREE.Color(dd.col);
   const metal = withTexture(new THREE.MeshStandardMaterial({
@@ -16630,6 +17492,11 @@ function buildIngotModel(def) {
 }
 /* ---------- 3D: ÖRS + KÜLÇE (liman atölye vitrini) ---------- */
 function buildAnvilModel() {
+  /* NESNE MODEL MODU: Astra demirci örsü. */
+  if (typeof GLB === 'object' && GLB && GLB.objAnvil) {
+    const ga = GLB.objAnvil();
+    if (ga) return ga;
+  }
   const g = new THREE.Group();
   const iron = withTexture(M(0x3b4046, 0.5, 0.75), 'metal', 2, 2);
   const ironDark = M(0x24282d, 0.6, 0.6);
@@ -16652,6 +17519,11 @@ function buildAnvilModel() {
 
 /* ---------- 3D: KÜLÇE İŞÇİSİ (demirci figürü) ---------- */
 function buildIngotWorkerModel(tier) {
+  /* NESNE MODEL MODU: Astra külçeci figürü (Çırak/Usta/Baş Dökümcü). */
+  if (typeof GLB === 'object' && GLB && GLB.objIngotWorker) {
+    const gw = GLB.objIngotWorker(tier);
+    if (gw) return gw;
+  }
   const t = INGOT_TIERS[clamp(tier | 0, 0, INGOT_TIERS.length - 1)];
   const g = new THREE.Group();
   const apron = M(t.coat, 0.7), trim = M(t.trim, 0.4, 0.5), skin = M(0xc9976b, 0.85),
@@ -17298,7 +18170,12 @@ function wsBuildRoom() {
   furnace.group.position.set(-10, 0, -11); scene.add(furnace.group);
   const props = wsRoomProps(); scene.add(props.group);
 
-  const anvil = buildAnvilModel(); anvil.position.set(-1.2, 0, 0.5); anvil.scale.setScalar(1.7); scene.add(anvil);
+  /* NESNE MODEL MODU: GLB örs (pivot tabanı y=0 → zemine oturur). Prosedürel örs 1.7× büyütülüyordu;
+     GLB örs gerçek ölçüde geldiği için ayrıca ölçeklenmez. */
+  const anvil = buildAnvilModel();
+  anvil.position.set(-1.2, 0, 0.5);
+  if (!anvil.userData || !anvil.userData.objKey) anvil.scale.setScalar(1.7);
+  scene.add(anvil);
 
   // Toz zerreleri
   const dg = new THREE.BufferGeometry(); const dp = [];
@@ -17333,6 +18210,26 @@ function wsBuildRoom() {
 /* ---------- 3D: dev eritme ocağı (oda dekoru) ---------- */
 function wsRoomFurnace() {
   const group = new THREE.Group();
+  /* NESNE MODEL MODU: Astra "Atölye Ocağı" modeli gövdeyi taşır; ocak parıltısı,
+     kor ve ışık aynı konumlarda korunur (tick animasyonu bozulmaz). */
+  const gGlb = (typeof GLB === 'object' && GLB && GLB.objWs) ? GLB.objWs('atolye-ocagi', { fitL: 6.2 }) : null;
+  if (gGlb) {
+    group.add(gGlb);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.1),
+      new THREE.MeshStandardMaterial({ color:0xff5a1e, emissive:0xff6a1e, emissiveIntensity:1.6, roughness:0.6 }));
+    glow.position.set(0, 1.35, 1.62); group.add(glow);
+    const coals = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8),
+      new THREE.MeshStandardMaterial({ color:0x3a1206, emissive:0xff4a10, emissiveIntensity:1.0, roughness:0.9 }));
+    coals.scale.set(1.5, 0.5, 0.8); coals.position.set(0, 0.55, 1.5); group.add(coals);
+    const light = new THREE.PointLight(0xff7a2e, 30, 28, 2.0); light.position.set(0, 2.2, 2.6); group.add(light);
+    const eg = new THREE.BufferGeometry(); const ep = [];
+    for (let i = 0; i < 70; i++) ep.push(rnd(-1.0, 1.0), rnd(0.4, 4.6), rnd(-0.5, 0.5));
+    eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+    const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color:0xffa040, size:0.12, transparent:true,
+      opacity:0.9, blending:THREE.AdditiveBlending, depthWrite:false }));
+    embers.position.set(0, 0, 1.6); group.add(embers);
+    return { group, glow, coals, light, embers };
+  }
   const stone = withTexture(M(0x4a423a, 0.95, 0.06), 'stone', 3, 3);
   const metal = withTexture(M(0x2b2f34, 0.55, 0.8), 'metal', 2, 2);
   group.add(mbox(6.2, 5.4, 4.6, stone, 0, 2.7, 0));                    // gövde
@@ -17367,52 +18264,120 @@ function wsRoomProps() {
   const lamps = [];
 
   const bench = new THREE.Group(); bench.position.set(11, 0, 2.5);
-  bench.add(mbox(7, 0.32, 2.7, wood, 0, 2.4, 0));
-  [[-3.1, -1.05], [3.1, -1.05], [-3.1, 1.05], [3.1, 1.05]].forEach(([x, z]) => bench.add(mbox(0.3, 2.4, 0.3, metal, x, 1.2, z)));
-  bench.add(mbox(0.95, 0.55, 0.65, metal, 2.4, 2.8, 0));                    // mengene
-  bench.add(mcyl(0.07, 0.07, 2.4, metal, -1.8, 2.62, 0.2, 8).rotateZ(Math.PI / 2));
-  bench.add(mbox(1.1, 0.12, 0.5, iron, 0.4, 2.56, 0.4));                    // metal levha
+  /* NESNE MODEL MODU: GLB atölye tezgâhı + mengene + metal levha/çubuk. */
+  const glbBench = (typeof GLB === 'object' && GLB && GLB.objWs) ? GLB.objWs('atolye-tezgahi', { fitL: 5.0 }) : null;
+  if (glbBench) {
+    bench.add(glbBench);
+    const vise = GLB.objWs('mengene', { fitL: 0.9 });
+    if (vise) { vise.position.set(1.9, 2.44, 0.1); bench.add(vise); }
+    const plate = GLB.objWs('metal-levha', { fitL: 0.95 });
+    if (plate) { plate.position.set(0.3, 2.45, 0.45); bench.add(plate); }
+    const barS = GLB.objWs('metal-cubuk', { fitL: 1.8 });
+    if (barS) { barS.position.set(-1.6, 2.47, 0.2); barS.rotation.y = Math.PI / 2; bench.add(barS); }
+  } else {
+    bench.add(mbox(7, 0.32, 2.7, wood, 0, 2.4, 0));
+    [[-3.1, -1.05], [3.1, -1.05], [-3.1, 1.05], [3.1, 1.05]].forEach(([x, z]) => bench.add(mbox(0.3, 2.4, 0.3, metal, x, 1.2, z)));
+    bench.add(mbox(0.95, 0.55, 0.65, metal, 2.4, 2.8, 0));                    // mengene
+    bench.add(mcyl(0.07, 0.07, 2.4, metal, -1.8, 2.62, 0.2, 8).rotateZ(Math.PI / 2));
+    bench.add(mbox(1.1, 0.12, 0.5, iron, 0.4, 2.56, 0.4));                    // metal levha
+  }
   group.add(bench);
 
   const rack = new THREE.Group(); rack.position.set(-3, 4.8, -17.4);
-  rack.add(mbox(9.5, 0.22, 0.22, metal, 0, 0, 0));
-  for (let i = 0; i < 6; i++) {
-    const t = new THREE.Group(); t.position.x = -4 + i * 1.6;
-    t.add(mcyl(0.05, 0.05, 1.1, wood, 0, -0.6, 0, 6));
-    t.add(mbox(0.52, 0.22, 0.22, iron, 0, -1.15, 0));
-    rack.add(t);
+  /* NESNE MODEL MODU: GLB çekiç askısı (duvara monte alet panosu). */
+  const glbRack = (typeof GLB === 'object' && GLB && GLB.objWs) ? GLB.objWs('cekic-askisi', { fitL: 9.5 }) : null;
+  if (glbRack) {
+    rack.add(glbRack);
+  } else {
+    rack.add(mbox(9.5, 0.22, 0.22, metal, 0, 0, 0));
+    for (let i = 0; i < 6; i++) {
+      const t = new THREE.Group(); t.position.x = -4 + i * 1.6;
+      t.add(mcyl(0.05, 0.05, 1.1, wood, 0, -0.6, 0, 6));
+      t.add(mbox(0.52, 0.22, 0.22, iron, 0, -1.15, 0));
+      rack.add(t);
+    }
   }
   group.add(rack);
 
   [[-7, 6], [8, 5.5]].forEach(([x, z]) => {
     const lp = new THREE.Group(); lp.position.set(x, 0, z);
-    lp.add(mcyl(0.03, 0.03, 4.2, iron, 0, 9, 0, 6));
-    lp.add(mcyl(0.15, 0.55, 0.5, iron, 0, 6.6, 0, 12));
-    lp.add(msph(0.16, new THREE.MeshStandardMaterial({ color:0xffc070, emissive:0xffa040, emissiveIntensity:2.4 }), 0, 6.45, 0));
+    /* NESNE MODEL MODU: GLB asma lamba (salınım animasyonu grup üzerinde korunur). */
+    const glbLamp = (typeof GLB === 'object' && GLB && GLB.objWs) ? GLB.objWs('asma-lamba', { fitH: 2.5 }) : null;
+    if (glbLamp) {
+      glbLamp.position.set(0, 5.1, 0);
+      lp.add(glbLamp);
+    } else {
+      lp.add(mcyl(0.03, 0.03, 4.2, iron, 0, 9, 0, 6));
+      lp.add(mcyl(0.15, 0.55, 0.5, iron, 0, 6.6, 0, 12));
+      lp.add(msph(0.16, new THREE.MeshStandardMaterial({ color:0xffc070, emissive:0xffa040, emissiveIntensity:2.4 }), 0, 6.45, 0));
+    }
     const pl = new THREE.PointLight(0xffb060, 18, 22, 2.0); pl.position.set(0, 6.15, 0); lp.add(pl);
     group.add(lp); lamps.push(lp);
   });
 
-  // sandıklar
+  // sandıklar — NESNE MODEL MODU: GLB kasa (pirate.crate → public harbor/crate.glb)
   const crateMat = withTexture(M(0x8a5f36, 0.88, 0.05), 'plank', 2, 2);
+  const glbCrateFn = (typeof GLB === 'object' && GLB && GLB.obj) ? (h) => GLB.obj('pirate.crate', { fitH: h }) : null;
   [[-17, -7, 0.9], [-16, -7.1, 0.6], [16, -8, 1.0], [15.2, -7.6, 0.7]].forEach(([x, z, s]) => {
-    const c = new THREE.Group(); c.position.set(x, 0, z); c.scale.setScalar(s);
-    c.add(mbox(1.4, 1.2, 1.4, crateMat, 0, 0.6, 0));
-    c.add(mbox(1.44, 0.12, 1.44, iron, 0, 1.15, 0));
-    c.add(mbox(1.44, 0.12, 1.44, iron, 0, 0.12, 0));
+    const c = new THREE.Group(); c.position.set(x, 0, z);
+    const gc = glbCrateFn ? glbCrateFn(1.2 * s) : null;
+    if (gc) { gc.position.y = 0; c.add(gc); }
+    else {
+      c.scale.setScalar(s);
+      c.add(mbox(1.4, 1.2, 1.4, crateMat, 0, 0.6, 0));
+      c.add(mbox(1.44, 0.12, 1.44, iron, 0, 1.15, 0));
+      c.add(mbox(1.44, 0.12, 1.44, iron, 0, 0.12, 0));
+    }
     group.add(c);
   });
-  // variller
+  // variller — NESNE MODEL MODU: GLB varil (pirate.barrel → public harbor/barrel.glb)
   [[17, -3], [-18, -2]].forEach(([x, z]) => {
     const b = new THREE.Group(); b.position.set(x, 0, z);
-    b.add(mcyl(0.55, 0.55, 1.3, wood, 0, 0.65, 0, 14));
-    b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.35, 0, 14));
-    b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.95, 0, 14));
+    const gb = (typeof GLB === 'object' && GLB && GLB.obj) ? GLB.obj('pirate.barrel', { fitH: 1.3 }) : null;
+    if (gb) b.add(gb);
+    else {
+      b.add(mcyl(0.55, 0.55, 1.3, wood, 0, 0.65, 0, 14));
+      b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.35, 0, 14));
+      b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.95, 0, 14));
+    }
     group.add(b);
   });
-  // arka duvar boruları
-  for (let i = 0; i < 3; i++) {
-    const p = mcyl(0.16, 0.16, 34, metal, 0, 9.5 + i * 0.7, -17.2, 10); p.rotation.z = Math.PI / 2; group.add(p);
+  // arka duvar boruları — NESNE MODEL MODU: GLB boru hattı paneli (duvara monte)
+  const glbPipes = (typeof GLB === 'object' && GLB && GLB.objWs) ? GLB.objWs('boru-hatti', { fitL: 7.0 }) : null;
+  if (glbPipes) {
+    glbPipes.position.set(3, 8.6, -17.2); group.add(glbPipes);
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const p = mcyl(0.16, 0.16, 34, metal, 0, 9.5 + i * 0.7, -17.2, 10); p.rotation.z = Math.PI / 2; group.add(p);
+    }
+  }
+  /* ---- NESNE MODEL MODU: üretim istasyonları + survival kit (atölye zemini) ---- */
+  if (typeof GLB === 'object' && GLB && GLB.objWs) {
+    const wash = GLB.objWs('cevher-yikama-tezgahi', { fitL: 3.4 });
+    if (wash) { wash.position.set(-13, 0, 6); wash.rotation.y = 0.5; group.add(wash); }
+    const press = GLB.objWs('kulce-presi', { fitL: 2.8 });
+    if (press) {
+      press.position.set(-17, 0, -1); press.rotation.y = -0.3; group.add(press);
+      try { GLB.objAnim(press, 1); } catch (_) {}     // kendi "Hareket" animasyonu
+    }
+    const smelt = GLB.objWs('eritme-istasyonu', { fitL: 3.0 });
+    if (smelt) { smelt.position.set(-6, 0, -13); smelt.rotation.y = 0.2; group.add(smelt); }
+    const pot = GLB.objWs('eritme-potasi', { fitH: 0.9 });
+    if (pot) { pot.position.set(-6, 0, -9.4); group.add(pot); }
+    const lampS = GLB.objWs('atolye-lambasi', { fitH: 0.7 });
+    if (lampS) { lampS.position.set(11.6, 2.45, 2.9); group.add(lampS); }
+    const bucket = GLB.obj('astra.equipment.survival-bucket', { fitH: 0.55 });
+    if (bucket) { bucket.position.set(8.4, 0, 4.8); group.add(bucket); }
+    const woodPile = GLB.obj('astra.resources.survival-resource-wood', { fit: 1.6 });
+    if (woodPile) { woodPile.position.set(14.4, 0, 5.4); woodPile.rotation.y = 0.6; group.add(woodPile); }
+    const stonePile = GLB.obj('astra.resources.survival-resource-stone', { fit: 1.0 });
+    if (stonePile) { stonePile.position.set(13.2, 0, 6.1); stonePile.rotation.y = 1.2; group.add(stonePile); }
+    const planks = GLB.obj('astra.resources.survival-resource-planks', { fit: 1.9 });
+    if (planks) { planks.position.set(6.6, 0, 5.8); planks.rotation.y = -0.4; group.add(planks); }
+    const tools = GLB.obj('astra.equipment.survival-tool-hammer', { fitH: 0.9 });
+    if (tools) { tools.position.set(9.2, 2.44, 2.4); tools.rotation.z = 0.35; group.add(tools); }
+    const axe = GLB.obj('astra.equipment.survival-tool-axe', { fitH: 1.0 });
+    if (axe) { axe.position.set(12.6, 2.44, 2.4); axe.rotation.z = -0.3; group.add(axe); }
   }
   group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { group, lamps };

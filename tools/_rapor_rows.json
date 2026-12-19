@@ -1,0 +1,1867 @@
+[
+ {
+  "ad": "Mavi Marlin (Mitik)",
+  "file": "assets/models/fish/mavi-marlin.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kraken (Boss)",
+  "file": "assets/models/fish/kraken.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kırmızı Mercan (Efsanevi)",
+  "file": "assets/models/fish/kirmizi-mercan.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Köpek Balığı (Özel karşılaşma)",
+  "file": "assets/models/fish/kopek-baligi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Deniz Kaplumbağası (Efsanevi)",
+  "file": "assets/models/fish/deniz-kaplumbagasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Hamsi (Sıradan)",
+  "file": "assets/models/fish/hamsi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Sardalye (Sıradan)",
+  "file": "assets/models/fish/sardalye.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Uskumru (Nadir)",
+  "file": "assets/models/fish/uskumru.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Levrek (Nadir)",
+  "file": "assets/models/fish/levrek.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Çipura (Nadir)",
+  "file": "assets/models/fish/cipura.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ton Balığı (Efsanevi)",
+  "file": "assets/models/fish/ton-baligi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kılıç Balığı (Efsanevi)",
+  "file": "assets/models/fish/kilic-baligi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Altın Ringa (Mitik)",
+  "file": "assets/models/fish/altin-ringa.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Vatoz (Efsanevi)",
+  "file": "assets/models/fish/vatoz.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Yunus (Mitik)",
+  "file": "assets/models/fish/yunus.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Mezgit (Sıradan)",
+  "file": "assets/models/fish/mezgit.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kefal (Sıradan)",
+  "file": "assets/models/fish/kefal.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Orkinos (Efsanevi)",
+  "file": "assets/models/fish/orkinos.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ay Balığı (Mitik)",
+  "file": "assets/models/fish/ay-baligi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Palamut (Nadir)",
+  "file": "assets/models/fish/palamut.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Lüfer (Nadir)",
+  "file": "assets/models/fish/lufer.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Barlam (Efsanevi)",
+  "file": "assets/models/fish/barlam.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kalkan (Efsanevi)",
+  "file": "assets/models/fish/kalkan.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Orfoz (Mitik)",
+  "file": "assets/models/fish/orfoz.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Sürü Balığı",
+  "file": "assets/models/fish/suru-baligi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Fish Large",
+  "file": "assets/models/fish/survival-fish-large.glb",
+  "kaynak": "fish/survival-fish-large.glb"
+ },
+ {
+  "ad": "Fish",
+  "file": "assets/models/fish/survival-fish.glb",
+  "kaynak": "fish/survival-fish.glb"
+ },
+ {
+  "ad": "Mistik Sandık",
+  "file": "assets/models/items/mistik-sandik.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Fener",
+  "file": "assets/models/items/fener.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Deniz Varili",
+  "file": "assets/models/items/deniz-varili.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Efsanevi Sandık",
+  "file": "assets/models/items/efsanevi-sandik.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Sıradan Sandık",
+  "file": "assets/models/items/siradan-sandik.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Nadir Sandık",
+  "file": "assets/models/items/nadir-sandik.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Gemi Hazinesi",
+  "file": "assets/models/items/gemi-hazinesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Olta Hazinesi",
+  "file": "assets/models/items/olta-hazinesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kürek Hazinesi",
+  "file": "assets/models/items/kurek-hazinesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kargo Kasası",
+  "file": "assets/models/items/kargo-kasasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "VIP Kargo Kasası",
+  "file": "assets/models/items/vip-kargo-kasasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Deniz Haritası",
+  "file": "assets/models/items/deniz-haritasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Balık Yemi",
+  "file": "assets/models/items/balik-yemi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Fanus",
+  "file": "assets/models/items/fanus.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Hazine Haritası",
+  "file": "assets/models/items/hazine-haritasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Sonar",
+  "file": "assets/models/items/sonar.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Altın Kanca",
+  "file": "assets/models/items/altin-kanca.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Takviye Plakaları",
+  "file": "assets/models/items/takviye-plakalari.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Tüccar Mührü",
+  "file": "assets/models/items/tuccar-muhru.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Tamir Takımı",
+  "file": "assets/models/items/tamir-takimi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Altın Paralar",
+  "file": "assets/models/items/altin-paralar.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Banknot Destesi",
+  "file": "assets/models/items/banknot-destesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Altın Külçesi",
+  "file": "assets/models/resources/altin-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Elmas",
+  "file": "assets/models/resources/elmas.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Bakır Cevheri",
+  "file": "assets/models/resources/bakir-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Gümüş Cevheri",
+  "file": "assets/models/resources/gumus-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Altın Cevheri",
+  "file": "assets/models/resources/altin-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Yakut",
+  "file": "assets/models/resources/yakut.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Zümrüt",
+  "file": "assets/models/resources/zumrut.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kalay Cevheri",
+  "file": "assets/models/resources/kalay-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Demir Cevheri",
+  "file": "assets/models/resources/demir-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Obsidyen",
+  "file": "assets/models/resources/obsidyen.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ametist",
+  "file": "assets/models/resources/ametist.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Safir",
+  "file": "assets/models/resources/safir.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kurşun Cevheri",
+  "file": "assets/models/resources/kursun-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Nikel Cevheri",
+  "file": "assets/models/resources/nikel-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Titanyum Cevheri",
+  "file": "assets/models/resources/titanyum-cevheri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Akuamarin",
+  "file": "assets/models/resources/akuamarin.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Turmalin",
+  "file": "assets/models/resources/turmalin.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Bakır Külçesi",
+  "file": "assets/models/resources/bakir-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Gümüş Külçesi",
+  "file": "assets/models/resources/gumus-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Yakut Külçesi",
+  "file": "assets/models/resources/yakut-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Zümrüt Külçesi",
+  "file": "assets/models/resources/zumrut-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Elmas Külçesi",
+  "file": "assets/models/resources/elmas-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kalay Külçesi",
+  "file": "assets/models/resources/kalay-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Demir Külçesi",
+  "file": "assets/models/resources/demir-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Obsidyen Külçesi",
+  "file": "assets/models/resources/obsidyen-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ametist Külçesi",
+  "file": "assets/models/resources/ametist-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Safir Külçesi",
+  "file": "assets/models/resources/safir-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kurşun Külçesi",
+  "file": "assets/models/resources/kursun-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Nikel Külçesi",
+  "file": "assets/models/resources/nikel-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Titanyum Külçesi",
+  "file": "assets/models/resources/titanyum-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Akuamarin Külçesi",
+  "file": "assets/models/resources/akuamarin-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Turmalin Külçesi",
+  "file": "assets/models/resources/turmalin-kulcesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Resource Planks",
+  "file": "assets/models/resources/survival-resource-planks.glb",
+  "kaynak": "tools/survival-resource-planks.glb"
+ },
+ {
+  "ad": "Resource Stone",
+  "file": "assets/models/resources/survival-resource-stone.glb",
+  "kaynak": "tools/survival-resource-stone.glb"
+ },
+ {
+  "ad": "Resource Wood",
+  "file": "assets/models/resources/survival-resource-wood.glb",
+  "kaynak": "tools/survival-resource-wood.glb"
+ },
+ {
+  "ad": "Log",
+  "file": "assets/models/resources/log.glb",
+  "kaynak": "vegetation/log.glb"
+ },
+ {
+  "ad": "Log Large",
+  "file": "assets/models/resources/log_large.glb",
+  "kaynak": "vegetation/log_large.glb"
+ },
+ {
+  "ad": "Log Stack",
+  "file": "assets/models/resources/log_stack.glb",
+  "kaynak": "vegetation/log_stack.glb"
+ },
+ {
+  "ad": "Ejder Ocağı",
+  "file": "assets/models/furnaces/ejder-ocagi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Taş Fırın",
+  "file": "assets/models/furnaces/tas-firin.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kil Fırın",
+  "file": "assets/models/furnaces/kil-firin.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Demir Fırın",
+  "file": "assets/models/furnaces/demir-firin.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Buhar Fırını",
+  "file": "assets/models/furnaces/buhar-firini.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Demirci Örsü",
+  "file": "assets/models/workshop/demirci-orsu.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Cevher Yıkama Tezgâhı",
+  "file": "assets/models/workshop/cevher-yikama-tezgahi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Eritme İstasyonu",
+  "file": "assets/models/workshop/eritme-istasyonu.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Külçe Presi",
+  "file": "assets/models/workshop/kulce-presi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Eritme Potası",
+  "file": "assets/models/workshop/eritme-potasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Atölye Ocağı",
+  "file": "assets/models/workshop/atolye-ocagi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Atölye Lambası",
+  "file": "assets/models/workshop/atolye-lambasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Boru Hattı",
+  "file": "assets/models/workshop/boru-hatti.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Atölye Tezgâhı",
+  "file": "assets/models/workshop/atolye-tezgahi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Atölye Odası",
+  "file": "assets/models/workshop/atolye-odasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Mengene",
+  "file": "assets/models/workshop/mengene.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Çekiç Askısı",
+  "file": "assets/models/workshop/cekic-askisi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Metal Çubuk",
+  "file": "assets/models/workshop/metal-cubuk.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Metal Levha",
+  "file": "assets/models/workshop/metal-levha.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Asma Lamba",
+  "file": "assets/models/workshop/asma-lamba.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Workbench Anvil",
+  "file": "assets/models/workshop/survival-workbench-anvil.glb",
+  "kaynak": "tools/survival-workbench-anvil.glb"
+ },
+ {
+  "ad": "Workbench",
+  "file": "assets/models/workshop/survival-workbench.glb",
+  "kaynak": "tools/survival-workbench.glb"
+ },
+ {
+  "ad": "Eski Fısfıs",
+  "file": "assets/models/fountains/eski-fisfis.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Bakır Fısfıs",
+  "file": "assets/models/fountains/bakir-fisfis.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Gümüş Fısfıs",
+  "file": "assets/models/fountains/gumus-fisfis.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Altın Fısfıs",
+  "file": "assets/models/fountains/altin-fisfis.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Elmas Fısfıs",
+  "file": "assets/models/fountains/elmas-fisfis.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Dış Motor 1",
+  "file": "assets/models/upgrades/dis-motor-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Dış Motor 2",
+  "file": "assets/models/upgrades/dis-motor-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Dış Motor 3",
+  "file": "assets/models/upgrades/dis-motor-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Pervane 1",
+  "file": "assets/models/upgrades/pervane-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Pervane 2",
+  "file": "assets/models/upgrades/pervane-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Pervane 3",
+  "file": "assets/models/upgrades/pervane-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Fren Sistemi 1",
+  "file": "assets/models/upgrades/fren-sistemi-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Fren Sistemi 2",
+  "file": "assets/models/upgrades/fren-sistemi-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Fren Sistemi 3",
+  "file": "assets/models/upgrades/fren-sistemi-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Turbo 1",
+  "file": "assets/models/upgrades/turbo-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Turbo 2",
+  "file": "assets/models/upgrades/turbo-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Turbo 3",
+  "file": "assets/models/upgrades/turbo-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Radar / Menzil 1",
+  "file": "assets/models/upgrades/radar-menzil-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Radar / Menzil 2",
+  "file": "assets/models/upgrades/radar-menzil-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Radar / Menzil 3",
+  "file": "assets/models/upgrades/radar-menzil-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Şans Tılsımı 1",
+  "file": "assets/models/upgrades/sans-tilsimi-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Şans Tılsımı 2",
+  "file": "assets/models/upgrades/sans-tilsimi-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Şans Tılsımı 3",
+  "file": "assets/models/upgrades/sans-tilsimi-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Gövde Güçlendirme 1",
+  "file": "assets/models/upgrades/govde-guclendirme-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Gövde Güçlendirme 2",
+  "file": "assets/models/upgrades/govde-guclendirme-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Gövde Güçlendirme 3",
+  "file": "assets/models/upgrades/govde-guclendirme-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Otopilot Kontrol Ünitesi 1",
+  "file": "assets/models/upgrades/otopilot-kontrol-unitesi-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Otopilot Kontrol Ünitesi 2",
+  "file": "assets/models/upgrades/otopilot-kontrol-unitesi-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Otopilot Kontrol Ünitesi 3",
+  "file": "assets/models/upgrades/otopilot-kontrol-unitesi-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kargo Vinci 1",
+  "file": "assets/models/upgrades/kargo-vinci-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kargo Vinci 2",
+  "file": "assets/models/upgrades/kargo-vinci-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kargo Vinci 3",
+  "file": "assets/models/upgrades/kargo-vinci-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Balıkçı Ustası 1",
+  "file": "assets/models/upgrades/balikci-ustasi-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Balıkçı Ustası 2",
+  "file": "assets/models/upgrades/balikci-ustasi-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Balıkçı Ustası 3",
+  "file": "assets/models/upgrades/balikci-ustasi-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Hazine Ustası 1",
+  "file": "assets/models/upgrades/hazine-ustasi-1.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Hazine Ustası 2",
+  "file": "assets/models/upgrades/hazine-ustasi-2.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Hazine Ustası 3",
+  "file": "assets/models/upgrades/hazine-ustasi-3.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Efsane Olta",
+  "file": "assets/models/fishing-rods/efsane-olta.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Basit Olta",
+  "file": "assets/models/fishing-rods/basit-olta.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Karbon Olta",
+  "file": "assets/models/fishing-rods/karbon-olta.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Pro Olta",
+  "file": "assets/models/fishing-rods/pro-olta.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Titanyum Olta",
+  "file": "assets/models/fishing-rods/titanyum-olta.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Elmas Kürek",
+  "file": "assets/models/shovels/elmas-kurek.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Tahta Kürek",
+  "file": "assets/models/shovels/tahta-kurek.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Demir Kürek",
+  "file": "assets/models/shovels/demir-kurek.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Altın Kürek",
+  "file": "assets/models/shovels/altin-kurek.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Yakut Kürek",
+  "file": "assets/models/shovels/yakut-kurek.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Zümrüt Kürek",
+  "file": "assets/models/shovels/zumrut-kurek.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Olta Şamandırası",
+  "file": "assets/models/equipment/olta-samandirasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Dürbün",
+  "file": "assets/models/equipment/durbun.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Çapa",
+  "file": "assets/models/equipment/capa.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Yük Vinci",
+  "file": "assets/models/equipment/yuk-vinci.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Hız Dengeleyici",
+  "file": "assets/models/equipment/hiz-dengeleyici.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Sintine Pompası",
+  "file": "assets/models/equipment/sintine-pompasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Bucket",
+  "file": "assets/models/equipment/survival-bucket.glb",
+  "kaynak": "tools/survival-bucket.glb"
+ },
+ {
+  "ad": "Campfire Fishing Stand",
+  "file": "assets/models/equipment/survival-campfire-fishing-stand.glb",
+  "kaynak": "tools/survival-campfire-fishing-stand.glb"
+ },
+ {
+  "ad": "Tool Axe Upgraded",
+  "file": "assets/models/equipment/survival-tool-axe-upgraded.glb",
+  "kaynak": "tools/survival-tool-axe-upgraded.glb"
+ },
+ {
+  "ad": "Tool Axe",
+  "file": "assets/models/equipment/survival-tool-axe.glb",
+  "kaynak": "tools/survival-tool-axe.glb"
+ },
+ {
+  "ad": "Tool Hammer",
+  "file": "assets/models/equipment/survival-tool-hammer.glb",
+  "kaynak": "tools/survival-tool-hammer.glb"
+ },
+ {
+  "ad": "Tool Pickaxe Upgraded",
+  "file": "assets/models/equipment/survival-tool-pickaxe-upgraded.glb",
+  "kaynak": "tools/survival-tool-pickaxe-upgraded.glb"
+ },
+ {
+  "ad": "Tool Pickaxe",
+  "file": "assets/models/equipment/survival-tool-pickaxe.glb",
+  "kaynak": "tools/survival-tool-pickaxe.glb"
+ },
+ {
+  "ad": "Tool Shovel",
+  "file": "assets/models/equipment/survival-tool-shovel.glb",
+  "kaynak": "tools/survival-tool-shovel.glb"
+ },
+ {
+  "ad": "Deniz Feneri",
+  "file": "assets/models/harbor/deniz-feneri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ahşap İskele",
+  "file": "assets/models/harbor/ahsap-iskele.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Liman Deposu",
+  "file": "assets/models/harbor/liman-deposu.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Pazar Tezgâhı",
+  "file": "assets/models/harbor/pazar-tezgahi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Giriş Takı",
+  "file": "assets/models/harbor/giris-taki.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Liman Şamandırası",
+  "file": "assets/models/harbor/liman-samandirasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "İskele Feneri",
+  "file": "assets/models/harbor/iskele-feneri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "İskele Kazığı",
+  "file": "assets/models/harbor/iskele-kazigi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Halat Korkuluk",
+  "file": "assets/models/harbor/halat-korkuluk.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Liman Tabelası",
+  "file": "assets/models/harbor/liman-tabelasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Liman Bayrağı",
+  "file": "assets/models/harbor/liman-bayragi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Building A",
+  "file": "assets/models/harbor/city-building-a.glb",
+  "kaynak": "port_buildings/city-building-a.glb"
+ },
+ {
+  "ad": "Building B",
+  "file": "assets/models/harbor/city-building-b.glb",
+  "kaynak": "port_buildings/city-building-b.glb"
+ },
+ {
+  "ad": "Building C",
+  "file": "assets/models/harbor/city-building-c.glb",
+  "kaynak": "port_buildings/city-building-c.glb"
+ },
+ {
+  "ad": "Building D",
+  "file": "assets/models/harbor/city-building-d.glb",
+  "kaynak": "port_buildings/city-building-d.glb"
+ },
+ {
+  "ad": "Building E",
+  "file": "assets/models/harbor/city-building-e.glb",
+  "kaynak": "port_buildings/city-building-e.glb"
+ },
+ {
+  "ad": "Building F",
+  "file": "assets/models/harbor/city-building-f.glb",
+  "kaynak": "port_buildings/city-building-f.glb"
+ },
+ {
+  "ad": "Building G",
+  "file": "assets/models/harbor/city-building-g.glb",
+  "kaynak": "port_buildings/city-building-g.glb"
+ },
+ {
+  "ad": "Building H",
+  "file": "assets/models/harbor/city-building-h.glb",
+  "kaynak": "port_buildings/city-building-h.glb"
+ },
+ {
+  "ad": "Building I",
+  "file": "assets/models/harbor/city-building-i.glb",
+  "kaynak": "port_buildings/city-building-i.glb"
+ },
+ {
+  "ad": "Building J",
+  "file": "assets/models/harbor/city-building-j.glb",
+  "kaynak": "port_buildings/city-building-j.glb"
+ },
+ {
+  "ad": "Building K",
+  "file": "assets/models/harbor/city-building-k.glb",
+  "kaynak": "port_buildings/city-building-k.glb"
+ },
+ {
+  "ad": "Building L",
+  "file": "assets/models/harbor/city-building-l.glb",
+  "kaynak": "port_buildings/city-building-l.glb"
+ },
+ {
+  "ad": "Building M",
+  "file": "assets/models/harbor/city-building-m.glb",
+  "kaynak": "port_buildings/city-building-m.glb"
+ },
+ {
+  "ad": "Building N",
+  "file": "assets/models/harbor/city-building-n.glb",
+  "kaynak": "port_buildings/city-building-n.glb"
+ },
+ {
+  "ad": "Building O",
+  "file": "assets/models/harbor/city-building-o.glb",
+  "kaynak": "port_buildings/city-building-o.glb"
+ },
+ {
+  "ad": "Building P",
+  "file": "assets/models/harbor/city-building-p.glb",
+  "kaynak": "port_buildings/city-building-p.glb"
+ },
+ {
+  "ad": "Building Q",
+  "file": "assets/models/harbor/city-building-q.glb",
+  "kaynak": "port_buildings/city-building-q.glb"
+ },
+ {
+  "ad": "Building R",
+  "file": "assets/models/harbor/city-building-r.glb",
+  "kaynak": "port_buildings/city-building-r.glb"
+ },
+ {
+  "ad": "Building S",
+  "file": "assets/models/harbor/city-building-s.glb",
+  "kaynak": "port_buildings/city-building-s.glb"
+ },
+ {
+  "ad": "Building T",
+  "file": "assets/models/harbor/city-building-t.glb",
+  "kaynak": "port_buildings/city-building-t.glb"
+ },
+ {
+  "ad": "Chimney Medium",
+  "file": "assets/models/harbor/city-chimney-medium.glb",
+  "kaynak": "port_buildings/city-chimney-medium.glb"
+ },
+ {
+  "ad": "Detail Tank",
+  "file": "assets/models/harbor/city-detail-tank.glb",
+  "kaynak": "port_buildings/city-detail-tank.glb"
+ },
+ {
+  "ad": "Shipping Container A",
+  "file": "assets/models/harbor/city-shipping-container-a.glb",
+  "kaynak": "port_buildings/city-shipping-container-a.glb"
+ },
+ {
+  "ad": "Shipping Container B",
+  "file": "assets/models/harbor/city-shipping-container-b.glb",
+  "kaynak": "port_buildings/city-shipping-container-b.glb"
+ },
+ {
+  "ad": "Shipping Container C",
+  "file": "assets/models/harbor/city-shipping-container-c.glb",
+  "kaynak": "port_buildings/city-shipping-container-c.glb"
+ },
+ {
+  "ad": "Water Tower",
+  "file": "assets/models/harbor/city-water-tower.glb",
+  "kaynak": "port_buildings/city-water-tower.glb"
+ },
+ {
+  "ad": "Windmill",
+  "file": "assets/models/harbor/city-windmill.glb",
+  "kaynak": "port_buildings/city-windmill.glb"
+ },
+ {
+  "ad": "Barrel",
+  "file": "assets/models/harbor/barrel.glb",
+  "kaynak": "ports/barrel.glb"
+ },
+ {
+  "ad": "Bottle Large",
+  "file": "assets/models/harbor/bottle-large.glb",
+  "kaynak": "ports/bottle-large.glb"
+ },
+ {
+  "ad": "Bottle",
+  "file": "assets/models/harbor/bottle.glb",
+  "kaynak": "ports/bottle.glb"
+ },
+ {
+  "ad": "Cannon Ball",
+  "file": "assets/models/harbor/cannon-ball.glb",
+  "kaynak": "ports/cannon-ball.glb"
+ },
+ {
+  "ad": "Cannon Mobile",
+  "file": "assets/models/harbor/cannon-mobile.glb",
+  "kaynak": "ports/cannon-mobile.glb"
+ },
+ {
+  "ad": "Cannon",
+  "file": "assets/models/harbor/cannon.glb",
+  "kaynak": "ports/cannon.glb"
+ },
+ {
+  "ad": "Chest",
+  "file": "assets/models/harbor/chest.glb",
+  "kaynak": "ports/chest.glb"
+ },
+ {
+  "ad": "Crate Bottles",
+  "file": "assets/models/harbor/crate-bottles.glb",
+  "kaynak": "ports/crate-bottles.glb"
+ },
+ {
+  "ad": "Crate",
+  "file": "assets/models/harbor/crate.glb",
+  "kaynak": "ports/crate.glb"
+ },
+ {
+  "ad": "Flag High",
+  "file": "assets/models/harbor/flag-high.glb",
+  "kaynak": "ports/flag-high.glb"
+ },
+ {
+  "ad": "Flag Pennant",
+  "file": "assets/models/harbor/flag-pennant.glb",
+  "kaynak": "ports/flag-pennant.glb"
+ },
+ {
+  "ad": "Flag Pirate High",
+  "file": "assets/models/harbor/flag-pirate-high.glb",
+  "kaynak": "ports/flag-pirate-high.glb"
+ },
+ {
+  "ad": "Flag Pirate",
+  "file": "assets/models/harbor/flag-pirate.glb",
+  "kaynak": "ports/flag-pirate.glb"
+ },
+ {
+  "ad": "Flag",
+  "file": "assets/models/harbor/flag.glb",
+  "kaynak": "ports/flag.glb"
+ },
+ {
+  "ad": "Mast Ropes",
+  "file": "assets/models/harbor/mast-ropes.glb",
+  "kaynak": "ports/mast-ropes.glb"
+ },
+ {
+  "ad": "Mast",
+  "file": "assets/models/harbor/mast.glb",
+  "kaynak": "ports/mast.glb"
+ },
+ {
+  "ad": "Structure Fence Sides",
+  "file": "assets/models/harbor/structure-fence-sides.glb",
+  "kaynak": "ports/structure-fence-sides.glb"
+ },
+ {
+  "ad": "Structure Fence",
+  "file": "assets/models/harbor/structure-fence.glb",
+  "kaynak": "ports/structure-fence.glb"
+ },
+ {
+  "ad": "Structure Platform Dock Small",
+  "file": "assets/models/harbor/structure-platform-dock-small.glb",
+  "kaynak": "ports/structure-platform-dock-small.glb"
+ },
+ {
+  "ad": "Structure Platform Dock",
+  "file": "assets/models/harbor/structure-platform-dock.glb",
+  "kaynak": "ports/structure-platform-dock.glb"
+ },
+ {
+  "ad": "Structure Platform Small",
+  "file": "assets/models/harbor/structure-platform-small.glb",
+  "kaynak": "ports/structure-platform-small.glb"
+ },
+ {
+  "ad": "Structure Platform",
+  "file": "assets/models/harbor/structure-platform.glb",
+  "kaynak": "ports/structure-platform.glb"
+ },
+ {
+  "ad": "Structure Roof",
+  "file": "assets/models/harbor/structure-roof.glb",
+  "kaynak": "ports/structure-roof.glb"
+ },
+ {
+  "ad": "Structure",
+  "file": "assets/models/harbor/structure.glb",
+  "kaynak": "ports/structure.glb"
+ },
+ {
+  "ad": "Tool Paddle",
+  "file": "assets/models/harbor/tool-paddle.glb",
+  "kaynak": "ports/tool-paddle.glb"
+ },
+ {
+  "ad": "Tool Shovel",
+  "file": "assets/models/harbor/tool-shovel.glb",
+  "kaynak": "ports/tool-shovel.glb"
+ },
+ {
+  "ad": "Tower Base Door",
+  "file": "assets/models/harbor/tower-base-door.glb",
+  "kaynak": "ports/tower-base-door.glb"
+ },
+ {
+  "ad": "Tower Base",
+  "file": "assets/models/harbor/tower-base.glb",
+  "kaynak": "ports/tower-base.glb"
+ },
+ {
+  "ad": "Tower Complete Large",
+  "file": "assets/models/harbor/tower-complete-large.glb",
+  "kaynak": "ports/tower-complete-large.glb"
+ },
+ {
+  "ad": "Tower Complete Small",
+  "file": "assets/models/harbor/tower-complete-small.glb",
+  "kaynak": "ports/tower-complete-small.glb"
+ },
+ {
+  "ad": "Tower Middle Windows",
+  "file": "assets/models/harbor/tower-middle-windows.glb",
+  "kaynak": "ports/tower-middle-windows.glb"
+ },
+ {
+  "ad": "Tower Middle",
+  "file": "assets/models/harbor/tower-middle.glb",
+  "kaynak": "ports/tower-middle.glb"
+ },
+ {
+  "ad": "Tower Roof",
+  "file": "assets/models/harbor/tower-roof.glb",
+  "kaynak": "ports/tower-roof.glb"
+ },
+ {
+  "ad": "Tower Top",
+  "file": "assets/models/harbor/tower-top.glb",
+  "kaynak": "ports/tower-top.glb"
+ },
+ {
+  "ad": "Tower Watch",
+  "file": "assets/models/harbor/tower-watch.glb",
+  "kaynak": "ports/tower-watch.glb"
+ },
+ {
+  "ad": "Ada Palmiyesi",
+  "file": "assets/models/environment/ada-palmiyesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Yelpaze Palmiyesi",
+  "file": "assets/models/environment/yelpaze-palmiyesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kıyı Taşı",
+  "file": "assets/models/environment/kiyi-tasi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Volkanik Kaya",
+  "file": "assets/models/environment/volkanik-kaya.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Tortul Kaya",
+  "file": "assets/models/environment/tortul-kaya.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Deniz Sütunu",
+  "file": "assets/models/environment/deniz-sutunu.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Deniz Kemeri",
+  "file": "assets/models/environment/deniz-kemeri.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ada Göleti",
+  "file": "assets/models/environment/ada-goleti.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Buz Kütlesi",
+  "file": "assets/models/environment/buz-kutlesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kristal Kümesi",
+  "file": "assets/models/environment/kristal-kumesi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Kuru Ağaç",
+  "file": "assets/models/environment/kuru-agac.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Eğrelti Otu",
+  "file": "assets/models/environment/egrelti-otu.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Martı",
+  "file": "assets/models/environment/marti.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Yengeç",
+  "file": "assets/models/environment/yengec.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Geniş Yapraklı Ağaç",
+  "file": "assets/models/environment/genis-yaprakli-agac.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ada Çamı",
+  "file": "assets/models/environment/ada-cami.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ada Çalısı",
+  "file": "assets/models/environment/ada-calisi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Ada Çimeni",
+  "file": "assets/models/environment/ada-cimeni.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Cliff Block Rock",
+  "file": "assets/models/environment/cliff_block_rock.glb",
+  "kaynak": "environment/cliff_block_rock.glb"
+ },
+ {
+  "ad": "Cliff Cave Rock",
+  "file": "assets/models/environment/cliff_cave_rock.glb",
+  "kaynak": "environment/cliff_cave_rock.glb"
+ },
+ {
+  "ad": "Cliff Rock",
+  "file": "assets/models/environment/cliff_rock.glb",
+  "kaynak": "environment/cliff_rock.glb"
+ },
+ {
+  "ad": "Cliff Stone",
+  "file": "assets/models/environment/cliff_stone.glb",
+  "kaynak": "environment/cliff_stone.glb"
+ },
+ {
+  "ad": "Cliff Top Rock",
+  "file": "assets/models/environment/cliff_top_rock.glb",
+  "kaynak": "environment/cliff_top_rock.glb"
+ },
+ {
+  "ad": "Cliff Waterfall Rock",
+  "file": "assets/models/environment/cliff_waterfall_rock.glb",
+  "kaynak": "environment/cliff_waterfall_rock.glb"
+ },
+ {
+  "ad": "Ground Grass",
+  "file": "assets/models/environment/ground_grass.glb",
+  "kaynak": "environment/ground_grass.glb"
+ },
+ {
+  "ad": "Hole",
+  "file": "assets/models/environment/hole.glb",
+  "kaynak": "environment/hole.glb"
+ },
+ {
+  "ad": "Patch Grass Foliage",
+  "file": "assets/models/environment/patch-grass-foliage.glb",
+  "kaynak": "environment/patch-grass-foliage.glb"
+ },
+ {
+  "ad": "Patch Grass",
+  "file": "assets/models/environment/patch-grass.glb",
+  "kaynak": "environment/patch-grass.glb"
+ },
+ {
+  "ad": "Patch Sand Foliage",
+  "file": "assets/models/environment/patch-sand-foliage.glb",
+  "kaynak": "environment/patch-sand-foliage.glb"
+ },
+ {
+  "ad": "Patch Sand",
+  "file": "assets/models/environment/patch-sand.glb",
+  "kaynak": "environment/patch-sand.glb"
+ },
+ {
+  "ad": "Platform Beach",
+  "file": "assets/models/environment/platform_beach.glb",
+  "kaynak": "environment/platform_beach.glb"
+ },
+ {
+  "ad": "Platform Grass",
+  "file": "assets/models/environment/platform_grass.glb",
+  "kaynak": "environment/platform_grass.glb"
+ },
+ {
+  "ad": "Platform Stone",
+  "file": "assets/models/environment/platform_stone.glb",
+  "kaynak": "environment/platform_stone.glb"
+ },
+ {
+  "ad": "Campfire Logs",
+  "file": "assets/models/environment/campfire_logs.glb",
+  "kaynak": "props/campfire_logs.glb"
+ },
+ {
+  "ad": "Pot Large",
+  "file": "assets/models/environment/pot_large.glb",
+  "kaynak": "props/pot_large.glb"
+ },
+ {
+  "ad": "Pot Small",
+  "file": "assets/models/environment/pot_small.glb",
+  "kaynak": "props/pot_small.glb"
+ },
+ {
+  "ad": "Sign",
+  "file": "assets/models/environment/sign.glb",
+  "kaynak": "props/sign.glb"
+ },
+ {
+  "ad": "Statue Column",
+  "file": "assets/models/environment/statue_column.glb",
+  "kaynak": "props/statue_column.glb"
+ },
+ {
+  "ad": "Statue Head",
+  "file": "assets/models/environment/statue_head.glb",
+  "kaynak": "props/statue_head.glb"
+ },
+ {
+  "ad": "Statue Obelisk",
+  "file": "assets/models/environment/statue_obelisk.glb",
+  "kaynak": "props/statue_obelisk.glb"
+ },
+ {
+  "ad": "Statue Ring",
+  "file": "assets/models/environment/statue_ring.glb",
+  "kaynak": "props/statue_ring.glb"
+ },
+ {
+  "ad": "Tent Detailed Closed",
+  "file": "assets/models/environment/tent_detailedClosed.glb",
+  "kaynak": "props/tent_detailedClosed.glb"
+ },
+ {
+  "ad": "Tent Small Closed",
+  "file": "assets/models/environment/tent_smallClosed.glb",
+  "kaynak": "props/tent_smallClosed.glb"
+ },
+ {
+  "ad": "Rock Large A",
+  "file": "assets/models/environment/rock_largeA.glb",
+  "kaynak": "rocks/rock_largeA.glb"
+ },
+ {
+  "ad": "Rock Large B",
+  "file": "assets/models/environment/rock_largeB.glb",
+  "kaynak": "rocks/rock_largeB.glb"
+ },
+ {
+  "ad": "Rock Large C",
+  "file": "assets/models/environment/rock_largeC.glb",
+  "kaynak": "rocks/rock_largeC.glb"
+ },
+ {
+  "ad": "Rock Large D",
+  "file": "assets/models/environment/rock_largeD.glb",
+  "kaynak": "rocks/rock_largeD.glb"
+ },
+ {
+  "ad": "Rock Small A",
+  "file": "assets/models/environment/rock_smallA.glb",
+  "kaynak": "rocks/rock_smallA.glb"
+ },
+ {
+  "ad": "Rock Small B",
+  "file": "assets/models/environment/rock_smallB.glb",
+  "kaynak": "rocks/rock_smallB.glb"
+ },
+ {
+  "ad": "Rock Small C",
+  "file": "assets/models/environment/rock_smallC.glb",
+  "kaynak": "rocks/rock_smallC.glb"
+ },
+ {
+  "ad": "Rock Small D",
+  "file": "assets/models/environment/rock_smallD.glb",
+  "kaynak": "rocks/rock_smallD.glb"
+ },
+ {
+  "ad": "Rock Tall A",
+  "file": "assets/models/environment/rock_tallA.glb",
+  "kaynak": "rocks/rock_tallA.glb"
+ },
+ {
+  "ad": "Rock Tall B",
+  "file": "assets/models/environment/rock_tallB.glb",
+  "kaynak": "rocks/rock_tallB.glb"
+ },
+ {
+  "ad": "Rock Tall C",
+  "file": "assets/models/environment/rock_tallC.glb",
+  "kaynak": "rocks/rock_tallC.glb"
+ },
+ {
+  "ad": "Rocks A",
+  "file": "assets/models/environment/rocks-a.glb",
+  "kaynak": "rocks/rocks-a.glb"
+ },
+ {
+  "ad": "Rocks B",
+  "file": "assets/models/environment/rocks-b.glb",
+  "kaynak": "rocks/rocks-b.glb"
+ },
+ {
+  "ad": "Rocks C",
+  "file": "assets/models/environment/rocks-c.glb",
+  "kaynak": "rocks/rocks-c.glb"
+ },
+ {
+  "ad": "Rocks Sand A",
+  "file": "assets/models/environment/rocks-sand-a.glb",
+  "kaynak": "rocks/rocks-sand-a.glb"
+ },
+ {
+  "ad": "Rocks Sand B",
+  "file": "assets/models/environment/rocks-sand-b.glb",
+  "kaynak": "rocks/rocks-sand-b.glb"
+ },
+ {
+  "ad": "Rocks Sand C",
+  "file": "assets/models/environment/rocks-sand-c.glb",
+  "kaynak": "rocks/rocks-sand-c.glb"
+ },
+ {
+  "ad": "Stone Large A",
+  "file": "assets/models/environment/stone_largeA.glb",
+  "kaynak": "rocks/stone_largeA.glb"
+ },
+ {
+  "ad": "Stone Large B",
+  "file": "assets/models/environment/stone_largeB.glb",
+  "kaynak": "rocks/stone_largeB.glb"
+ },
+ {
+  "ad": "Stone Small A",
+  "file": "assets/models/environment/stone_smallA.glb",
+  "kaynak": "rocks/stone_smallA.glb"
+ },
+ {
+  "ad": "Stone Small B",
+  "file": "assets/models/environment/stone_smallB.glb",
+  "kaynak": "rocks/stone_smallB.glb"
+ },
+ {
+  "ad": "Cactus Short",
+  "file": "assets/models/environment/cactus_short.glb",
+  "kaynak": "vegetation/cactus_short.glb"
+ },
+ {
+  "ad": "Cactus Tall",
+  "file": "assets/models/environment/cactus_tall.glb",
+  "kaynak": "vegetation/cactus_tall.glb"
+ },
+ {
+  "ad": "Flower Purple A",
+  "file": "assets/models/environment/flower_purpleA.glb",
+  "kaynak": "vegetation/flower_purpleA.glb"
+ },
+ {
+  "ad": "Flower Red A",
+  "file": "assets/models/environment/flower_redA.glb",
+  "kaynak": "vegetation/flower_redA.glb"
+ },
+ {
+  "ad": "Flower Yellow A",
+  "file": "assets/models/environment/flower_yellowA.glb",
+  "kaynak": "vegetation/flower_yellowA.glb"
+ },
+ {
+  "ad": "Grass Patch",
+  "file": "assets/models/environment/grass-patch.glb",
+  "kaynak": "vegetation/grass-patch.glb"
+ },
+ {
+  "ad": "Grass Plant",
+  "file": "assets/models/environment/grass-plant.glb",
+  "kaynak": "vegetation/grass-plant.glb"
+ },
+ {
+  "ad": "Grass",
+  "file": "assets/models/environment/grass.glb",
+  "kaynak": "vegetation/grass.glb"
+ },
+ {
+  "ad": "Grass Large",
+  "file": "assets/models/environment/grass_large.glb",
+  "kaynak": "vegetation/grass_large.glb"
+ },
+ {
+  "ad": "Grass Leafs",
+  "file": "assets/models/environment/grass_leafs.glb",
+  "kaynak": "vegetation/grass_leafs.glb"
+ },
+ {
+  "ad": "Lily Large",
+  "file": "assets/models/environment/lily_large.glb",
+  "kaynak": "vegetation/lily_large.glb"
+ },
+ {
+  "ad": "Lily Small",
+  "file": "assets/models/environment/lily_small.glb",
+  "kaynak": "vegetation/lily_small.glb"
+ },
+ {
+  "ad": "Mushroom Red",
+  "file": "assets/models/environment/mushroom_red.glb",
+  "kaynak": "vegetation/mushroom_red.glb"
+ },
+ {
+  "ad": "Mushroom Tan",
+  "file": "assets/models/environment/mushroom_tan.glb",
+  "kaynak": "vegetation/mushroom_tan.glb"
+ },
+ {
+  "ad": "Palm Bend",
+  "file": "assets/models/environment/palm-bend.glb",
+  "kaynak": "vegetation/palm-bend.glb"
+ },
+ {
+  "ad": "Palm Detailed Bend",
+  "file": "assets/models/environment/palm-detailed-bend.glb",
+  "kaynak": "vegetation/palm-detailed-bend.glb"
+ },
+ {
+  "ad": "Palm Detailed Straight",
+  "file": "assets/models/environment/palm-detailed-straight.glb",
+  "kaynak": "vegetation/palm-detailed-straight.glb"
+ },
+ {
+  "ad": "Palm Straight",
+  "file": "assets/models/environment/palm-straight.glb",
+  "kaynak": "vegetation/palm-straight.glb"
+ },
+ {
+  "ad": "Plant Bush",
+  "file": "assets/models/environment/plant_bush.glb",
+  "kaynak": "vegetation/plant_bush.glb"
+ },
+ {
+  "ad": "Plant Bush Large",
+  "file": "assets/models/environment/plant_bushLarge.glb",
+  "kaynak": "vegetation/plant_bushLarge.glb"
+ },
+ {
+  "ad": "Plant Bush Small",
+  "file": "assets/models/environment/plant_bushSmall.glb",
+  "kaynak": "vegetation/plant_bushSmall.glb"
+ },
+ {
+  "ad": "Plant Flat Short",
+  "file": "assets/models/environment/plant_flatShort.glb",
+  "kaynak": "vegetation/plant_flatShort.glb"
+ },
+ {
+  "ad": "Plant Flat Tall",
+  "file": "assets/models/environment/plant_flatTall.glb",
+  "kaynak": "vegetation/plant_flatTall.glb"
+ },
+ {
+  "ad": "Tree Blocks",
+  "file": "assets/models/environment/tree_blocks.glb",
+  "kaynak": "vegetation/tree_blocks.glb"
+ },
+ {
+  "ad": "Tree Default",
+  "file": "assets/models/environment/tree_default.glb",
+  "kaynak": "vegetation/tree_default.glb"
+ },
+ {
+  "ad": "Tree Detailed",
+  "file": "assets/models/environment/tree_detailed.glb",
+  "kaynak": "vegetation/tree_detailed.glb"
+ },
+ {
+  "ad": "Tree Fat",
+  "file": "assets/models/environment/tree_fat.glb",
+  "kaynak": "vegetation/tree_fat.glb"
+ },
+ {
+  "ad": "Tree Oak",
+  "file": "assets/models/environment/tree_oak.glb",
+  "kaynak": "vegetation/tree_oak.glb"
+ },
+ {
+  "ad": "Tree Palm",
+  "file": "assets/models/environment/tree_palm.glb",
+  "kaynak": "vegetation/tree_palm.glb"
+ },
+ {
+  "ad": "Tree Palm Bend",
+  "file": "assets/models/environment/tree_palmBend.glb",
+  "kaynak": "vegetation/tree_palmBend.glb"
+ },
+ {
+  "ad": "Tree Palm Detailed Short",
+  "file": "assets/models/environment/tree_palmDetailedShort.glb",
+  "kaynak": "vegetation/tree_palmDetailedShort.glb"
+ },
+ {
+  "ad": "Tree Palm Detailed Tall",
+  "file": "assets/models/environment/tree_palmDetailedTall.glb",
+  "kaynak": "vegetation/tree_palmDetailedTall.glb"
+ },
+ {
+  "ad": "Tree Palm Short",
+  "file": "assets/models/environment/tree_palmShort.glb",
+  "kaynak": "vegetation/tree_palmShort.glb"
+ },
+ {
+  "ad": "Tree Palm Tall",
+  "file": "assets/models/environment/tree_palmTall.glb",
+  "kaynak": "vegetation/tree_palmTall.glb"
+ },
+ {
+  "ad": "Tree Pine Round A",
+  "file": "assets/models/environment/tree_pineRoundA.glb",
+  "kaynak": "vegetation/tree_pineRoundA.glb"
+ },
+ {
+  "ad": "Tree Pine Tall A",
+  "file": "assets/models/environment/tree_pineTallA.glb",
+  "kaynak": "vegetation/tree_pineTallA.glb"
+ },
+ {
+  "ad": "Tree Small",
+  "file": "assets/models/environment/tree_small.glb",
+  "kaynak": "vegetation/tree_small.glb"
+ },
+ {
+  "ad": "Tree Thin",
+  "file": "assets/models/environment/tree_thin.glb",
+  "kaynak": "vegetation/tree_thin.glb"
+ },
+ {
+  "ad": "Çırak Kaptan",
+  "file": "assets/models/characters/cirak-kaptan.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Tecrübeli Kaptan",
+  "file": "assets/models/characters/tecrubeli-kaptan.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Usta Kaptan",
+  "file": "assets/models/characters/usta-kaptan.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Sürat Kaptanı",
+  "file": "assets/models/characters/surat-kaptani.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Çırak Külçeci",
+  "file": "assets/models/characters/cirak-kulceci.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Usta Külçeci",
+  "file": "assets/models/characters/usta-kulceci.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Baş Dökümcü",
+  "file": "assets/models/characters/bas-dokumcu.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Liman Görevlisi",
+  "file": "assets/models/characters/liman-gorevlisi.glb",
+  "kaynak": "Yeni"
+ },
+ {
+  "ad": "Chars Idle",
+  "file": "assets/models/characters/chars-idle.glb",
+  "kaynak": "characters/chars-idle.glb"
+ },
+ {
+  "ad": "Chars Walk",
+  "file": "assets/models/characters/chars-walk.glb",
+  "kaynak": "characters/chars-walk.glb"
+ },
+ {
+  "ad": "Cave Corridor",
+  "file": "assets/models/caves/cave-corridor.glb",
+  "kaynak": "caves/cave-corridor.glb"
+ },
+ {
+  "ad": "Cave Gate Rock",
+  "file": "assets/models/caves/cave-gate-rock.glb",
+  "kaynak": "caves/cave-gate-rock.glb"
+ },
+ {
+  "ad": "Cave Gate",
+  "file": "assets/models/caves/cave-gate.glb",
+  "kaynak": "caves/cave-gate.glb"
+ },
+ {
+  "ad": "Cave Room Corner",
+  "file": "assets/models/caves/cave-room-corner.glb",
+  "kaynak": "caves/cave-room-corner.glb"
+ },
+ {
+  "ad": "Cave Room Large",
+  "file": "assets/models/caves/cave-room-large.glb",
+  "kaynak": "caves/cave-room-large.glb"
+ },
+ {
+  "ad": "Cave Room Small",
+  "file": "assets/models/caves/cave-room-small.glb",
+  "kaynak": "caves/cave-room-small.glb"
+ },
+ {
+  "ad": "Cash Register",
+  "file": "assets/models/shop/shop-cash-register.glb",
+  "kaynak": "shop/shop-cash-register.glb"
+ },
+ {
+  "ad": "Column",
+  "file": "assets/models/shop/shop-column.glb",
+  "kaynak": "shop/shop-column.glb"
+ },
+ {
+  "ad": "Display Bread",
+  "file": "assets/models/shop/shop-display-bread.glb",
+  "kaynak": "shop/shop-display-bread.glb"
+ },
+ {
+  "ad": "Display Flowers",
+  "file": "assets/models/shop/shop-display-flowers.glb",
+  "kaynak": "shop/shop-display-flowers.glb"
+ },
+ {
+  "ad": "Display Fruit",
+  "file": "assets/models/shop/shop-display-fruit.glb",
+  "kaynak": "shop/shop-display-fruit.glb"
+ },
+ {
+  "ad": "Hand Truck",
+  "file": "assets/models/shop/shop-hand-truck.glb",
+  "kaynak": "shop/shop-hand-truck.glb"
+ },
+ {
+  "ad": "Shelf Bags",
+  "file": "assets/models/shop/shop-shelf-bags.glb",
+  "kaynak": "shop/shop-shelf-bags.glb"
+ },
+ {
+  "ad": "Shelf Boxes",
+  "file": "assets/models/shop/shop-shelf-boxes.glb",
+  "kaynak": "shop/shop-shelf-boxes.glb"
+ },
+ {
+  "ad": "Shelf End",
+  "file": "assets/models/shop/shop-shelf-end.glb",
+  "kaynak": "shop/shop-shelf-end.glb"
+ },
+ {
+  "ad": "Shopping Cart",
+  "file": "assets/models/shop/shop-shopping-cart.glb",
+  "kaynak": "shop/shop-shopping-cart.glb"
+ }
+]

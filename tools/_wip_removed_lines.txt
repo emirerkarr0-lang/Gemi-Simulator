@@ -1,0 +1,35 @@
+28: const GAME_VERSION = '1.52.00';
+2852:   g.add(buildTreasureModel(qq));                     // nadirliğe göre sandık modeli
+8449:   legacyShipModels: false };
+8845: const _GFX_NONVISUAL = new Set(['Dinamik Çözünürlük', 'FPS Sayacı', 'Performans Paneli', 'FPS Sınırı', 'Gemi Detayları (Süslemeler)']);
+8988:     P('3D Deniz Canlıları', [[true,'Açık'],[false,'Kapalı']], false, v => { if (GLB && v) GLB.setCat('creatures', true); });
+8989:     P('3D Eşyalar', [[true,'Açık'],[false,'Kapalı']], false, v => { if (GLB && v) GLB.setCat('items', true); });
+8991:     mn.textContent = 'GLB aktif: Adalar, Limanlar, NPC, Çevre ve GEMİLER (yeni GLB filo modelleri). Eski prosedürel gemilere dönmek için «Eski Gemi Modellerini Kullan». Deniz Canlıları / Eşyalar için doğrulanmış set yok — prosedürel fallback çalışır.';
+11494:       g.add(mbox(boxW, boxH, boxD, wood, x, y, z));
+11495:       g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y + 0.27, z));
+11496:       g.add(mbox(boxW + 0.06, 0.10, boxD + 0.04, strap, x, y - 0.27, z));
+11497:       g.add(mbox(0.08, boxH + 0.04, boxD + 0.04, rope, x, y, z));
+11498:       const label = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34),
+11499:         new THREE.MeshStandardMaterial({ color:0xf2e6c8, roughness:0.9 }));
+11500:       label.position.set(x, y + 0.07, z + boxD / 2 + 0.006); g.add(label);
+15327:       cutsceneLid.rotation.x = -(1.95 * e + over);
+15401:   cats: { ships: SETTINGS.legacyShipModels !== true, islands: true, ports: true, creatures: false, items: false, environment: true, npc: true },
+15413:     'port.barrel', 'port.crate', 'port.chest', 'port.bottle', 'port.flag', 'prop.pot', 'prop.sign',
+15427:     await this.am.preloadRoles(this._ROLES, { concurrency: 6, onProgress: (p) => this._progress(p) });
+15457:     if (!on) this._clearDecor();
+15880:   'prop.pot': 0.75, 'prop.sign': 1.3, 'port.flag': 2.4,
+17301:   const anvil = buildAnvilModel(); anvil.position.set(-1.2, 0, 0.5); anvil.scale.setScalar(1.7); scene.add(anvil);
+17370:   bench.add(mbox(7, 0.32, 2.7, wood, 0, 2.4, 0));
+17371:   [[-3.1, -1.05], [3.1, -1.05], [-3.1, 1.05], [3.1, 1.05]].forEach(([x, z]) => bench.add(mbox(0.3, 2.4, 0.3, metal, x, 1.2, z)));
+17372:   bench.add(mbox(0.95, 0.55, 0.65, metal, 2.4, 2.8, 0));                    // mengene
+17373:   bench.add(mcyl(0.07, 0.07, 2.4, metal, -1.8, 2.62, 0.2, 8).rotateZ(Math.PI / 2));
+17374:   bench.add(mbox(1.1, 0.12, 0.5, iron, 0.4, 2.56, 0.4));                    // metal levha
+17396:   // sandıklar
+17399:     const c = new THREE.Group(); c.position.set(x, 0, z); c.scale.setScalar(s);
+17400:     c.add(mbox(1.4, 1.2, 1.4, crateMat, 0, 0.6, 0));
+17401:     c.add(mbox(1.44, 0.12, 1.44, iron, 0, 1.15, 0));
+17402:     c.add(mbox(1.44, 0.12, 1.44, iron, 0, 0.12, 0));
+17405:   // variller
+17408:     b.add(mcyl(0.55, 0.55, 1.3, wood, 0, 0.65, 0, 14));
+17409:     b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.35, 0, 14));
+17410:     b.add(mcyl(0.57, 0.57, 0.1, iron, 0, 0.95, 0, 14));
