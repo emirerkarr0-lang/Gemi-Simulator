@@ -441,3 +441,23 @@ Aynı odadaki kaptanlar birbirinin gemisini gerçek zamanlı görür. Oyun fizi�
   - **Zorluk:** `tLimit = max(1.7, (1.7 + 0.85·tuşSayısı) · (1 − 0.035·(tur−1)) · (1 − 0.04·kalite))` → tuş sayısı artar, süre kısalır. Tur başında 0.62 sn “HAZIR” beklemesi vardır (sayaç o an durur).
   - **Ceza / kırılma:** yanlış tuş veya süre dolması olta dayanıklılığını `ceil(başlangıç / 4)` kadar düşürür (4 hatalı hamlede olta gider) ve aynı tur **yeni rastgele kombinasyonla** tekrar başlar; dayanıklılık kaybı anında kaydedilir. Dayanıklılık **0** olunca mevcut kırılma sistemi çalışır (`rodDur[rod]=0` → “olta KIRILDI” bildirimi + mağaza yenileme). **20 turun tamamı** geçilirse mevcut ödül sistemi işler (`2600 + kalite·700 ₺`, `caught` defteri, başarımlar, kayıt).
   - HUD: `TUR x/20`, 20 aşamalı ilerleme göstergesi, **OLTA dayanıklılık çubuğu** (`kalan/başlangıç`), geri sayım çubuğu + saniye, mesaj satırı ve “Bırak (olta kırılır)” düğmesi. Mücadele açıkken oyun tuşları devre dışıdır (`if (sharkG) return;`); mini oyunun `keydown` dinleyicisi **capture** fazında çalışır.
+
+---
+
+## Geliştirici Araçları (`tools/`)
+
+| Araç | Komut | Ne yapar |
+| --- | --- | --- |
+| **Kart/model fotoğrafları** | `node tools/generate-photos.mjs` | Tüm PNG'leri üretir: gemi (`ship*`), Astra nesne (`astra.*`), eski nesne (`legacy.*`) + `assets/photos/manifest.json`. Her fotoğraf terminale yazılır. |
+| **Sadece gemi fotoğrafları** | `node tools/regen-ship-photos.mjs` | `ship*` + `shipLegacy*` PNG'lerini yeniler. |
+| **Filo GLB derleyici** | `node tools/build-fleet-glb.mjs [id ...]` | `tools/fleet-forge.js` (gemilerin tek kaynağı) → 23 gemi GLB'si + manifest istatistikleri. Tarayıcı sayfası betiğin içindedir, ayrı HTML yok. |
+| **GLB araç kutusu (tek dosya)** | `node tools/glb-preview.mjs serve`<br>`node tools/glb-preview.mjs shot cikti.png "a.glb,b.glb" [view] [kolon] [hucre]`<br>`node tools/glb-preview.mjs inspect a.glb` | Modeli tarayıcıda önizler / PNG çeker / içerik (ölçü, mesh, materyal, animasyon, düğümler) döker. |
+| **Statik dev sunucusu** | `node tools/serve.mjs 8080` | Projeyi `.glb` MIME desteğiyle yayınlar. |
+| **Arayüz smoke testi** | `node tools/gui-test.mjs [--shots]` | Menü/panelleri başsız tarayıcıda gezer, OK/FAIL raporlar. |
+| **Menü ekran görüntüsü** | `node tools/menu-shot.mjs` | Ana menünün ekran görüntüsünü alır. |
+| **Favicon üretici** | `node tools/make-favicon.mjs` | `favicon.svg` → `favicon.png` (180×180). |
+| **GLB dekor tanılama** | `node tools/glb-inspect.mjs` | Çalışan oyunun GLB dekor geometrisini raporlar (önce `serve.mjs`). |
+| *(eski, kullanılmıyor)* | `tools/build-glb-assets.mjs`, `tools/build-glb-assets2.mjs` | Kenney kit builder'ları: manifesti sıfırlar → **çalıştırmayın** (dosya başındaki uyarıya bakın). |
+
+Ortak gereksinim: `npm install` + `npx playwright install chromium` (fotoğraf, filo derleme, GLB önizleme/ekran görüntüsü ve test araçları için).
+

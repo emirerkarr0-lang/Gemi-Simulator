@@ -12,6 +12,9 @@
  *
  * NOT: Yelken/bayrak/dümen/çark/pervane parçaları GLB'de ayrı `DYN_*`
  * düğümleri olarak export edilir → oyun bunları döndürerek animasyon üretir.
+ *
+ * TEK DOSYA: derleyicinin tarayıcı sayfası bu dosyanın İÇİNDEDİR (ayrı .html YOK).
+ * Gemi geometrisi hâlâ `tools/fleet-forge.js` içindedir (gemilerin tek kaynağı).
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -22,8 +25,77 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(ROOT, 'assets', 'models', 'ships');
 const MANIFEST = path.join(ROOT, 'assets', 'manifests', 'assets.json');
-const CATALOG = path.join(ROOT, '.tmp_shipmodels', 'catalog.json');
-const OLD_INSPECT = path.join(ROOT, '.tmp_shipmodels', 'inspect.json');
+
+/* Tarayıcı tarafı (tek dosya): gemiyi kurar, GLTFExporter ile GLB üretir,
+   dosya istatistiklerini döndürür. `./fleet-forge.js` göreli yol olduğu için
+   sayfa /tools/ altındaki adresten sunulur (bkz. startServer). */
+const FLEET_BUILDER_HTML = `<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Fleet GLB Builder</title>
+<script type="importmap">
+{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}
+</script>
+<style>html,body{margin:0;background:#0b0f14;color:#cfd8e3;font:13px system-ui}</style>
+</head>
+<body>
+<canvas id="cv" width="640" height="460"></canvas>
+<script type="module">
+import * as T from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { build } from './fleet-forge.js';
+
+const toB64 = (buf) => new Promise((res, rej) => {
+  const fr = new FileReader();
+  fr.onload = () => { const s = String(fr.result || ''); const i = s.indexOf(','); res(i >= 0 ? s.slice(i + 1) : ''); };
+  fr.onerror = rej;
+  fr.readAsDataURL(new Blob([buf]));
+});
+
+function stats(root) {
+  let tris = 0, meshes = 0;
+  const names = [];
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (o.name) names.push(o.name);
+    if (o.isMesh && o.geometry) {
+      meshes++;
+      const g = o.geometry;
+      tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    }
+  });
+  const box = new T.Box3().setFromObject(root);
+  const size = box.getSize(new T.Vector3());
+  const r3 = (v) => Math.round(v * 100) / 100;
+  return {
+    tris: Math.round(tris), meshes, names,
+    bbox: {
+      min: [r3(box.min.x), r3(box.min.y), r3(box.min.z)],
+      max: [r3(box.max.x), r3(box.max.y), r3(box.max.z)],
+      size: [r3(size.x), r3(size.y), r3(size.z)],
+    },
+  };
+}
+
+window.__buildFleetGlb = async (ship) => {
+  const group = build(ship);
+  const before = stats(group);
+  const bytes = await new GLTFExporter().parseAsync(group, { binary: true });
+  const b64 = await toB64(bytes);
+  // Geri yükleme doğrulaması: üretilen GLB gerçekten açılıyor mu?
+  const gltf = await new GLTFLoader().parseAsync(bytes.slice(0), '');
+  const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+  const after = stats(scene);
+  return { b64, bytes: bytes.byteLength, before, after,
+    images: (gltf.parser && gltf.parser.json && (gltf.parser.json.images || []).length) || 0,
+    animations: (gltf.animations || []).length };
+};
+window.__fleetReady = true;
+</script>
+</body>
+</html>`;
 
 const SLUGS = ['galleon', 'sloop', 'freighter', 'tugboat', 'catamaran', 'yacht',
   'fishing-boat', 'paddle-steamer', 'speedboat', 'frigate', 'patrol-boat', 'speed-catamaran',
@@ -42,6 +114,12 @@ function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       let url = decodeURIComponent((req.url || '/').split('?')[0]);
+      /* Derleyici sayfası bellekten sunulur (ayrı .html dosyası yok).
+         `./fleet-forge.js` göreli importu /tools/ altında çözüldüğü için yol böyle. */
+      if (url === '/tools/fleet-builder.html') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(FLEET_BUILDER_HTML); return;
+      }
       if (url === '/') url = '/index.html';
       const fp = path.join(ROOT, url);
       if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
@@ -54,12 +132,8 @@ function startServer() {
   });
 }
 
-/* Katalog: .tmp_shipmodels/catalog.json varsa oradan; yoksa assets.json'dan. */
+/* Katalog (gemi adı + L/B/kind): assets.json'daki `fleet.ship.XX` kayıtlarından. */
 function loadCatalog(man) {
-  try {
-    const arr = JSON.parse(fs.readFileSync(CATALOG, 'utf8'));
-    if (Array.isArray(arr) && arr.length >= SLUGS.length) return arr;
-  } catch (_) {}
   return SLUGS.map((slug, id) => {
     const m = man.models['fleet.ship.' + pad(id)] || {};
     const hull = m.hull || {};
@@ -67,8 +141,6 @@ function loadCatalog(man) {
   });
 }
 const man = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
-let oldInspect = [];
-try { oldInspect = JSON.parse(fs.readFileSync(OLD_INSPECT, 'utf8')); } catch (_) {}
 const catalog = loadCatalog(man);
 
 const only = process.argv.slice(2).map((v) => parseInt(v, 10)).filter((n) => Number.isFinite(n));
@@ -108,14 +180,8 @@ for (const id of ids) {
   entry.animations = res.animations;
 
   const dyn = res.after.names.filter((n) => n.startsWith('DYN_'));
-  const old = oldInspect.find((o) => parseInt(o.f, 10) === id);
-  const dTris = old && typeof old.tris === 'number' ? res.after.tris - old.tris : 0;
-  const oldSize = old && old.bbox ? old.bbox.size : null;
-  const dSize = oldSize ? res.after.bbox.size.map((v, k) => +(v - oldSize[k]).toFixed(2)) : null;
-  rows.push({ id, file: fileName, kb: Math.round(buf.length / 1024), tris: res.after.tris, dyn: dyn.length, dTris, dSize });
-  console.log(`✔ ${fileName}  ${Math.round(buf.length / 1024)} KB · ${res.after.tris} üçgen · ${dyn.length} dinamik düğüm`
-    + (dTris ? `  ⚠ üçgen farkı: ${dTris}` : '')
-    + (dSize ? `  boyut farkı: [${dSize.join(', ')}]` : ''));
+  rows.push({ id, file: fileName, kb: Math.round(buf.length / 1024), tris: res.after.tris, dyn: dyn.length });
+  console.log(`✔ ${fileName}  ${Math.round(buf.length / 1024)} KB · ${res.after.tris} üçgen · ${dyn.length} dinamik düğüm`);
 }
 
 await browser.close();
@@ -124,15 +190,12 @@ server.close();
 man.counts = man.counts || {};
 man.counts.models = Object.keys(man.models).length;
 man.counts.roles = Object.keys(man.roles || {}).length;
-fs.writeFileSync(MANIFEST, JSON.stringify(man, null, 2) + '\n');
-
-const bad = rows.filter((r) => Math.abs(r.dTris) > 2);
+fs.writeFileSync(MANIFEST, JSON.stringify(man, null, 1));   // 1 boşluk girintili, satır sonu yok (mevcut formatla birebir aynı)
 /* Jet/sürat tekneleri (8, 11, 20, 21) su altı donanımı (dümen/pervane) ve
    yelken/çark içermez → dinamik düğüm beklenmez. */
 const JET_BOATS = [8, 11, 20, 21];
 const noDyn = rows.filter((r) => r.dyn === 0 && !JET_BOATS.includes(r.id));
 console.log('✅ ' + rows.length + ' GLB yazıldı → assets/models/ships/ · manifest güncellendi');
-if (bad.length) console.log('⚠ Üçgen sayısı beklenenden farklı:', bad.map((r) => r.id + ' (' + r.dTris + ')').join(', '));
 if (noDyn.length) console.log('⚠ Dinamik düğüm yok:', noDyn.map((r) => r.id).join(', '));
 if (errors.length) { console.log('⚠ sayfa hataları:'); for (const e of errors.slice(0, 10)) console.log('   - ' + e); }
-if (bad.length || noDyn.length || errors.length) process.exitCode = 2;
+if (noDyn.length || errors.length) process.exitCode = 2;

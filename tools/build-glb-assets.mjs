@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 /* ============================================================================
-   AÇIK DENİZ — GLB ASSET BUILDER
+   AÇIK DENİZ — GLB ASSET BUILDER  (ESKİ HAT — ÇALIŞTIRMAYIN)
+   ----------------------------------------------------------------------------
+   ⚠️ UYARI: Bu betik `assets/manifests/assets.json` manifestini SIFIRDAN yazar.
+   Güncel manifestteki `astra.*` (Astra GLB) ve `fleet.ship.*` (filo) kayıtları
+   SİLİNİR → oyunun modelleri bozulur. Ayrıca Kenney kitlerini repoda olmayan
+   `%TEMP%\gemikits` klasöründen okur (kaynak kitler yoksa zaten çalışmaz).
+   Güncel model yolu: `public/assets/models/**` (manifest oraya bakar).
+   Yeni model eklemek için: tools/glb-preview.mjs (incele) + assets.json (elle).
    ----------------------------------------------------------------------------
    Kenney (CC0) kitlerinden seçilmiş 3D modelleri projenin KENDİ assets/models/
    dizinine kopyalar, harici Textures/ bağımlılıklarını GLB içine gömer ve

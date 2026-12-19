@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 /* ============================================================================
-   AÇIK DENİZ — GLB ASSET BUILDER #2 (genişletme paketi)
+   AÇIK DENİZ — GLB ASSET BUILDER #2 (genişletme paketi)  (ESKİ HAT — ÇALIŞTIRMAYIN)
+   ----------------------------------------------------------------------------
+   ⚠️ UYARI: Kenney kitlerini repoda olmayan `%TEMP%\gemikits2` klasöründen okur
+   (kaynak kitler yoksa çalışmaz) ve manifesti 2 boşluk girintisiyle yeniden yazar
+   (gereksiz git farkı). Güncel model yolu `public/assets/models/**`; manifest
+   `assets/manifests/assets.json` elle/araçla güncellenir.
    ----------------------------------------------------------------------------
    Kenney CC0 kitlerinden (city-kit-industrial, modular-cave-kit, mini-shop,
    survival-kit, animated-characters-protagonists) seçilmiş modelleri
