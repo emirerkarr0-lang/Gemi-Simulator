@@ -328,3 +328,30 @@
   .mm-brand,.mm-foot,#menuMain .mm-item{animation:none}
   #menuMain .mm-item{transition:color .2s ease!important}
 }
+
+/* ---------- MM-NAV DÜZELTME: nokta ile yazı çakışması ----------
+   gui.css (en son yüklenen) `.menu-btn{padding-left:20px!important}` verdiği için
+   menü seçeneklerinin metni sola kayıyor, soldaki elmas işaret yazının ÜSTÜNE
+   biniyordu. Burada metne kalıcı sol boşluk verilir (hover'da da korunur) ve
+   elmas işaret o boşluğun ortasına alınır. */
+#menuMain .mm-item,
+#menuMain .mm-item:hover,
+#menuMain .mm-item:focus-visible,
+#menuMain .mm-item:active{
+  padding-left:clamp(48px,3.6vw,84px)!important;
+  padding-right:14px!important;
+  padding-top:clamp(5px,.7vh,12px)!important;
+  padding-bottom:clamp(5px,.7vh,12px)!important;
+}
+#menuMain .mm-item::after{left:clamp(17px,1.45vw,29px)}
+@media (max-height:800px){
+  #menuMain .mm-item,#menuMain .mm-item:hover,
+  #menuMain .mm-item:focus-visible,#menuMain .mm-item:active{
+    padding-top:4px!important;padding-bottom:4px!important;
+  }
+}
+@media (max-width:900px){
+  #menuMain .mm-item,#menuMain .mm-item:hover,
+  #menuMain .mm-item:focus-visible,#menuMain .mm-item:active{padding-left:38px!important}
+  #menuMain .mm-item::after{left:18px}
+}

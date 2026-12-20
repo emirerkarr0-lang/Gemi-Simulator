@@ -19,8 +19,8 @@
 <link rel="stylesheet" href="workshop.css?v=5">
 <link rel="stylesheet" href="prestige.css?v=1">
 <link rel="stylesheet" href="gamepass.css?v=2">
-<link rel="stylesheet" href="menu.css?v=2">
-<link rel="stylesheet" href="gui.css?v=2">
+<link rel="stylesheet" href="menu.css?v=3">
+<link rel="stylesheet" href="gui.css?v=3">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -97,7 +97,7 @@
 
 <!-- ================= OYUN İÇİ HUD (SADE) ================= -->
 <!-- ÜST SAĞ: kasa + zaman + ince durum çubukları -->
-<div class="hud hud-panel fixed top-3 right-3 panel z-10">
+<div id="hudStats" class="hud hud-panel fixed top-3 right-3 panel z-10">
   <div class="hp-top">
     <div class="hp-money"><span>Kasa</span><b id="moneyHud">500 ₺</b></div>
     <div class="hp-clock"><b id="todText">10:00</b><i>G<span id="dayTxt">1</span></i></div>
@@ -120,7 +120,7 @@
 <div class="hud hud-storm panel z-10" id="stormWarn"><span id="stormTxt">Fırtına</span></div>
 
 <!-- ALT SOL: hız + gaz (eski panel) -->
-<div class="hud fixed bottom-3 left-3 panel p-3 z-10">
+<div id="hudSpeed" class="hud fixed bottom-3 left-3 panel p-3 z-10">
   <div style="width:150px">
     <!-- GamePass "Hazine Sıfırlama": sahip olunca hız göstergesinin üzerinde belirir -->
     <button id="treasureResetBtn" type="button" style="display:none" title="Tüm hazineleri sıfırla (2000 ₺)">🔄 Hazine Sıfırla · 2000 ₺</button>
@@ -138,7 +138,7 @@
   </div>
 </div>
 
-<div class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px" title="Haritayı aç"></canvas></div>
+<div id="hudMinimap" class="hud fixed bottom-3 right-3 panel p-2 z-10"><canvas id="minimap" width="150" height="150" style="border-radius:10px" title="Haritayı aç"></canvas></div>
 
 <div id="toastWrap"></div>
 <!-- UÇAN "+XP" BALONLARI (level juice) -->
@@ -721,7 +721,7 @@
 
 <script src="motion.js?v=4"></script>
 <script src="mobile.js?v=10"></script>
-<script type="module" src="script.js?v=127"></script>
+<script type="module" src="script.js?v=128"></script>
 <!-- Güvenlik ağı: modül yüklenemezse (ağ hatası vb.) yükleme ekranı sonsuza dek kalmasın -->
 <script>
 setTimeout(function () {

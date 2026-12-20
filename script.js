@@ -1645,7 +1645,11 @@ function buildIsland(I) {
   buildIslandFeatures(I, G, irng, bio, q);
   // 4) Liman / deniz feneri / volkan bacası & şelale
   if (I.harbor) buildHarbor(I, G);
-  if (I.lighthouse) buildLighthouse(I, G);
+  /* Liman adalarında fener GLB modeliyle adanın en yüksek noktasına konur
+     (bkz. GLB.decorateWorld). Çift fener olmasın diye prosedürel fener yalnız
+     GLB nesne modu KAPALIYKEN çizilir. */
+  const _glbObjOn = (typeof GLB === 'object' && GLB && GLB.objectsEnabled === true);
+  if (I.lighthouse && !(I.harbor && _glbObjOn)) buildLighthouse(I, G);
   I.fx = buildIslandFx(I, G);
   // 5) Çevredeki yaşam (uçan kuşlar + sahilde yengeçler) — instanced, LOD'lu
   const life = buildIslandLife(I, G, irng, q);
@@ -2253,29 +2257,29 @@ function buildHarbor(I, parent) {
   G.rotation.y = Math.atan2(ux, uz);
   I.harborGroup = G;                        // GLB dekorasyon gerçek liman grubunu kullanır
 
-  // iskele güvertesi
+  // iskele güvertesi (BÜYÜK iskele: 12 birim geniş)
   for (let z = -4; z <= pierEndZ; z += 5) {
-    G.add(mbox(9, 0.5, 5.3, wood, 0, deckY, z));
+    G.add(mbox(12, 0.5, 5.3, wood, 0, deckY, z));
   }
-  G.add(mbox(13, 0.6, 13, wood3, 0, deckY, pierEndZ + 3));       // iskele ucu platformu
+  G.add(mbox(17, 0.6, 15, wood3, 0, deckY, pierEndZ + 3));       // iskele ucu platformu (büyük)
   // kazıklar
   for (let z = -2; z <= pierEndZ + 7; z += 6) {
-    for (const x of [-3.8, 3.8]) G.add(mcyl(0.34, 0.42, 8, wood2, x, deckY - 3.8, z, 8));
+    for (const x of [-5.2, 5.2]) G.add(mcyl(0.34, 0.42, 8, wood2, x, deckY - 3.8, z, 8));
   }
-  for (const x of [-5.4, 5.4]) for (const z of [pierEndZ - 2, pierEndZ + 3, pierEndZ + 8]) G.add(mcyl(0.34, 0.42, 8, wood2, x, deckY - 3.8, z, 8));
+  for (const x of [-7.6, 7.6]) for (const z of [pierEndZ - 2, pierEndZ + 3, pierEndZ + 8]) G.add(mcyl(0.34, 0.42, 8, wood2, x, deckY - 3.8, z, 8));
   // korkuluk
   for (let z = 0; z <= pierEndZ; z += 4.5) {
-    G.add(mbox(0.16, 1.25, 0.16, wood2, -4.35, deckY + 0.75, z));
-    G.add(mbox(0.16, 1.25, 0.16, wood2,  4.35, deckY + 0.75, z));
+    G.add(mbox(0.16, 1.25, 0.16, wood2, -5.85, deckY + 0.75, z));
+    G.add(mbox(0.16, 1.25, 0.16, wood2,  5.85, deckY + 0.75, z));
   }
-  G.add(mbox(0.16, 0.14, pierEndZ, wood2, -4.35, deckY + 1.36, pierEndZ / 2));
-  G.add(mbox(0.16, 0.14, pierEndZ, wood2,  4.35, deckY + 1.36, pierEndZ / 2));
+  G.add(mbox(0.16, 0.14, pierEndZ, wood2, -5.85, deckY + 1.36, pierEndZ / 2));
+  G.add(mbox(0.16, 0.14, pierEndZ, wood2,  5.85, deckY + 1.36, pierEndZ / 2));
 
   // giriş takı + tabela
-  G.add(mbox(0.42, 4.6, 0.42, wood2, -4.7, deckY + 2.3, 7));
-  G.add(mbox(0.42, 4.6, 0.42, wood2,  4.7, deckY + 2.3, 7));
-  G.add(mbox(10.2, 0.42, 0.42, wood2, 0, deckY + 4.5, 7));
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.15),
+  G.add(mbox(0.42, 4.6, 0.42, wood2, -6.2, deckY + 2.3, 7));
+  G.add(mbox(0.42, 4.6, 0.42, wood2,  6.2, deckY + 2.3, 7));
+  G.add(mbox(13.4, 0.42, 0.42, wood2, 0, deckY + 4.5, 7));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 2.15),
     new THREE.MeshStandardMaterial({ map: harborSignTexture(I.name || 'TİCARET LİMANI'), roughness: 0.8, side: THREE.DoubleSide }));
   sign.position.set(0, deckY + 3.5, 7); G.add(sign);
 
@@ -2320,7 +2324,7 @@ function buildHarbor(I, parent) {
   G.add(mcyl(0.1, 0.14, 7, metal, 0, deckY + 3.5, pierEndZ + 7, 8));
   const flag = makeFlag(2.2, 1.35, (x, w, h) => { x.fillStyle = '#0e2c44'; x.fillRect(0, 0, w, h); x.fillStyle = '#3ce6b0'; x.fillRect(0, h * 0.36, w, h * 0.28); });
   flag.position.set(1.1, deckY + 6.2, pierEndZ + 7); G.add(flag);
-  const buoy = new THREE.Group(); buoy.position.set(7.5, 0.6, pierEndZ + 4);
+  const buoy = new THREE.Group(); buoy.position.set(11.0, 0.6, pierEndZ + 4);
   buoy.add(mcyl(0.55, 0.75, 1.1, M(0xb83a2a, 0.6), 0, 0, 0, 12));
   buoy.add(mcyl(0.08, 0.12, 0.8, metal, 0, 0.9, 0, 8));
   buoy.add(msph(0.16, navRed, 0, 1.35, 0));
@@ -4226,6 +4230,15 @@ const HELM_POINTS = [
   { x: 0, z:-1.00, e:4.40 }      // Mega Yat — en üst köprü
 ];
 function helmPoint(idx, model) {
+  /* YENİ GLB filo modu: nokta GLB'nin KENDİ dümen çarkı / dümen / kıç güvertesinden
+     ölçülür (bkz. GLB.shipHelm). Model hazır değilse prosedürel tabloya düşer. */
+  try {
+    if (typeof GLB === 'object' && GLB && GLB.shipHelm && typeof ShipModels !== 'undefined'
+      && ShipModels.useNew() && ShipModels.assetReady(idx)) {
+      const hp = GLB.shipHelm(idx);
+      if (hp) return hp;
+    }
+  } catch (_) {}
   return HELM_POINTS[idx] || { x: 0, z: -model.L * 0.30, e: 1.7 };
 }
 // FPS bakış açısı (gemi yönüne göre sapma) + imleç kilidi
@@ -4317,7 +4330,9 @@ function updateCamera(dt) {
     const fz2 = hp.z + Math.max(0, m.L * 0.04);
     const px = ship.x + hp.x * c + fz2 * s;
     const pz = ship.z - hp.x * s + fz2 * c;
-    const foot = Math.max(ship.y + dY + hp.e + eyeBoost, waveH(px, pz, T) + 1.9);
+    /* hp.abs: e mutlak gemi-yerel göz yüksekliği (GLB'den ölçüldü) → dY eklenmez. */
+    const baseY = ship.y + (hp.abs ? 0 : dY + eyeBoost);
+    const foot = Math.max(baseY + hp.e, waveH(px, pz, T) + 1.9);
     // dalga/çarpma sarsıntısı kameraya az miktarda yansır
     const sh = ship.shake * 0.35 + cur.storm * 0.02;
     const py = foot + rnd(-sh, sh) * 0.35;
@@ -8469,7 +8484,11 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   // false (varsayılan): yeni GLB nesne modelleri (balık, sandık, varil, kürek, fırın, atölye, liman/ada…)
   // true              : oyunun önceki prosedürel Three.js nesne modelleri (nesne GLB'leri yüklenmez)
   // Gemi ayarından TAMAMEN bağımsızdır (legacyShipModels ile birlikte 4 kombinasyon çalışır).
-  legacyObjectModels: false };
+  legacyObjectModels: false,
+  // ---- HUD PANELLERİ (Ayarlar → Paneller) ----
+  // false → ilgili HUD paneli gizlenir (gövdeye pnl-off-<ad> sınıfı eklenir).
+  panelStats: true, panelSpeed: true, panelMinimap: true, panelQuest: true,
+  panelHint: true, panelStorm: true, panelChat: true, panelAuto: true, panelMp: true };
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
 const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
 let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
@@ -8674,6 +8693,7 @@ function rebuildRenderer(aa) {
   applySettings();
 }
 function applySettings() {
+  try { applyPanelSettings(); } catch (_) {}   // HUD panelleri (Ayarlar → Paneller)
   // AA yalnızca yeni WebGL bağlamında etkinleşir → ayar farklıysa renderer bir kez yeniden kurulur.
   if (SETTINGS.aa !== _aaApplied) { rebuildRenderer(SETTINGS.aa); return; }
   const q = SETTINGS.quality;
@@ -8872,16 +8892,34 @@ function setOptRow(body, title, opts, cur, cb, redraw) {
   w.innerHTML = '<div class="set-t">' + title + '</div>';
   const bar = document.createElement('div'); bar.className = 'set-opts';
   const isGfx = _gfxUIActive;                       // satır oluşturulurken yakalanır (ekran kapsamı)
-  opts.forEach(o => {
+  const commitWith = (val) => {
+    const commit = () => { cb(val); saveSettings(); applySettings(); if (redraw) redraw(); };
+    if (isGfx && _gfxChangeIsVisual(title)) gfxWipeRequest(commit);   // çapraz sinematik geçiş
+    else commit();
+  };
+  /* Yalnız iki seçenekli (açık/kapalı, göster/gizle) satırlar TEK ANAHTAR düğmesiyle
+     çizilir: daha sade ve daha az yer kaplar (iki buton kalabalığı yok). */
+  const isBool = opts.length === 2 && typeof opts[0][0] === 'boolean'
+    && typeof opts[1][0] === 'boolean' && opts[0][0] !== opts[1][0];
+  if (isBool) {
+    const on = cur === true;
     const b = document.createElement('button'); b.type = 'button';
-    b.className = 'set-opt' + (o[0] === cur ? ' sel' : ''); b.textContent = o[1];
-    b.addEventListener('click', () => {
-      const commit = () => { cb(o[0]); saveSettings(); applySettings(); if (redraw) redraw(); };
-      if (isGfx && _gfxChangeIsVisual(title)) gfxWipeRequest(commit);   // çapraz sinematik geçiş
-      else commit();
-    });
+    b.className = 'set-opt set-toggle' + (on ? ' on sel' : '');
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.title = title + ': ' + (on ? opts[0][1] : opts[1][1]) + ' (değiştirmek için tıkla)';
+    b.innerHTML = '<span class="tg-knob" aria-hidden="true"></span><span class="tg-txt">'
+      + (on ? opts[0][1] : opts[1][1]) + '</span>';
+    b.addEventListener('click', () => commitWith(!on));
     bar.appendChild(b);
-  });
+  } else {
+    opts.forEach(o => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'set-opt' + (o[0] === cur ? ' sel' : ''); b.textContent = o[1];
+      b.addEventListener('click', () => commitWith(o[0]));
+      bar.appendChild(b);
+    });
+  }
   w.appendChild(bar); body.appendChild(w);
 }
 const pctTxt = v => Math.round(v * 100) + '%';
@@ -8902,9 +8940,9 @@ function renderSettingsMenu(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const cats = [
     ['Ayarlar: Grafikler',  'Grafikler & Atmosfer'],
+    ['Ayarlar: Paneller',   'Paneller'],
     ['Ayarlar: Kontroller', 'Kontroller'],
-    ['Ayarlar: Ses',        'Ses Ayarları'],
-    ['Ayarlar: Kurtarma',   'Kurtarma']
+    ['Ayarlar: Ses',        'Ses Ayarları']
   ];
   setHead(body, subIconFor('Ayarlar') + '<span class="set-cat-name">Ayarlar</span>');
   cats.forEach(([key, name]) => {
@@ -8914,21 +8952,29 @@ function renderSettingsMenu(body) {
     b.addEventListener('click', () => openSub(key));
     body.appendChild(b);
   });
-  // 💾 Kaydet (ana menüden buraya taşınmıştı)
+  // 💾 Kaydet + 🆘 Gemiyi Kurtar (yan yana — "Kurtarma" sekmesi kaldırıldı)
   setHead(body, 'Oyun Kaydı');
+  const rowB = document.createElement('div'); rowB.className = 'set-btn-row';
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button'; saveBtn.className = 'menu-btn set-link';
-  saveBtn.textContent = 'Şimdi Kaydet';
+  saveBtn.textContent = '💾 Şimdi Kaydet';
   saveBtn.addEventListener('click', () => {
     if (!activeWorld) { toast('⚠️ Önce bir dünya oluştur!'); openSub('Dünyalar'); return; }
     saveGame();
-    saveBtn.textContent = 'Kaydedildi';
-    setTimeout(() => { saveBtn.textContent = 'Şimdi Kaydet'; }, 1600);
+    saveBtn.textContent = '✔ Kaydedildi';
+    setTimeout(() => { saveBtn.textContent = '💾 Şimdi Kaydet'; }, 1600);
   });
-  body.appendChild(saveBtn);
+  const rescueBtn = document.createElement('button');
+  rescueBtn.type = 'button'; rescueBtn.className = 'menu-btn set-link';
+  rescueBtn.textContent = '🆘 Gemiyi Kurtar';
+  rescueBtn.title = 'Gemi en yakın limana çekilir (ücret limana uzaklıkla artar)';
+  rescueBtn.addEventListener('click', rescueNowFromMenu);
+  rowB.appendChild(saveBtn); rowB.appendChild(rescueBtn);
+  body.appendChild(rowB);
   const note = document.createElement('div'); note.className = 'shop-coming';
   note.textContent = 'Ayarlar tarayıcıya (localStorage) kaydedilir ve seçim anında uygulanır. '
-    + 'İlerleme ayrıca her 60 saniyede bir, dünya değiştirirken ve oyunu kapatırken otomatik kaydedilir.';
+    + 'İlerleme ayrıca her 60 saniyede bir, dünya değiştirirken ve oyunu kapatırken otomatik kaydedilir. '
+    + '«Gemiyi Kurtar»: gemi en yakın limana çekilir; ücret limana uzaklıkla artar.';
   body.appendChild(note);
 }
 /* ---- GRAFİK AYARLARI 2.0: GENEL + SAĞA AÇILAN KATEGORİ PANELİ ----
@@ -9171,26 +9217,40 @@ function renderSettingsAudio(body) {
     + '«Deniz & Hava Durumu» dalga, rüzgâr ve yağmur sesini; «Buton Sesleri» menü tıklarını; «Uyarı Sesleri» korna, gök gürültüsü ve tehlike uyarılarını kısar.';
   body.appendChild(hint);
 }
-/* ---- AYARLAR: KURTARMA ----
-   Otomatik kurtarma YOKTUR. Bu ekrandaki «Gemiyi Kurtar» düğmesine basınca
-   gemi en yakın limana çekilir. Ücret limana uzaklıkla artar; para yetmezse
-   kasa eksiye düşer. Bekleme boyunca karartılmış ekranda beyaz çubuk görünür. */
-function renderSettingsRescue(body) {
+/* ---- AYARLAR: PANELLER ----
+   Oyun içi HUD panellerini tek tek açıp kapatır. Gizleme CSS ile yapılır
+   (gövdeye `pnl-off-<ad>` sınıfı eklenir) → oyun kodu paneli kendi gösterip
+   gizlese bile ayar geçerli kalır. Seçim localStorage'a kaydedilir. */
+const PANEL_DEFS = [
+  { k: 'panelStats',   cls: 'stats',   name: 'Üst Bilgi Paneli (Kasa · XP · Kargo · Gövde)' },
+  { k: 'panelSpeed',   cls: 'speed',   name: 'Hız & Gaz Paneli' },
+  { k: 'panelMinimap', cls: 'minimap', name: 'Mini Harita' },
+  { k: 'panelQuest',   cls: 'quest',   name: 'Görev Takibi' },
+  { k: 'panelHint',    cls: 'hint',    name: 'Etkileşim İpucu (olta / yanaşma)' },
+  { k: 'panelStorm',   cls: 'storm',   name: 'Fırtına Uyarısı' },
+  { k: 'panelChat',    cls: 'chat',    name: 'Sohbet Paneli (çok oyunculu)' },
+  { k: 'panelAuto',    cls: 'auto',    name: 'Otopilot Göstergesi' },
+  { k: 'panelMp',      cls: 'mp',      name: 'Bağlı Kaptan Sayacı' }
+];
+function applyPanelSettings() {
+  const b = document.body;
+  if (!b || !b.classList) return;
+  for (const d of PANEL_DEFS) b.classList.toggle('pnl-off-' + d.cls, SETTINGS[d.k] === false);
+}
+try { applyPanelSettings(); } catch (_) {}   // açılışta kayıtlı panel ayarlarını uygula
+function renderSettingsPanels(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
+  const redraw = () => renderSettingsPanels(body);
   setBackBtn(body, 'Ayarlar');
-  setHead(body, '🆘 Kurtarma');
-  const btn = document.createElement('button');
-  btn.type = 'button'; btn.className = 'menu-btn set-link';
-  btn.textContent = '🆘 Gemiyi Kurtar';
-  btn.addEventListener('click', rescueNowFromMenu);
-  body.appendChild(btn);
-  const info = document.createElement('div'); info.className = 'shop-coming';
-  info.innerHTML = 'Gemi en yakın limana çekilir. Ücret limana uzaklıkla artar: '
-    + `taban <b>${fmt(RESCUE_COST_BASE)} ₺</b> + <b>${RESCUE_COST_PER_M} ₺/m</b>, `
-    + `süre ~<b>${RESCUE_WAIT_MIN}–${RESCUE_WAIT_MAX} sn</b>. `
-    + 'Kasa yetmezse ücret yine düşülür ve <b>kasa eksiye</b> inebilir. '
-    + 'Kurtarma bittiğinde gemi iskeleye yanaşır ve liman ekranı açılır.';
-  body.appendChild(info);
+  setHead(body, '🪟 Paneller');
+  PANEL_DEFS.forEach(d => {
+    setOptRow(body, d.name, [[true, 'Açık'], [false, 'Kapalı']], SETTINGS[d.k] !== false,
+      v => { SETTINGS[d.k] = v; applyPanelSettings(); }, redraw);
+  });
+  const hint = document.createElement('div'); hint.className = 'shop-coming';
+  hint.textContent = 'Kapattığın paneller oyun içinde gizlenir ve ayar tarayıcıya kaydedilir. '
+    + 'FPS sayacı ve performans paneli «Grafikler → Performans» kategorisindedir.';
+  body.appendChild(hint);
 }
 
 /* ---- KAPTANLIK: SEKMELER (Seviye / Başarımlar / Görevler) ---- */
@@ -10438,8 +10498,12 @@ function showPreview(obj) {
   ring.rotation.x = -Math.PI/2; ring.position.set(0, -size.y/2 - 0.01, 0); previewGroup.add(ring);
   previewGroup.visible = true;
   previewObj = obj; previewSpin = spin;
-  // GLB nesne animasyonu varsa (balık yüzme, pervane dönüşü, sandık kapağı…) önizlemede oynatılır.
-  try { if (typeof GLB === 'object' && GLB && GLB.objAnim) GLB.objAnim(obj, 1); } catch (_) {}
+  // GLB nesne animasyonu varsa (balık yüzme, pervane dönüşü…) önizlemede oynatılır.
+  // İSTİSNA: sandık gibi `noAutoAnim` işaretli modeller (kapak animasyonu yalnız
+  // gerçekten açılırken, cutscene'de bir kez oynar → sürekli açılıp kapanmaz).
+  if (!(obj && obj.userData && obj.userData.noAutoAnim)) {
+    try { if (typeof GLB === 'object' && GLB && GLB.objAnim) GLB.objAnim(obj, 1); } catch (_) {}
+  }
   // Kamera mesafesi: küçük parçalar ekranı doldurmasın → ölçek normalize edilir
   previewFit = { d: clamp(m * 1.85, 1.1, 28) };
   previewIn = 0;                                   // yumuşak fade-in (ani model değişimi olmaz)
@@ -13797,7 +13861,7 @@ function openSub(name, keepSel) {
   else if (name === 'Ayarlar: Atmosfer') renderSettingsAtmo(body);
   else if (name === 'Ayarlar: Kontroller') renderSettingsCtrl(body);
   else if (name === 'Ayarlar: Ses') renderSettingsAudio(body);
-  else if (name === 'Ayarlar: Kurtarma') renderSettingsRescue(body);
+  else if (name === 'Ayarlar: Paneller') renderSettingsPanels(body);
   else if (name === 'Dünyalar') renderWorlds(body);
   else body.innerHTML = '<div class="shop-coming">🚧 Bu bölüm yakında!</div>';
   $('menu').classList.add('sub');
@@ -15433,6 +15497,10 @@ buildAtmosphere();
 applyAtmosphereSettings();
 
 let lastUpd = -1;   // son simüle edilen karenin zaman damgası (performance.now, ms)
+/* Atölye katmanı açıkken (oda ya da külçe minigame'i) true olur → ana dünya
+   (okyanus, adalar, gemi, hava) ne güncellenir ne çizilir. Yalnız atölye
+   sahnesi kendi döngüsünde (wsFrame) render edilir. */
+let wsActive = false;
 function animate() {
   requestAnimationFrame(animate);
   const now = performance.now();
@@ -15449,6 +15517,16 @@ function animate() {
   lastUpd = now;
   frameNo++;
   T += dt; U.uTime.value = T;
+  /* ATÖLYE AÇIKKEN: ağır ana sahne çizimi ve dünya güncellemeleri atlanır.
+     Yalnız ucuz simülasyon (para sayacı, külçe işçileri) ve atölye GLB
+     animasyonları sürer; atölye sahnesini wsFrame çizer. */
+  if (wsActive) {
+    updateMoneyAnim(dt);
+    updateIngotWorkers(dt);
+    try { if (GLB && GLB.updateObjAnims) GLB.updateObjAnims(dt); } catch (_) {}
+    if (SETTINGS.fps) updateFPS(dt);
+    return;
+  }
   _commitPixelRatio();                                 // bekleyen çözünürlük değişimini RENDER ÖNCESİ uygula (siyah kare yok)
   if (renderer.info) renderer.info.reset();            // bu karenin GPU sayaçlarını sıfırla
   const _cpu0 = performance.now();                     // CPU ana-thread süresi ölçümü başlar
@@ -15974,6 +16052,10 @@ GLB.objChest = function (q, tint) {
   const h = this.obj(this.objKey('items', slug), { fitL: 1.5, cast: true });
   if (!h) return null;
   const w = this.wrapObj(h, 'GLB_CHEST:' + slug);
+  /* Sandık GLB'sinin TEK animasyonu "açılma"dır. Önizlemede otomatik oynatılırsa
+     kapak sürekli açılıp kapanır → otomatik animasyon kapatılır; kapak yalnız
+     hazine açma cutscene'inde (tek sefer) elle sürülür. */
+  if (w && w.userData) w.userData.noAutoAnim = true;
   const joint = h.getObjectByName('Joint0');
   return { g: w, lid: joint || null, joint };
 };
@@ -16490,10 +16572,10 @@ GLB.decorateWorld = function () {
       placeLandAt(14, 4, 'port.container', 1.4);
       placeLandAt(0, -12, 'port.container', 0.8);
       placeLandAt(-14, -5, 'port.industrial', 0.0);
-      /* ---- ASTRA: liman deposu + giriş takı (kara) ---- */
+      /* ---- ASTRA: liman deposu (kara) ---- */
       placeLandAt(-12.5, 3.5, 'port.warehouse', 0.1);
-      placeLandAt(0, -6.4, 'port.gate', 0.0);
-      /* ---- ASTRA: deniz feneri + yan iskele + şamandıra (su) ---- */
+      /* NOT: Taş kapı ('port.gate') KALDIRILDI — ada girişinde istenmiyor. */
+      /* ---- ASTRA: şamandıra (su) ---- */
       const putWater = (role, lx, lz, ry, y) => {
         const key = this._pickVariant(role, (I.seed + Math.round(Math.abs(lx) * 19 + Math.abs(lz) * 13)) >>> 0);
         if (!key || !this.am.template(key)) return false;
@@ -16506,9 +16588,42 @@ GLB.decorateWorld = function () {
           groundY: y, localR: Math.hypot(lx, lz), shoreMax: (I.shoreMax || I.R), lx, lz });
         return true;
       };
-      putWater('port.lighthouse', -8.6, frame.pierEndZ + 6.0, 0.0, -0.5);
-      putWater('port.pier', 11.5, 9.0, 0.0, -0.35);
+      /* NOT: Astra iskele modeli ('port.pier') KALDIRILDI → adanın KENDİ (prosedürel)
+         iskelesi kullanılır ve buildHarbor'da büyütüldü. */
       putWater('port.buoy', -7.6, frame.pierEndZ + 1.4, 0.0, 0.3);
+      /* ---- ASTRA: DENİZ FENERİ → adanın EN YÜKSEK noktası (normal fener yeri),
+         büyük ölçekli. İskelenin yanına konmaz. Prosedürel fener bu adalarda
+         çizilmez (çift fener olmasın — bkz. buildIsland). */
+      const lhKey = this._pickVariant('port.lighthouse', (I.seed + 5) >>> 0);
+      if (lhKey && this.am.template(lhKey)) {
+        let best = null;
+        for (let a3 = 0; a3 < 6.2832; a3 += 0.4) {
+          for (let rr = 0.05; rr <= 0.62; rr += 0.15) {
+            const lx = Math.cos(a3) * I.R * rr, lz = Math.sin(a3) * I.R * rr;
+            const hh = islandH(I, lx, lz);
+            if (!isFinite(hh)) continue;
+            if (!best || hh > best[2]) best = [lx, lz, hh];
+          }
+        }
+        if (best) {
+          let gy = best[2];
+          if (I.terrainMesh) {
+            const hit = this._rayGround(I.terrainMesh, I.x + best[0], I.z + best[1], gy + 140);
+            if (hit) gy = hit.y;
+          }
+          if (isFinite(gy)) {
+            const obj = this.am.instantiate(lhKey, { targetHeight: 22.0, rotationY: 0,
+              x: best[0], y: gy - 0.8, z: best[1] });
+            if (obj) {
+              hsub.add(obj); count++;
+              this.placements.push({ kind: 'land', role: 'port.lighthouse', islandId: I.seed,
+                wx: I.x + best[0], wy: gy - 0.8, wz: I.z + best[1], groundY: gy,
+                localR: Math.hypot(best[0], best[1]), shoreMax: (I.shoreMax || I.R),
+                lx: best[0], lz: best[1] });
+            }
+          }
+        }
+      }
       // Sanayi/liman binası: depo çevresinde BOŞ kara ara (ağaç/yapı üstüne koyma)
       const bkey = this._pickVariant('port.building', ((I.seed * 7 + 13) >>> 0));
       if (bkey && this.am.template(bkey)) {
@@ -16599,11 +16714,11 @@ GLB._rayGround = function (obj, wx, wz, fromY) {
   }
   return null;
 };
-/* İskele güverte ayak izi (buildHarbor geometrisiyle birebir). */
+/* İskele güverte ayak izi (buildHarbor geometrisiyle birebir — BÜYÜK iskele). */
 GLB._inDeck = function (x, z, f) {
   if (!f) return false;
-  const seg = Math.abs(x) <= 4.4 && z >= -6.4 && z <= f.pierEndZ + 2.4;
-  const plat = Math.abs(x) <= 6.2 && z >= f.pierEndZ - 3.3 && z <= f.pierEndZ + 9.2;
+  const seg = Math.abs(x) <= 5.9 && z >= -6.4 && z <= f.pierEndZ + 2.4;
+  const plat = Math.abs(x) <= 8.2 && z >= f.pierEndZ - 4.2 && z <= f.pierEndZ + 10.2;
   return seg || plat;
 };
 /* Rol başına yerleşim parametreleri: aralık (m), dik duruş, yüzeye hizalama, izin verilen eğim. */
@@ -16973,6 +17088,124 @@ GLB.animateParts = function (m, dt, opt) {
     const w = dt * (3 + spd * 2.2) * (v >= 0 ? 1 : -1);
     for (const p of d.props) { p.userData.dynSpin = (p.userData.dynSpin || 0) + w; p.rotation.z = p.userData.dynSpin; }
   }
+};
+
+/* ===== GLB GEMİ: 1. ŞAHIS (FPS) KAMERA NOKTASI =====
+   HELM_POINTS tablosu PROSEDÜREL model için ayarlanmıştı; GLB gövde uygulanınca
+   kamera kabin içine girebiliyor / güvertenin altında kalabiliyordu. Burada nokta
+   GLB'nin KENDİ geometrisinden ölçülür:
+     • DYN_WHEEL (dümen çarkı) varsa → çarkın ÖNÜNDE (gemi başı +Z) göz hizası
+     • yoksa kıç tarafta açık güverte aranır (dümen/transom önü, engelsiz nokta)
+   Zemin yüksekliği su hattının hemen üstünden YUKARI ışınla bulunur (direk/yelken
+   gibi yüksek parçalar atlanır). Göz noktası geometriye çok yakınsa aday kaydırılır.
+   Sonuç { x, z, e, abs:true } — e mutlak gemi-yerel yüksekliktir. */
+GLB._helmCache = {};
+GLB.shipHelm = function (idx) {
+  if (idx == null) return null;
+  const cache = this._helmCache || (this._helmCache = {});
+  const key = (this._shipKey ? this._shipKey(idx | 0) : null);
+  const tpl = (this.am && key) ? this.am.template(key) : null;
+  const rec = cache[idx];
+  if (rec && rec.tpl === tpl) return rec.hp;           // şablon aynı → önbellek
+  let hp = null;
+  if (tpl) { try { hp = this._calcShipHelm(tpl, idx); } catch (_) { hp = null; } }
+  cache[idx] = { tpl, hp };
+  return hp;
+};
+GLB._calcShipHelm = function (tpl, idx) {
+  const g = tpl.group;
+  if (!g) return null;
+  g.updateMatrixWorld(true);
+  const wheel = g.getObjectByName('DYN_WHEEL');
+  let ref = null, mode = 'open';
+  if (wheel) { ref = new THREE.Vector3().setFromMatrixPosition(wheel.matrixWorld); mode = 'wheel'; }
+  if (!ref) {
+    let rud = null;
+    g.traverse((o) => { if (!rud && o.name && o.name.indexOf('DYN_RUDDER') === 0) rud = o; });
+    if (rud) { ref = new THREE.Vector3().setFromMatrixPosition(rud.matrixWorld); mode = 'rudder'; }
+  }
+  const box = tpl.box || new THREE.Box3().setFromObject(g);
+  /* Aşağı ışın: verilen yükseklikten zemine (güverte üst yüzeyi). Yükseltilmiş
+     kasara/köprü güvertesinde doğru sonucu verir (yukarı ışın kutu ALTINI bulur). */
+  const downAt = (x, z, yFrom) => {
+    if (!isFinite(x) || !isFinite(z) || !isFinite(yFrom)) return null;
+    const rc = new THREE.Raycaster(new THREE.Vector3(x, yFrom, z), new THREE.Vector3(0, -1, 0), 0, 400);
+    const hits = rc.intersectObject(g, true);
+    for (const h of hits) if (h.object && h.object.isMesh && h.point.y > 0.25) return h.point.y;
+    return null;
+  };
+  /* Yukarı ışın: su hattının hemen üstünden ilk yüzey (açık güvertede güvenli). */
+  const upAt = (x, z) => {
+    if (!isFinite(x) || !isFinite(z)) return null;
+    const rc = new THREE.Raycaster(new THREE.Vector3(x, 0.05, z), new THREE.Vector3(0, 1, 0), 0, 300);
+    const hits = rc.intersectObject(g, true);
+    for (const h of hits) {
+      if (!h.object || !h.object.isMesh) continue;
+      if (h.point.y > 0.25 && h.point.y < box.max.y) return h.point.y;
+    }
+    return null;
+  };
+  const EYE = 1.62;                                    // güverte üstü göz yüksekliği
+  const cand = [];
+  if (mode === 'wheel') {
+    cand.push([ref.x, ref.z + 0.60]);                  // çarkın hemen ÖNÜ
+    cand.push([ref.x, ref.z + 0.95]);
+    cand.push([ref.x, ref.z]);
+    cand.push([ref.x, ref.z - 0.5]);
+  } else {
+    const zBase = (ref ? ref.z : box.min.z) + 1.0;      // dümenin/transomun önü
+    cand.push([0, zBase], [0, zBase - 1.1], [0, zBase - 2.2], [0, zBase - 3.3],
+      [0, box.min.z + (box.max.z - box.min.z) * 0.20]); // açık güverte (kıç-orta)
+  }
+  const dbg = this._helmDebugOn ? (this._helmDbg = this._helmDbg || []) : null;
+  const tries = [];
+  /* Dümen çarkı güvertesi: çarkın önünde, göbek ALTINDAN aşağı ışın → gerçek
+     güverte/console üst yüzeyi. Üst taraftaki tente/armatür isabetleri elenir. */
+  let wheelDeck = null;
+  if (mode === 'wheel' && ref) {
+    wheelDeck = downAt(ref.x, ref.z + 0.5, ref.y - 0.12);
+    if (wheelDeck == null) wheelDeck = downAt(ref.x, ref.z, ref.y - 0.12);
+    if (wheelDeck != null && wheelDeck >= ref.y - 0.25) wheelDeck = null;   // çatı/gölgelik isabeti
+    if (wheelDeck == null) wheelDeck = ref.y - 0.85;                        // çark göbeği ≈ güverte + 0.85
+  }
+  const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  let bestBlocked = null;
+  for (const [x, z] of cand) {
+    let fy = null;
+    if (mode === 'wheel') fy = wheelDeck != null ? wheelDeck : downAt(x, z, (ref ? ref.y : box.max.y) - 0.12);
+    else fy = upAt(x, z);
+    if (fy == null) { tries.push([x, z, null, null, 'no-floor']); continue; }
+    const eyeBase = fy + EYE;
+    /* Göz hizası engelliyse sırasıyla biraz yükselt (korkuluk/kanopi/konsol üstü). */
+    for (const lift of [0, 0.6, 1.15]) {
+      const eyeY = eyeBase + lift;
+      const eye = new THREE.Vector3(x, eyeY, z);
+      let blocked = null;
+      for (const d of dirs) {
+        const rc = new THREE.Raycaster(eye, new THREE.Vector3(d[0], d[1], d[2]), 0, 0.34);
+        const hh = rc.intersectObject(g, true);
+        if (hh.length) { blocked = d.join('') + '@' + hh[0].point.y.toFixed(2); break; }
+      }
+      tries.push([+x.toFixed(2), +z.toFixed(2), +fy.toFixed(2), +eyeY.toFixed(2), blocked || 'ok']);
+      if (!blocked) {
+        if (dbg) dbg.push({ mode, ref: ref ? [+ref.x.toFixed(2), +ref.y.toFixed(2), +ref.z.toFixed(2)] : null, wheelDeck, tries });
+        return { x, z, e: eyeY, abs: true };
+      }
+    }
+    if (!bestBlocked) bestBlocked = { x, z, e: eyeBase, abs: true };   // hiç temiz nokta yoksa
+  }
+  /* Hiçbir aday temiz değilse: güverte yüksekliği prosedürel modelin dY'sinden
+     tahmin edilir (GLB ile aynı gemi; ~1 m içinde) → kamera asla boşta kalmaz. */
+  if (!bestBlocked) {
+    let dY = 0;
+    try { const m = this.getShipModel ? this.getShipModel(idx | 0) : null; if (m && isFinite(m.dY)) dY = m.dY; } catch (_) {}
+    const hp0 = (typeof HELM_POINTS !== 'undefined' && HELM_POINTS[idx | 0]) ? HELM_POINTS[idx | 0] : null;
+    const z0 = hp0 ? hp0.z : (box.min.z + (box.max.z - box.min.z) * 0.18);
+    const fy = dY > 0 ? dY : (box.min.y + Math.max(0.8, box.max.y * 0.12));
+    bestBlocked = { x: 0, z: z0, e: fy + EYE, abs: true };
+  }
+  if (dbg) dbg.push({ mode, ref: ref ? [+ref.x.toFixed(2), +ref.y.toFixed(2), +ref.z.toFixed(2)] : null, wheelDeck, tries });
+  return bestBlocked;
 };
 
 /* Eski model moduna geçilince GLB filo şablonlarını bellekten bırakır (dispose).
@@ -17950,6 +18183,7 @@ function openWorkshop() {
   if (!workshop.owned) { toast('🔥 Önce atölyeyi satın al'); return; }
   const el = $('workshop'); if (!el || WS.open) return;
   WS.open = true; WS.tab = 'ship';
+  wsActive = true;                     // ana dünya render'ı durur (yalnız atölye çizilir)
   el.classList.add('open'); el.classList.remove('ws-game');
   el.setAttribute('data-mode', 'room'); el.setAttribute('aria-hidden', 'false');
   document.body.classList.add('workshop-open');
@@ -17963,6 +18197,7 @@ function closeWorkshop() {
   const el = $('workshop'); if (!el || !WS.open) return;
   wsExitGame(true);                    // aktif minigame varsa iptal + iade
   WS.open = false;
+  wsActive = false;                    // ana dünya render'ı geri gelir
   el.classList.remove('open', 'ws-game'); el.setAttribute('data-mode', 'room');
   el.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('workshop-open');
@@ -18525,9 +18760,26 @@ function wsBuildWash(g) {
   const sprayer = buildSprayerModel(curSprayIdx());
   sprayer.scale.setScalar(0.8);
   sprayer.position.set(1.15, -0.95, 2.85);
-  sprayer.rotation.set(0.0, -0.5, 0.25);
+  /* Fısfıs 180° döndürüldü: memesi artık cevhere bakıyor (önce ters tutuyordu). */
+  sprayer.rotation.set(0.0, -0.5 + Math.PI, 0.25);
   scene.add(sprayer);
-  const tip = new THREE.Vector3(1.32, 0.02, 2.7);
+  /* Meme ucu modelin kendi geometrisinden hesaplanır: fısfıs yerel uzayında en uçtaki
+     (+X) nokta meme ucudur; dünya konumuna dönüştürülür. Dönüş/ölçek değişse de doğru kalır. */
+  sprayer.updateMatrixWorld(true);
+  const tip = new THREE.Vector3();
+  {
+    const inv = new THREE.Matrix4().copy(sprayer.matrixWorld).invert();
+    const v = new THREE.Vector3(); let bestX = -Infinity;
+    sprayer.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        const lx = v.clone().applyMatrix4(inv).x;
+        if (lx > bestX) { bestX = lx; tip.copy(v); }
+      }
+    });
+  }
   const jetMat = new THREE.MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
   const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.05, 1, 8, 1, true), jetMat);
   jet.visible = false; scene.add(jet);
@@ -18741,14 +18993,41 @@ function wsBuildSmelt(g) {
   scene.add(new THREE.HemisphereLight(0x6b5a4a, 0x120a06, 0.55));
   const key = new THREE.DirectionalLight(0xffd8a8, 0.85); key.position.set(3, 6, 5); scene.add(key);
   const metal = withTexture(M(0x2a2d31, 0.6, 0.8), 'metal', 3, 3);
-  const brick = withTexture(M(0x4a332a, 0.95, 0.05), 'stone', 3, 3);
   scene.add(mbox(6.2, 0.4, 4, metal, 0, 0.2, 0));
-  scene.add(mbox(4.6, 3.4, 1.6, brick, 0, 2.0, -1.25));
-  scene.add(mbox(5.0, 0.5, 1.9, metal, 0, 3.7, -1.25));
-  const mouthGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.0),
-    new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff5a1e, emissiveIntensity: 1.4, roughness: 0.6 }));
-  mouthGlow.position.set(0, 1.5, 0.18); scene.add(mouthGlow);
-  const lip = mcyl(1.0, 0.95, 0.18, metal, 0, 1.75, 0.55, 22); scene.add(lip);
+
+  /* ---- FIRIN: mağazadan alınan Astra fırın modeli (sahip olunan en iyi fırın) ---- */
+  const furnace = (typeof GLB === 'object' && GLB && GLB.objFurnace) ? GLB.objFurnace(curFurnaceIdx()) : null;
+  const fireMats = [];
+  let mouthGlow = null;
+  if (furnace) {
+    /* Mağaza vitrin ölçüsü (fit 2.6) × 1.6 → sahne fırını; ağız potanın
+       arkasında ve görünür kalacak şekilde geriye yerleştirilir. */
+    furnace.scale.multiplyScalar(1.6);
+    furnace.position.set(0, 0.4, -1.9);
+    scene.add(furnace);
+    /* GLB'nin kendi alev meshleri (emissive) ısıya göre parlar. Materyaller
+       şablonla paylaşıldığı için burada KLONLANIR (vitrin/oda etkilenmez). */
+    furnace.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const m = o.material;
+      if (m.emissive && m.emissive.r > 0.5) {
+        const cm = m.clone(); o.material = cm;
+        cm.emissiveIntensity = 1.0;
+        fireMats.push(cm);
+      }
+      o.castShadow = false; o.receiveShadow = true;
+    });
+  } else {
+    /* Eski nesne modu → prosedürel fırın (fallback) */
+    const brick = withTexture(M(0x4a332a, 0.95, 0.05), 'stone', 3, 3);
+    scene.add(mbox(4.6, 3.4, 1.6, brick, 0, 2.0, -1.25));
+    scene.add(mbox(5.0, 0.5, 1.9, metal, 0, 3.7, -1.25));
+    mouthGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff5a1e, emissiveIntensity: 1.4, roughness: 0.6 }));
+    mouthGlow.position.set(0, 1.5, 0.18); scene.add(mouthGlow);
+    scene.add(mcyl(1.0, 0.95, 0.18, metal, 0, 1.75, 0.55, 22));
+  }
+
   const potMat = new THREE.MeshStandardMaterial({ color: 0x2c2c30, roughness: 0.5, metalness: 0.7, emissive: 0x000000 });
   scene.add(mcyl(0.82, 0.68, 1.1, potMat, 0, 1.05, 0.55, 22));
   const oreCol = new THREE.Color(g.ore.col);
@@ -18778,7 +19057,8 @@ function wsBuildSmelt(g) {
     setHeat(k) {
       heat = clamp(k, 0, 1);
       molten.material.emissiveIntensity = 0.4 + heat * 3.4;
-      mouthGlow.material.emissiveIntensity = 0.8 + heat * 2.8;
+      if (mouthGlow) mouthGlow.material.emissiveIntensity = 0.8 + heat * 2.8;
+      for (const fm of fireMats) fm.emissiveIntensity = 0.7 + heat * 2.4;
       light.intensity = 12 + heat * 60;
       potMat.emissive.setRGB(heat * 0.55, heat * 0.18, 0);
       flames.scale.setScalar(0.7 + heat * 0.8);
@@ -18879,27 +19159,58 @@ function wsBuildPress(g) {
   const metal = withTexture(M(0x33383e, 0.5, 0.8), 'metal', 3, 3);
   const dark = M(0x1d2126, 0.6, 0.6);
   scene.add(mbox(6.5, 0.4, 4.2, dark, 0, 0.2, 0));
-  scene.add(mbox(2.7, 0.9, 1.9, metal, 0, 0.85, 0));
+
+  /* ---- PRES: Astra külçe presi GLB'si (Ram düğümü elle sürülür) ---- */
+  const pressGlb = (typeof GLB === 'object' && GLB && GLB.objWs) ? GLB.objWs('kulce-presi', { fitL: 2.8 }) : null;
+  let ram = null, ramRest = 0, ramTravel = 0, bedY = 1.31;
+  if (pressGlb) {
+    pressGlb.position.set(0, 0.4, 0);
+    scene.add(pressGlb);
+    pressGlb.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    pressGlb.updateMatrixWorld(true);
+    /* Ölçek: sarmalayıcı grubun değil, içteki GLB tutucunun ölçeğidir → sınır kutusundan türet. */
+    const pb = new THREE.Box3().setFromObject(pressGlb);
+    const s = (pb.max.y - pb.min.y) / 2.4;          // GLB yüksekliği 2.4 birim
+    /* GLB'nin kendi "Hareket" klibi otomatik oynatılmaz; ram konumu elle verilir. */
+    ram = pressGlb.getObjectByName('Ram');
+    if (ram) {
+      ramRest = ram.position.y;
+      /* Ram yalnız tablaya değene kadar iner: alt yüzü tablanın üstünde durur. */
+      const rb = new THREE.Box3().setFromObject(ram);
+      const ramBottomLocal = (rb.min.y - pressGlb.position.y) / s;   // ram'in alt yüzü (yerel)
+      const bedTopLocal = 0.902;                                     // pres tablasının üstü (yerel)
+      /* Külçe tablada kalır: ram, külçenin üstünde durur (külçe görünür). */
+      ramTravel = Math.max(0.05, ramBottomLocal - bedTopLocal - 0.10);
+      ram.position.y = ramRest;
+    }
+    /* Pres tablasının üst yüksekliği (ölçekli) → külçe ve eriyik buraya oturur. */
+    bedY = pressGlb.position.y + 0.902 * s;
+  } else {
+    /* Eski nesne modu → prosedürel pres (fallback) */
+    scene.add(mbox(2.7, 0.9, 1.9, metal, 0, 0.85, 0));
+    [-1.9, 1.9].forEach(x => scene.add(mcyl(0.28, 0.32, 6, metal, x, 3, 0, 14)));
+    scene.add(mbox(4.6, 0.7, 1.4, metal, 0, 6, 0));
+    ram = new THREE.Group();
+    ram.add(mcyl(0.42, 0.42, 1.6, dark, 0, 0.8, 0, 14));
+    ram.add(mbox(2.4, 0.9, 1.5, metal, 0, 0, 0));
+    ram.position.set(0, 4.6, 0); scene.add(ram);
+    ramRest = 4.6; ramTravel = 3.0; bedY = 1.31;
+  }
+
   const oreCol = new THREE.Color(g.ore.col);
-  const molTop = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.2),
+  const molTop = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.9),
     new THREE.MeshStandardMaterial({ color: oreCol.clone().lerp(new THREE.Color(0xff7a1e), 0.6).getHex(),
       emissive: oreCol.clone().lerp(new THREE.Color(0xff6a10), 0.7).getHex(), emissiveIntensity: 1.6, roughness: 0.35, metalness: 0.7 }));
-  molTop.rotation.x = -Math.PI / 2; molTop.position.set(0, 1.31, 0); scene.add(molTop);
-  [-1.9, 1.9].forEach(x => scene.add(mcyl(0.28, 0.32, 6, metal, x, 3, 0, 14)));
-  scene.add(mbox(4.6, 0.7, 1.4, metal, 0, 6, 0));
-  const ram = new THREE.Group();
-  ram.add(mcyl(0.42, 0.42, 1.6, dark, 0, 0.8, 0, 14));
-  ram.add(mbox(2.4, 0.9, 1.5, metal, 0, 0, 0));
-  ram.position.set(0, 4.6, 0); scene.add(ram);
-  const ingot = buildIngotModel(g.def); ingot.position.set(0, 1.5, 0); ingot.scale.setScalar(0.9); ingot.visible = false; scene.add(ingot);
+  molTop.rotation.x = -Math.PI / 2; molTop.position.set(0, bedY + 0.01, 0); scene.add(molTop);
+  const ingot = buildIngotModel(g.def); ingot.position.set(0, bedY, 0); ingot.scale.setScalar(0.9); ingot.visible = false; scene.add(ingot);
   const sg = new THREE.BufferGeometry(); const sp = [];
-  for (let i = 0; i < 90; i++) sp.push(rnd(-1.6, 1.6), rnd(1.3, 1.6), rnd(-1, 1));
+  for (let i = 0; i < 90; i++) sp.push(rnd(-1.2, 1.2), rnd(bedY + 0.1, bedY + 0.4), rnd(-0.8, 0.8));
   sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
   const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffc060, size: 0.06, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
   scene.add(sparks);
   return {
     scene, cam,
-    setRam(k) { ram.position.y = 4.6 - clamp(k, 0, 1) * 3.0; },
+    setRam(k) { if (ram) ram.position.y = ramRest - clamp(k, 0, 1) * ramTravel; },
     reveal() { ingot.visible = true; molTop.visible = false; },
     sparksOn(v) { sparks.material.opacity = v; },
     tick(dt) {

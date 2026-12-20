@@ -2026,3 +2026,74 @@ title,.tooltip,kbd{font-family:var(--gui-ui)}
 }
 #treasureResetBtn:hover{filter:brightness(1.08);transform:translateY(-1px)}
 #treasureResetBtn:active{transform:translateY(0)}
+/* ==================================================================
+   GRAFİK AYAR PANELİ — sağ detay bölümü kalan genişliği ve TÜM yüksekliği kaplar
+   (önceden sabit 420px + içerik yüksekliği kadardı → sağa/aşağı boşluk kalıyordu)
+   ================================================================== */
+#menuSub.gfx-settings #subBody{min-height:0;overflow:hidden!important}
+#menuSub.gfx-settings .gfx-wrap{flex:1 1 auto;min-height:0;align-items:stretch!important;width:100%}
+#menuSub.gfx-settings .gfx-left{flex:0 0 300px;width:300px;min-height:0;overflow-y:auto;padding-right:4px}
+#menuSub.gfx-settings .gfx-detail.open{
+  flex:1 1 auto;width:auto!important;min-width:0;max-height:none!important;height:auto;
+  display:flex;flex-direction:column;overflow:hidden!important;opacity:1;pointer-events:auto;
+}
+#menuSub.gfx-settings .gfx-detail-body{
+  flex:1 1 auto;min-height:0;max-height:none!important;overflow-y:auto;padding-right:6px;
+}
+#menuSub.gfx-settings .gfx-detail-body::-webkit-scrollbar{width:6px}
+#menuSub.gfx-settings .gfx-detail-body::-webkit-scrollbar-thumb{background:rgba(220,184,122,.32);border-radius:3px}
+@media (max-width:1000px){
+  #menuSub.gfx-settings #subBody{overflow-y:auto!important}
+  #menuSub.gfx-settings .gfx-wrap{flex-direction:column;align-items:stretch!important}
+  #menuSub.gfx-settings .gfx-left{flex:none;width:100%;overflow:visible}
+  #menuSub.gfx-settings .gfx-detail.open{flex:none;width:100%!important;overflow:visible!important}
+  #menuSub.gfx-settings .gfx-detail-body{overflow:visible}
+}
+
+/* ==================================================================
+   AÇIK / KAPALI ANAHTARI — iki seçenekli satırlar tek düğme olarak çizilir
+   ================================================================== */
+.set-toggle{
+  display:inline-flex!important;align-items:center;gap:9px;
+  padding:5px 12px 5px 6px!important;cursor:pointer;
+  border:1px solid var(--gui-line)!important;border-radius:999px!important;
+  background:rgba(220,184,122,.05)!important;color:var(--gui-ink-faint)!important;
+  font-family:var(--gui-ui)!important;font-size:9.5px!important;letter-spacing:.12em!important;
+  transition:border-color .2s,background .2s,color .2s!important;
+}
+.set-toggle .tg-knob{
+  position:relative;flex:0 0 auto;width:30px;height:16px;border-radius:999px;
+  background:rgba(255,255,255,.10);border:1px solid rgba(220,184,122,.25);
+  transition:background .2s,border-color .2s;
+}
+.set-toggle .tg-knob::after{
+  content:'';position:absolute;top:50%;left:2px;width:11px;height:11px;border-radius:50%;
+  transform:translateY(-50%);background:rgba(236,225,205,.62);
+  transition:left .22s var(--gui-ease),background .22s;
+}
+.set-toggle .tg-txt{white-space:nowrap}
+.set-toggle.on{
+  color:var(--gui-gold-hi)!important;border-color:var(--gui-gold)!important;
+  background:rgba(220,184,122,.14)!important;
+}
+.set-toggle.on .tg-knob{background:rgba(220,184,122,.35);border-color:var(--gui-gold)}
+.set-toggle.on .tg-knob::after{left:15px;background:var(--gui-gold-hi)}
+.set-toggle:hover{border-color:var(--gui-line-2)!important}
+
+/* Kaydet + Kurtarma gibi ikili buton satırı (Ayarlar ana ekranı) */
+.set-btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.set-btn-row > .menu-btn{flex:1 1 190px;justify-content:center;text-align:center}
+
+/* ==================================================================
+   PANEL GÖRÜNÜRLÜĞÜ — Ayarlar → Paneller
+   (gövdeye eklenen pnl-off-* sınıfları ilgili HUD panelini gizler)
+   ================================================================== */
+body.pnl-off-stats   #hudStats,
+body.pnl-off-speed   #hudSpeed,
+body.pnl-off-minimap #hudMinimap,
+body.pnl-off-quest   #questTrack,
+body.pnl-off-hint    #fishPanel,
+body.pnl-off-storm   #stormWarn,
+body.pnl-off-chat    #mpChatHud,
+body.pnl-off-auto    #autoHud,
+body.pnl-off-mp      #mpHud{display:none!important}
