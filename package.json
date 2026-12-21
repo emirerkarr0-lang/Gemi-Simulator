@@ -1,16 +1,84 @@
+
 {
   "name": "acik-deniz-multiplayer",
   "version": "1.0.0",
   "private": true,
-  "description": "Açık Deniz gemi simülatörü için WebSocket tabanlı çok oyunculu (relay) sunucusu",
-  "main": "server.js",
+  "description": "Acik Deniz Gemi Simulator",
+  "main": "electron/main.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "app": "electron .",
+    "build:win": "electron-builder --win",
+    "build:linux": "electron-builder --linux AppImage deb"
   },
   "dependencies": {
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "playwright": "^1.65.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/emirerkarr0-lang/Gemi-Simulator.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/emirerkarr0-lang/Gemi-Simulator/issues"
+  },
+  "homepage": "https://github.com/emirerkarr0-lang/Gemi-Simulator#readme",
+  "build": {
+    "appId": "com.emirix.acikdeniz",
+    "productName": "Acik Deniz",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "assets/**/*",
+      "public/**/*",
+      "*.js",
+      "*.css",
+      "*.html",
+      "*.png",
+      "*.svg",
+      "package.json",
+      "!server.js",
+      "!tools/**/*",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Acik Deniz"
+    },
+    "linux" : {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        }
+      ],
+      "category": "Game",
+      "artifactName": "Acik-Deniz-${version}-${arch}.${ext}"
+    }
   }
 }
