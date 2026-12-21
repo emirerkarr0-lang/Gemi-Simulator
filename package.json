@@ -8,8 +8,8 @@
   "scripts": {
     "start": "node server.js",
     "app": "electron .",
-    "build:win": "electron-builder --win",
-    "build:linux": "electron-builder --linux AppImage deb"
+    "build:win": "electron-builder --win --publish never",
+    "build:linux": "electron-builder --linux AppImage --publish never"
   },
   "dependencies": {
     "ws": "^8.18.0"

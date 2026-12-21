@@ -59,7 +59,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Acik-Deniz-Linux
-          path: |
-            dist/*.AppImage
-            dist/*.deb
+          path: dist/*.AppImage
           if-no-files-found: error
