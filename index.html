@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Saira+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=62">
+<link rel="stylesheet" href="style.css?v=63">
 <link rel="stylesheet" href="theme.css?v=5">
 <link rel="stylesheet" href="motion.css?v=14">
 <link rel="stylesheet" href="mobile.css?v=10">
@@ -21,13 +21,17 @@
 <link rel="stylesheet" href="gamepass.css?v=2">
 <link rel="stylesheet" href="menu.css?v=4">
 <link rel="stylesheet" href="gui.css?v=3">
-<link rel="stylesheet" href="pcdl.css?v=2">
+<link rel="stylesheet" href="pcdl.css?v=3">
 <!-- ERKEN PLATFORM TESPİTİ: Electron (PC sürümü) ise tarayıcı indirme ekranı ve
      "PC Sürümü İndir" düğmesi hiç görünmesin (CSS bu sınıfları okur). -->
 <script>
 try {
   var __isEl = /Electron/i.test(navigator.userAgent || '');
   document.documentElement.classList.add(__isEl ? 'is-electron' : 'is-browser');
+  // Telefon/tablet tespiti: PC indirme ekranı ve "PC Sürümü İndir" butonu mobilde GİZLENİR
+  var __isMob = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '') ||
+    ((window.matchMedia && matchMedia('(pointer:coarse)').matches) && Math.min(window.innerWidth || 999, window.innerHeight || 999) < 820);
+  if (__isMob) document.documentElement.classList.add('is-mobile');
 } catch (_) {}
 </script>
 <script type="importmap">
@@ -103,6 +107,21 @@ try {
 
 <!-- GAMEPASS SATIN ALMA ONAYI — gamepass.js doldurur -->
 <div id="gpConfirm" aria-hidden="true"></div>
+
+<!-- MP ORTAK PRESTİJ ONAYI — bir kaptan prestij başlatınca tüm kaptanlara sorulur -->
+<div id="mpPrestigeAsk" aria-hidden="true">
+  <div class="mp-pr-card" role="dialog" aria-modal="true" aria-labelledby="mpPrTitle">
+    <div class="mp-pr-ico" aria-hidden="true">✨</div>
+    <div class="mp-pr-title" id="mpPrTitle">Prestij Onayı</div>
+    <div class="mp-pr-text" id="mpPrText">—</div>
+    <div class="mp-pr-count" id="mpPrCount"></div>
+    <div class="mp-pr-actions">
+      <button id="mpPrReject" class="mp-pr-btn no" type="button">Reddet</button>
+      <button id="mpPrAccept" class="mp-pr-btn ok" type="button">Kabul Et</button>
+    </div>
+    <div class="mp-pr-note">Tüm kaptanlar kabul ederse prestij herkes için birlikte yapılır.</div>
+  </div>
+</div>
 
 <!-- ================= OYUN İÇİ HUD (SADE) ================= -->
 <!-- ÜST SAĞ: kasa + zaman + ince durum çubukları -->
@@ -773,12 +792,22 @@ try {
       <a class="pcdl-repo" href="https://github.com/emirerkarr0-lang/Gemi-Simulator" target="_blank" rel="noopener">🔗 İndirme sayfası: github.com/emirerkarr0-lang/Gemi-Simulator</a>
       <span class="pcdl-note">Sürümler GitHub sayfasında yayınlanır · Kapatmak için sağ üstteki ✕</span>
     </div>
+    <!-- EKRANIN ALTINDA: Web → PC kayıt taşıma adımları -->
+    <div class="pcdl-steps">
+      <div class="pcdl-steps-title">📦 Kayıtlarını Web'den PC'ye Nasıl Taşırsın?</div>
+      <ol>
+        <li>Yukarıdaki bağlantıdan <b>Windows (.exe)</b> veya <b>Linux (AppImage)</b> sürümünü indir ve çalıştır.</li>
+        <li>Tarayıcıda oyunu aç → <b>Ayarlar → 📤 Kayıtları Dışa Aktar (.json)</b>. Dünyaların, ilerlemelerin, prestijlerin ve ayarların tek dosyaya iner.</li>
+        <li>PC oyununu aç → <b>Ayarlar → 📥 Kayıtları İçe Aktar</b> → indirdiğin <code>.json</code> dosyasını seç.</li>
+        <li>Oyun otomatik yeniden başlar; tüm dünyaların, prestijlerin ve ayarların PC'de hazır olur. 🎉</li>
+      </ol>
+    </div>
   </div>
 </div>
 
 <script src="motion.js?v=4"></script>
 <script src="mobile.js?v=10"></script>
-<script type="module" src="script.js?v=131"></script>
+<script type="module" src="script.js?v=136"></script>
 <!-- Güvenlik ağı: modül yüklenemezse (ağ hatası vb.) yükleme ekranı sonsuza dek kalmasın -->
 <script>
 setTimeout(function () {

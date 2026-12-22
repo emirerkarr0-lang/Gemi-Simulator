@@ -100,21 +100,11 @@ function lsKeys() {
 /* ============================================================
    PROFİL (kalıcı Prestij verisi)
    ============================================================ */
-function defaultProfile() {
-  return {
-    v: 1,
-    saveVersion: SAVE_VERSION,
-    migration: { done: true, migrated: false, backupKey: null, at: 0 },
-    notice: { version: 2, pending: false, ack: true },
-    prestige: { level: 0, points: 0, runEarned: 0, lifetimeEarned: 0, count: 0, unlocked: {}, pending: null, shop: {} }
-  };
+function blankPR() {
+  return { level: 0, points: 0, runEarned: 0, lifetimeEarned: 0, count: 0, unlocked: {}, pending: null, shop: {} };
 }
-function normalizeProfile(p) {
-  const d = defaultProfile();
-  const out = Object.assign({}, d, (p && typeof p === 'object') ? p : {});
-  out.migration = Object.assign({}, d.migration, (p && p.migration) || {});
-  out.notice = Object.assign({}, d.notice, (p && p.notice) || {});
-  const pr = Object.assign({}, d.prestige, (p && p.prestige) || {});
+function normalizePR(src) {
+  const pr = Object.assign({}, blankPR(), (src && typeof src === 'object') ? src : {});
   pr.level = clampInt(pr.level, 0, MAX_PRESTIGE);
   pr.points = Math.max(0, Math.floor(+pr.points || 0));
   pr.runEarned = Math.max(0, Math.floor(+pr.runEarned || 0));
@@ -123,7 +113,30 @@ function normalizeProfile(p) {
   pr.unlocked = (pr.unlocked && typeof pr.unlocked === 'object') ? pr.unlocked : {};
   pr.shop = (pr.shop && typeof pr.shop === 'object') ? pr.shop : {};
   pr.pending = (pr.pending && typeof pr.pending === 'object' && (pr.pending.to | 0) > 0) ? pr.pending : null;
-  out.prestige = pr;
+  return pr;
+}
+function defaultProfile() {
+  return {
+    v: 1,
+    saveVersion: SAVE_VERSION,
+    migration: { done: true, migrated: false, backupKey: null, at: 0 },
+    notice: { version: 2, pending: false, ack: true },
+    prestige: blankPR(),            // ESKİ global prestij (tek sefer yeni dünya bazlı yapıya tohum olur)
+    worlds: {},                    // dünya id → prestij durumu (her dünya kendi seviye/puanına sahip)
+    legacySeedUsed: false
+  };
+}
+function normalizeProfile(p) {
+  const d = defaultProfile();
+  const out = Object.assign({}, d, (p && typeof p === 'object') ? p : {});
+  out.migration = Object.assign({}, d.migration, (p && p.migration) || {});
+  out.notice = Object.assign({}, d.notice, (p && p.notice) || {});
+  out.prestige = normalizePR(p && p.prestige);
+  out.worlds = {};
+  if (p && p.worlds && typeof p.worlds === 'object') {
+    for (const k of Object.keys(p.worlds)) out.worlds[k] = normalizePR(p.worlds[k]);
+  }
+  out.legacySeedUsed = !!(p && p.legacySeedUsed);
   out.saveVersion = Math.max(SAVE_VERSION, out.saveVersion | 0);
   return out;
 }
@@ -139,6 +152,124 @@ function scheduleSave() {
   _saveTimer = setTimeout(() => { _saveTimer = 0; if (_dirty) saveProfileNow(); }, 1200);
 }
 function flush() { if (_dirty) saveProfileNow(); }
+
+/* ============================================================
+   DÜNYA BAZLI PRESTİJ + MP ORTAK PRESTİJ DURUMU
+   ------------------------------------------------------------
+   - Her dünya kendi Prestij seviyesi/puanını taşır (profile.worlds[worldId]).
+   - Eski global profile.prestige ilk açılan dünyaya bir kez tohumlanır.
+   - MP'de sunucudan gelen ortak seviye/puan/katkılar _mp içinde tutulur.
+   ============================================================ */
+let _worldId = null;     // aktif dünya kimliği
+let _mp = null;          // MP ortak prestij anlık görüntüsü
+let _mpAsked = false;    // bu istemci prestij onayı başlattı mı
+function worldPKey(id) { return String(id == null ? '__default__' : id); }
+function ensureWorldPR(id) {
+  if (!profile) return blankPR();
+  if (!profile.worlds || typeof profile.worlds !== 'object') profile.worlds = {};
+  const k = worldPKey(id);
+  if (!profile.worlds[k]) {
+    let seed = null;
+    const isRealWorld = (id != null && String(id) !== '__default__');
+    // Eski global prestij → ilk gerçek dünyaya tek seferlik taşınır
+    if (!profile.legacySeedUsed && isRealWorld) {
+      profile.legacySeedUsed = true;
+      const lp = profile.prestige;
+      if (lp && (lp.level > 0 || lp.points > 0 || lp.lifetimeEarned > 0 || lp.runEarned > 0 ||
+                 (lp.unlocked && Object.keys(lp.unlocked).length) || lp.pending)) {
+        seed = normalizePR(lp);
+      }
+    }
+    profile.worlds[k] = seed || blankPR();
+    if (seed || isRealWorld) saveProfileNow();
+  }
+  return profile.worlds[k];
+}
+function currentPR() { return ensureWorldPR(_worldId); }
+function setWorld(id) {
+  _worldId = (id == null ? null : String(id));
+  if (!profile) return;
+  const pr = ensureWorldPR(_worldId);
+  unlockUpTo(pr.level);
+  refreshLive();
+}
+function mpActive() { return !!(deps && deps.isMp && deps.isMp() && _mp); }
+function mpPlayers() {
+  if (!mpActive() || !_mp || !Array.isArray(_mp.players) || !_mp.players.length) return null;
+  return _mp.players;
+}
+/* Sunucudan gelen ortak prestij anlık görüntüsünü uygular. */
+function applyMpShared(m) {
+  if (!m || typeof m !== 'object' || !profile) return;
+  _mp = {
+    level: clampInt(m.level, 0, MAX_PRESTIGE),
+    points: Math.max(0, Math.floor(+m.points || 0)),
+    count: Math.max(0, m.count | 0),
+    period: Math.max(0, (m.period !== undefined ? m.period : m.count) | 0),
+    earnedTotal: Math.max(0, Math.floor(+m.earnedTotal || 0)),
+    players: Array.isArray(m.players) ? m.players.map(p => ({
+      id: String(p.id == null ? '' : p.id), name: String(p.name || 'Kaptan'),
+      earned: Math.max(0, Math.floor(+p.earned || 0)),
+      owned: Math.max(0, p.owned | 0), upg: Math.max(0, p.upg | 0),
+      career: Math.max(0, p.career | 0), level: Math.max(0, p.level | 0),
+      workers: Math.max(0, p.workers | 0), ingotWorkers: Math.max(0, p.ingotWorkers | 0),
+      workshop: p.workshop ? 1 : 0
+    })) : []
+  };
+  const pr = currentPR();
+  let changed = false;
+  if (pr.level !== _mp.level) { pr.level = _mp.level; changed = true; }
+  if (pr.points !== _mp.points) { pr.points = _mp.points; changed = true; }
+  if (changed) {
+    // MP'de kilitler HERKESTE AYNI: yalnız ortak seviyenin açtığı içerikler açık kalır
+    pr.unlocked = {};
+    unlockUpTo(pr.level);
+    saveProfileNow();
+    try { if (deps && deps.onMpSharedChange) deps.onMpSharedChange(); } catch (_) {}
+  }
+  refreshLive();
+}
+function clearMp() {
+  _mp = null; _mpAsked = false;
+  try { if (deps && deps.onMpAskClose) deps.onMpAskClose(); } catch (_) {}
+  refreshLive();
+}
+function resetMpAsk() { _mpAsked = false; refreshLive(); }
+function runEarned() { return profile ? (currentPR().runEarned | 0) : 0; }
+function mpPeriod() { return _mp ? (_mp.period | 0) : 0; }
+function resetEarned() {
+  if (!profile) return;
+  const pr = currentPR();
+  pr.runEarned = 0;
+  saveProfileNow();
+  refreshLive();
+}
+/* MP: tüm kaptanlar kabul etti → sunucunun verdiği ortak seviye/puan uygulanır,
+   lokal ilerleme sıfırlanır ve prestij animasyonu herkeste oynatılır. */
+function applyMpPrestigeGo(m) {
+  if (!m || !profile) return false;
+  _mpAsked = false;
+  const from = clampInt(m.from, 0, MAX_PRESTIGE - 1);
+  const to = clampInt(m.to, 0, MAX_PRESTIGE);
+  const gained = Math.max(0, Math.floor(+m.gained || 0));
+  const pointsTotal = Math.max(0, Math.floor(+m.points || 0));
+  if (_mp) {
+    if (m.period !== undefined) { _mp.period = Math.max(0, m.period | 0); _mp.count = Math.max(0, m.period | 0); }
+    _mp.level = to; _mp.points = pointsTotal; _mp.earnedTotal = 0;
+    if (Array.isArray(_mp.players)) for (const p of _mp.players) p.earned = 0;
+  }
+  const pr = currentPR();
+  pr.level = to; pr.points = pointsTotal; pr.runEarned = 0;
+  pr.count = (pr.count | 0) + 1; pr.pending = null;
+  pr.unlocked = {};
+  unlockUpTo(to);
+  saveProfileNow();
+  const tx = { id: m.voteId || ('prmp' + Date.now()), from, to, points: gained, at: Date.now(), stage: 'reset', mp: true };
+  stopLive();
+  if (typeof document !== 'undefined' && animRoot()) openOverlay(tx, 1);
+  else { try { if (deps && deps.onPrestigeApplied) deps.onPrestigeApplied(tx); } catch (_) {} try { if (deps && deps.onPrestigeDone) deps.onPrestigeDone(tx); } catch (_) {} }
+  return true;
+}
 
 /* ============================================================
    FAZ 1 — TEK SEFERLİK KAYIT DÖNEMİ GEÇİŞİ (saveVersion 2)
@@ -196,7 +327,7 @@ function migrateIfNeeded() {
   if (stored && (stored.saveVersion | 0) >= SAVE_VERSION) {
     profile = normalizeProfile(stored);
     if (profile.migration.done === false) finishMigration(profile.migration.migrated);   // yarıda kalan geçişi tamamla
-    backfillUnlocks();
+    if (_worldId != null) backfillUnlocks();     // aktif dünya belli olunca (setWorld) kilitler zaten açılır
     return profile;
   }
 
@@ -227,7 +358,7 @@ function multiplierFor(level) {
   else v = Math.min(MUL_CAP, MUL_TABLE[MUL_TABLE.length - 1] + (lv - (MUL_TABLE.length - 1)) * 0.05);
   return Math.round(v * 100) / 100;          // kayan nokta artıklarını temizle (1.6500000000000001 → 1.65)
 }
-function moneyMul() { return multiplierFor(profile ? profile.prestige.level : 0); }
+function moneyMul() { return multiplierFor(profile ? currentPR().level : 0); }
 function mulLabel(m) { return '×' + (+m || 1).toFixed(2).replace(/0$/, ''); }
 function pointsGain(nextLevel) { return 1 + Math.floor(Math.max(0, nextLevel | 0) / 4); }
 
@@ -243,8 +374,9 @@ function gain(base) {
 function recordEarn(amount) {
   amount = Math.max(0, Math.round(+amount || 0));
   if (!amount || !profile) return;
-  profile.prestige.runEarned += amount;
-  profile.prestige.lifetimeEarned += amount;
+  const pr = currentPR();
+  pr.runEarned += amount;
+  pr.lifetimeEarned += amount;
   scheduleSave();
   refreshLive();
 }
@@ -263,18 +395,21 @@ function contentIdsForLevel(lv) {
 }
 function unlockUpTo(level) {
   if (!profile) return;
-  const u = profile.prestige.unlocked || (profile.prestige.unlocked = {});
+  const pr = currentPR();
+  const u = pr.unlocked || (pr.unlocked = {});
   for (let lv = 1; lv <= (level | 0); lv++) for (const id of contentIdsForLevel(lv)) u[id] = true;
 }
 function backfillUnlocks() {
   if (!profile) return;
-  if (profile.prestige.level > 0) unlockUpTo(profile.prestige.level);
+  const pr = currentPR();
+  if (pr.level > 0) unlockUpTo(pr.level);
 }
 function isContentUnlocked(id, reqLevel) {
   if ((reqLevel | 0) <= 0) return true;
   if (!profile) return false;
-  if (profile.prestige.level >= (reqLevel | 0)) return true;
-  return !!(profile.prestige.unlocked && profile.prestige.unlocked[id]);
+  const pr = currentPR();
+  if (pr.level >= (reqLevel | 0)) return true;
+  return !!(pr.unlocked && pr.unlocked[id]);
 }
 function shipReq(i) { return SHIP_PRESTIGE[i | 0] | 0; }
 function shipUnlocked(i) { const r = shipReq(i); return r <= 0 || isContentUnlocked('ship:' + (i | 0), r); }
@@ -315,19 +450,43 @@ function reqRow(level) {
 function requirementsFor(level) {
   const run = (deps && deps.getRunState && deps.getRunState()) || {};
   const row = reqRow(level);
-  const earned = profile ? profile.prestige.runEarned : 0;
+  const pr = currentPR();
+  const mp = mpActive();
+  const players = mp ? mpPlayers() : null;
+  // MP'de GEMİ / YÜKSELTME / KARİYER / SEVİYE / İŞÇİ / ATÖLYE şartları TOPLAM değil:
+  // her kaptanın KENDİ durumu şartı karşılamalı → tüm oyuncuların MİNİMUMU kullanılır.
+  const minStat = (key, localVal) => {
+    if (!mp || !players || !players.length) return Math.max(0, Math.floor(+localVal || 0));
+    let m = Infinity;
+    for (const p of players) { const v = Math.max(0, Math.floor(+p[key] || 0)); if (v < m) m = v; }
+    return isFinite(m) ? m : Math.max(0, Math.floor(+localVal || 0));
+  };
+  const earned = mp ? Math.max(0, Math.floor(+(_mp && _mp.earnedTotal) || 0)) : Math.max(0, pr.runEarned | 0);
   const out = [];
   const mk = (id, icon, title, desc, cur, need, unit) => {
     cur = Math.max(0, Math.floor(+cur || 0)); need = Math.max(1, Math.floor(+need || 1));
     out.push({ id, icon, title, desc, cur, need, unit, pct: Math.min(1, cur / need), done: cur >= need });
   };
-  mk('earned', '💰', 'Toplam para kazanma', 'Bu dönemde ' + fmt(row.earned) + ' ₺ kazan', earned, row.earned, 'money');
-  mk('ships', '🚢', 'Gemi filosu', row.ships + ' gemiye sahip ol', run.ownedCount | 0, row.ships, 'count');
-  mk('upgrades', '🔧', 'Gemi yükseltmeleri', 'Toplam ' + row.upgrades + ' yükseltme seviyesi', run.upgradeLevels | 0, row.upgrades, 'count');
-  mk('career', '🎖️', 'Kariyer', 'Kariyer ' + row.career + '. aşamayı tamamla', run.careerStage | 0, row.career, 'count');
-  mk('level', '⭐', 'Kaptan seviyesi', 'Seviye ' + row.level + '\'e ulaş', run.level | 0, row.level, 'count');
-  if (row.workers) mk('workers', '👷', 'İşçi kaptanlar', row.workers + ' işçi kaptan çalıştır', run.workers | 0, row.workers, 'count');
-  if (row.workshop) mk('workshop', '🔥', 'Atölye', 'Atölyeyi satın al', run.workshopOwned ? 1 : 0, 1, 'count');
+  mk('earned', '💰', mp ? 'Toplam para kazanma (tüm kaptanlar)' : 'Toplam para kazanma',
+    (mp ? 'Tüm kaptanlar birlikte ' : 'Bu dönemde ') + fmt(row.earned) + ' ₺ kazan', earned, row.earned, 'money');
+  mk('ships', '🚢', 'Gemi filosu',
+    (mp ? 'Her kaptanın ' + row.ships + ' gemisi olmalı' : row.ships + ' gemiye sahip ol'),
+    mp ? minStat('owned', run.ownedCount) : (run.ownedCount | 0), row.ships, 'count');
+  mk('upgrades', '🔧', 'Gemi yükseltmeleri',
+    (mp ? 'Her kaptanın ' + row.upgrades + ' yükseltme seviyesi olmalı' : 'Toplam ' + row.upgrades + ' yükseltme seviyesi'),
+    mp ? minStat('upg', run.upgradeLevels) : (run.upgradeLevels | 0), row.upgrades, 'count');
+  mk('career', '🎖️', 'Kariyer',
+    (mp ? 'Her kaptan kariyer ' + row.career + '. aşamayı tamamlamalı' : 'Kariyer ' + row.career + '. aşamayı tamamla'),
+    mp ? minStat('career', run.careerStage) : (run.careerStage | 0), row.career, 'count');
+  mk('level', '⭐', 'Kaptan seviyesi',
+    (mp ? 'Her kaptan ' + row.level + '. seviyeye ulaşmalı' : 'Seviye ' + row.level + '\'e ulaş'),
+    mp ? minStat('level', run.level) : (run.level | 0), row.level, 'count');
+  if (row.workers) mk('workers', '👷', 'İşçi kaptanlar',
+    (mp ? 'Her kaptanın ' + row.workers + ' işçi kaptanı olmalı' : row.workers + ' işçi kaptan çalıştır'),
+    mp ? minStat('workers', run.workers) : (run.workers | 0), row.workers, 'count');
+  if (row.workshop) mk('workshop', '🔥', 'Atölye',
+    (mp ? 'Her kaptanın atölyesi olmalı' : 'Atölyeyi satın al'),
+    mp ? minStat('workshop', run.workshopOwned ? 1 : 0) : (run.workshopOwned ? 1 : 0), 1, 'count');
   return out;
 }
 function shipNameOf(i) { try { return (deps && deps.shipName && deps.shipName(i)) || ('Gemi #' + i); } catch (_) { return 'Gemi #' + i; } }
@@ -376,15 +535,15 @@ function rewardsFor(nextLevel) {
 /* ============================================================
    PRESTİJ DURUMU
    ============================================================ */
-function level() { return profile ? profile.prestige.level : 0; }
-function points() { return profile ? profile.prestige.points : 0; }
+function level() { return profile ? currentPR().level : 0; }
+function points() { return profile ? currentPR().points : 0; }
 /* Prestij SEVİYESİNİ artırır (sandbox / test kancası). Yeni seviyeye kadar tüm içerik
    kilitlerini (gemi/yükseltme/işçi/atölye) kalıcı olarak açar; puanlara dokunmaz.
    Yarım kalan prestij işlemi (pending) varsa seviyeyi değiştirmez. Yeni seviyeyi döner. */
 function addLevel(n) {
   n = Math.floor(+n || 0);
   if (!profile || n <= 0) return level();
-  const pr = profile.prestige;
+  const pr = currentPR();
   if (pr.pending) return pr.level;                       // animasyon/yarım işlem sürerken dokunma
   const from = pr.level | 0;
   const to = Math.min(MAX_PRESTIGE, from + n);
@@ -396,17 +555,25 @@ function addLevel(n) {
   refreshLive();
   return to;
 }
-function pendingTx() { return profile && profile.prestige.pending ? profile.prestige.pending : null; }
+function pendingTx() { const pr = profile ? currentPR() : null; return pr && pr.pending ? pr.pending : null; }
 function canPrestige() {
   if (!profile || _anim) return false;
-  if (profile.prestige.pending) return false;
-  if (profile.prestige.level >= MAX_PRESTIGE) return false;
-  const reqs = requirementsFor(profile.prestige.level);
+  const pr = currentPR();
+  if (deps && deps.isMp && deps.isMp() && !_mp) return false;   // MP ortak verisi henüz gelmedi
+  if (mpActive()) {
+    if (_mpAsked) return false;
+    if (pr.level >= MAX_PRESTIGE) return false;
+    const reqs = requirementsFor(pr.level);
+    return reqs.length > 0 && reqs.every(r => r.done);
+  }
+  if (pr.pending) return false;
+  if (pr.level >= MAX_PRESTIGE) return false;
+  const reqs = requirementsFor(pr.level);
   return reqs.length > 0 && reqs.every(r => r.done);
 }
 function isBusy() {
   if (_anim) return true;
-  if (profile && profile.prestige.pending) return true;
+  if (profile && currentPR().pending) return true;
   if (typeof document !== 'undefined') {
     const n = document.getElementById('prestigeNotice');
     if (n && n.classList.contains('open')) return true;
@@ -465,7 +632,8 @@ function renderScreen(host) {
   if (!host) return;
   host.innerHTML = '';
   if (!profile) return;
-  const lv = profile.prestige.level;
+  const pr = currentPR();
+  const lv = pr.level;
   const maxed = lv >= MAX_PRESTIGE;
   const curMul = multiplierFor(lv);
   const nextMul = multiplierFor(Math.min(MAX_PRESTIGE, lv + 1));
@@ -483,11 +651,11 @@ function renderScreen(host) {
       + '<div class="pr-title">PRESTİJ SEVİYESİ <b class="pr-lv-num">' + lv + '</b>'
         + '<span class="pr-max">/ ' + MAX_PRESTIGE + '</span></div>'
       + '<div class="pr-stats">'
-        + '<div class="pr-stat"><span>Toplam Prestij Puanı</span><b class="pr-pts">' + fmt(profile.prestige.points) + '</b></div>'
+        + '<div class="pr-stat"><span>Toplam Prestij Puanı</span><b class="pr-pts">' + fmt(pr.points) + '</b></div>'
         + '<div class="pr-stat"><span>Sonraki Seviye</span><b class="pr-next">' + (maxed ? '—' : (lv + 1)) + '</b></div>'
         + '<div class="pr-stat"><span>Para Çarpanı</span><b class="pr-mul">' + mulLabel(curMul)
           + (maxed ? '' : ' <i>→ ' + mulLabel(nextMul) + '</i>') + '</b></div>'
-        + '<div class="pr-stat"><span>Bu Dönem Kazanç</span><b class="pr-earned">' + fmt(profile.prestige.runEarned) + ' ₺</b></div>'
+        + '<div class="pr-stat"><span>' + (mpActive() ? 'Ortak Dönem Kazanç' : 'Bu Dönem Kazanç') + '</span><b class="pr-earned">' + fmt(mpActive() ? ((_mp && _mp.earnedTotal) || 0) : pr.runEarned) + ' ₺</b></div>'
       + '</div>'
       + '<div class="pr-progress"><div class="cap-bar"><div class="pr-prog-fill" style="width:0%"></div></div>'
         + '<div class="q-hint pr-prog-txt">Gereksinimler tamamlandığında bir sonraki Prestij seviyesine geçebilirsin.</div></div>'
@@ -564,7 +732,9 @@ function renderScreen(host) {
   hint.className = 'q-hint pr-cta-hint';
   hint.textContent = maxed
     ? 'Maksimum Prestij seviyesine ulaştın.'
-    : 'Prestij yaptığında para, gemiler, yükseltmeler, envanter ve işçiler sıfırlanır; Prestij seviyen, puanların ve kalıcı çarpanın korunur.';
+    : (mpActive()
+      ? 'Çok oyunculu: Prestij ORTAKTIR. Para şartı tüm kaptanların toplam kazancıyla sayılır; gemi/yükseltme/kariyer/seviye şartlarını HER kaptan kendi hesabında ayrı ayrı karşılamalı. Başlatınca tüm kaptanlara onay isteği gider; herkes kabul ederse toplu prestij yapılır.'
+      : 'Prestij yaptığında para, gemiler, yükseltmeler, envanter ve işçiler sıfırlanır; Prestij seviyen, puanların ve kalıcı çarpanın korunur.');
   cta.appendChild(btn); cta.appendChild(hint);
   wrap.appendChild(cta);
   host.appendChild(wrap);
@@ -587,9 +757,11 @@ function refreshLive() {
   if (!_ui || !profile) return;
   if (typeof document === 'undefined') return;
   if (!_ui.root || !_ui.root.isConnected) { stopLive(); return; }
-  const lv = profile.prestige.level;
-  if (_ui.ptsEl) _ui.ptsEl.textContent = fmt(profile.prestige.points);
-  if (_ui.earnedEl) _ui.earnedEl.textContent = fmt(profile.prestige.runEarned) + ' ₺';
+  const pr = currentPR();
+  const lv = pr.level;
+  if (_ui.ptsEl) _ui.ptsEl.textContent = fmt(pr.points);
+  if (_ui.earnedEl) _ui.earnedEl.textContent = fmt(mpActive() ? ((_mp && _mp.earnedTotal) || 0) : pr.runEarned) + ' ₺';
+  if (mpActive() && _ui.hint && _mpAsked) _ui.hint.textContent = '⏳ Prestij isteği gönderildi — diğer kaptanların onayı bekleniyor…';
   if (_ui.lvEl) _ui.lvEl.textContent = String(lv);
   if (_ui.maxed) return;
 
@@ -615,7 +787,7 @@ function refreshLive() {
       ? '✅ Tüm gereksinimler tamamlandı — Prestij yapmaya hazırsın!'
       : 'Gereksinimler tamamlandığında bir sonraki Prestij seviyesine geçebilirsin.';
   }
-  const ready = doneN >= reqs.length && reqs.length > 0 && !pendingTx() && !_anim;
+  const ready = doneN >= reqs.length && reqs.length > 0 && !pendingTx() && !_anim && !(mpActive() && _mpAsked);
   if (_ui.btn) {
     _ui.btn.disabled = !ready;
     _ui.btn.classList.toggle('ready', ready);
@@ -800,7 +972,7 @@ function runStageDone(tx) {
         + '<div class="pr-sum-row"><span>Yeni Prestij Seviyesi</span><b>' + tx.to + '</b></div>'
         + '<div class="pr-sum-row"><span>Kazanılan Prestij Puanı</span><b>+' + (tx.points | 0) + '</b></div>'
         + '<div class="pr-sum-row"><span>Yeni Para Çarpanı</span><b>' + mulLabel(multiplierFor(tx.to)) + '</b></div>'
-        + '<div class="pr-sum-row"><span>Toplam Prestij Puanı</span><b>' + fmt(profile ? profile.prestige.points : tx.points) + '</b></div>'
+        + '<div class="pr-sum-row"><span>Toplam Prestij Puanı</span><b>' + fmt(profile ? currentPR().points : tx.points) + '</b></div>'
         + '<div class="pr-sum-row pr-sum-wide"><span>Açılan içerikler</span><b>' + esc(opened) + '</b></div>'
       + '</div>'
       + '<button type="button" class="pr-btn pr-done-btn" id="prDoneBtn">TAMAM</button>'
@@ -823,16 +995,24 @@ function finishPrestigeAnimation(tx) {
 /* ---- Atomik reset + ödül verme (idempotent) ---- */
 function completeResetAndGrant(tx) {
   if (!profile || !tx) return;
+  const prevPR = currentPR();
   if (tx.stage !== 'reset-done') {
     try { if (deps && deps.resetAllProgress) deps.resetAllProgress(); } catch (_) {}
     tx.stage = 'reset-done';
-    if (profile.prestige.pending) { profile.prestige.pending.stage = 'reset-done'; saveProfileNow(); }
+    const prNow = currentPR();
+    if (prNow.pending) { prNow.pending.stage = 'reset-done'; saveProfileNow(); }
+  }
+  // Yeni dünyaya geçildiyse (SP prestij: "Yeni Dönem") yaşam boyu kazanç/geçmiş sayacı taşınır
+  const curPR = currentPR();
+  if (curPR !== prevPR) {
+    curPR.lifetimeEarned = Math.max(curPR.lifetimeEarned | 0, prevPR.lifetimeEarned | 0);
+    curPR.count = Math.max(curPR.count | 0, prevPR.count | 0);
   }
   applyGrant(tx);
 }
 function applyGrant(tx) {
   if (!profile || !tx) return false;
-  const pr = profile.prestige;
+  const pr = currentPR();
   if (pr.level >= (tx.to | 0)) {                     // ödül zaten verilmiş → tekrar verme
     if (pr.pending && pr.pending.id === tx.id) { pr.pending = null; saveProfileNow(); }
     return false;
@@ -852,7 +1032,30 @@ function applyGrant(tx) {
 function startPrestige() {
   if (!profile || _anim) return false;
   if (typeof document !== 'undefined' && !animRoot()) return false;
-  const pr = profile.prestige;
+  const pr = currentPR();
+  const mpJoined = !!(deps && deps.isMp && deps.isMp());
+  if (mpJoined && !mpActive()) {
+    try { deps && deps.toast && deps.toast('⏳ Çok oyunculu prestij verileri bekleniyor…', 'info', 'sistem'); } catch (_) {}
+    return false;
+  }
+  if (mpActive()) {
+    if (_mpAsked) { try { deps && deps.toast && deps.toast('⏳ Prestij onayı zaten bekleniyor…', 'info', 'sistem'); } catch (_) {} return false; }
+    if (pr.level >= MAX_PRESTIGE) {
+      try { deps && deps.toast && deps.toast('🏆 Maksimum prestij seviyesine ulaştın', 'info', 'sistem'); } catch (_) {}
+      return false;
+    }
+    const reqsMp = requirementsFor(pr.level);
+    if (!reqsMp.length || !reqsMp.every(r => r.done)) {
+      try { deps && deps.toast && deps.toast('🔒 Önce tüm gereksinimleri tamamla (MP: her kaptan kendi şartlarını karşılamalı)', 'warn', 'sistem'); } catch (_) {}
+      return false;
+    }
+    try {
+      const ok = deps && deps.mpPrestigeAsk ? deps.mpPrestigeAsk() : false;
+      if (ok) { _mpAsked = true; refreshLive(); try { if (deps && deps.onMpAskSent) deps.onMpAskSent(); } catch (_) {} }
+      else { try { deps && deps.toast && deps.toast('⚠️ Prestij isteği gönderilemedi', 'warn', 'sistem'); } catch (_) {} }
+      return !!ok;
+    } catch (_) { return false; }
+  }
   if (pr.pending) { resumePending(); return false; }       // yarım kalan işlem → güvenli devam
   if (pr.level >= MAX_PRESTIGE) {
     try { deps && deps.toast && deps.toast('🏆 Maksimum prestij seviyesine ulaştın', 'info', 'sistem'); } catch (_) {}
@@ -878,7 +1081,8 @@ function startPrestige() {
 /* ---- Sayfa yenilenip açıldığında yarım kalan prestij işlemini tamamla ---- */
 function resumePending() {
   if (!profile) return false;
-  const tx = profile.prestige.pending;
+  const pr = currentPR();
+  const tx = pr.pending;
   if (!tx) return false;
   if (typeof document === 'undefined' || !animRoot()) {
     // arayüz yoksa (ör. test): yalnız veriyi güvenle tamamla
@@ -888,7 +1092,7 @@ function resumePending() {
   if (tx.stage !== 'reset-done') {
     try { if (deps && deps.resetAllProgress) deps.resetAllProgress(); } catch (_) {}
     tx.stage = 'reset-done';
-    profile.prestige.pending.stage = 'reset-done';
+    pr.pending.stage = 'reset-done';
     saveProfileNow();
   }
   applyGrant(tx);
@@ -913,7 +1117,7 @@ function init(d) {
 }
 function afterBoot() {
   if (!profile) return;
-  if (profile.prestige.pending) { resumePending(); return; }
+  if (currentPR().pending) { resumePending(); return; }
   if (profile.notice && profile.notice.pending && !profile.notice.ack) showNotice();
 }
 
@@ -926,6 +1130,8 @@ export const Prestige = {
   moneyMul, multiplierFor, mulLabel, gain, recordEarn, pointsGain,
   // durum
   level, points, addLevel, MAX_PRESTIGE, profile: () => profile, requirementsFor, rewardsFor, canPrestige, isBusy,
+  // dünya bazlı + MP ortak prestij
+  setWorld, runEarned, resetEarned, mpPeriod, applyMpShared, clearMp, resetMpAsk, applyMpPrestigeGo, mpActive, mpPlayers, currentPR: () => currentPR(),
   // kilitler
   shipReq, shipUnlocked, workerReq, workerUnlocked, ingotWorkerReq, ingotWorkerUnlocked,
   upgradeReq, upgradeUnlocked, workshopUnlocked, lockText,
@@ -938,6 +1144,7 @@ export const Prestige = {
     migrateIfNeeded, finishMigration, applyGrant, completeResetAndGrant, resumePending,
     requirementsFor, rewardsFor, multiplierFor, pointsGain, contentIdsForLevel, saveProfileNow,
     setDeps: d => { deps = d || {}; }, setProfile: p => { profile = normalizeProfile(p); }, getProfile: () => profile,
-    normalizeProfile, defaultProfile, gain, canPrestige, isContentUnlocked, upgradeReq, addLevel
+    normalizeProfile, defaultProfile, gain, canPrestige, isContentUnlocked, upgradeReq, addLevel,
+    blankPR, normalizePR, ensureWorldPR, setWorld, applyMpShared, clearMp
   }
 };

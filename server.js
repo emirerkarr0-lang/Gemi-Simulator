@@ -37,6 +37,66 @@ function snapshotPlayers(r) {
   return out;
 }
 
+/* ============================================================
+   ORTAK PRESTİJ (MP) — sunucu yetkili ortak seviye/puan + oylama
+   ------------------------------------------------------------
+   - Para şartı: tüm oyuncuların "bu dönem kazancı" toplamı.
+   - Gemi/yükseltme/kariyer/seviye: istemcide HER KAPTAN için ayrı
+     değerlendirilir; sunucu yalnız oyuncuların özet istatistiklerini dağıtır.
+   ============================================================ */
+const MAX_PRESTIGE = 10;
+const pointsGain = n => 1 + Math.floor(Math.max(0, n | 0) / 4);
+function blankPR() {
+  return { earned: 0, owned: 0, upg: 0, career: 0, level: 1, workers: 0, ingotWorkers: 0, workshop: 0 };
+}
+function prestigeSnapshot(r) {
+  const players = [];
+  let earnedTotal = 0;
+  for (const [pid, p] of r.players) {
+    const s = p.pr || blankPR();
+    const earned = Math.max(0, Math.min(1e12, Math.floor(+s.earned || 0)));
+    earnedTotal += earned;
+    players.push({
+      id: pid, name: p.name || 'Kaptan', earned,
+      owned: Math.max(0, s.owned | 0), upg: Math.max(0, s.upg | 0),
+      career: Math.max(0, s.career | 0), level: Math.max(0, s.level | 0),
+      workers: Math.max(0, s.workers | 0), ingotWorkers: Math.max(0, s.ingotWorkers | 0),
+      workshop: s.workshop ? 1 : 0
+    });
+  }
+  return {
+    t: 'prestigeState',
+    level: Math.max(0, r.prestige.level | 0),
+    points: Math.max(0, r.prestige.points | 0),
+    count: Math.max(0, r.prestige.count | 0),
+    period: Math.max(0, r.prestige.count | 0),
+    earnedTotal, players
+  };
+}
+function broadcastPrestige(r) { if (r && r.alive) broadcast(r, prestigeSnapshot(r)); }
+function cancelPrestigeVote(r, byName) {
+  if (!r || !r.prVote) return;
+  const vid = r.prVote.id;
+  r.prVote = null;
+  broadcast(r, { t: 'prestigeResult', voteId: vid, ok: false, by: String(byName || 'İptal') });
+}
+/* Oylama tamamlandı (veya odada tek kaptan var): ortak prestiji uygula + herkese yayınla */
+function finalizePrestige(r) {
+  if (!r || !r.alive) return;
+  const from = r.prestige.level | 0;
+  if (from >= MAX_PRESTIGE) { cancelPrestigeVote(r, 'Maksimum'); return; }
+  const to = from + 1;
+  const gained = pointsGain(to);
+  r.prestige.level = to;
+  r.prestige.points = (r.prestige.points | 0) + gained;
+  r.prestige.count = (r.prestige.count | 0) + 1;
+  for (const [, pl] of r.players) { if (!pl.pr) pl.pr = blankPR(); pl.pr.earned = 0; }
+  const voteId = (r.prVote && r.prVote.id) || ('pv' + Date.now().toString(36));
+  r.prVote = null;
+  broadcast(r, { t: 'prestigeGo', voteId, from, to, gained, points: r.prestige.points, period: r.prestige.count | 0 });
+  broadcastPrestige(r);
+}
+
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Açık Deniz multiplayer relay çalışıyor. WebSocket: wss://<bu-adres>\n');
@@ -65,7 +125,11 @@ wss.on('connection', (ws) => {
     if (r.alive) {
       r.players.delete(id);
       if (isHost) closeRoom(r);
-      else broadcast(r, { t: 'leave', id });
+      else {
+        if (r.prVote) cancelPrestigeVote(r, 'Bir kaptan ayrıldı');
+        broadcast(r, { t: 'leave', id });
+        broadcastPrestige(r);
+      }
     }
     room = null; isHost = false;
   }
@@ -99,6 +163,8 @@ wss.on('connection', (ws) => {
             seed: (m.seed >>> 0) || 0, password: String(m.password || ''),
             hostId: id, hostName: name, players: new Map(),
             banned: new Set(), maxPlayers: maxP, fresh, alive: true,
+            prestige: { level: Math.max(0, Math.min(MAX_PRESTIGE, m.prLevel | 0)), points: Math.max(0, Math.floor(+m.prPoints || 0)), count: 0 },
+            prVote: null,
           };
           rooms.set(wid, r);
         } else {
@@ -108,9 +174,12 @@ wss.on('connection', (ws) => {
           r.maxPlayers = maxP; r.fresh = fresh;
         }
         isHost = true; room = r;
+        if (!r.prestige) r.prestige = { level: 0, points: 0, count: 0 };
+        if (!r.prVote) r.prVote = null;
         const players = snapshotPlayers(r);
-        r.players.set(id, { ws, name, ship, state: null, hull: 100 });
+        r.players.set(id, { ws, name, ship, state: null, hull: 100, pr: blankPR() });
         send(ws, { t: 'welcome', id, worldId: r.id, worldName: r.name, seed: r.seed, youAreHost: true, fresh: r.fresh, maxPlayers: r.maxPlayers, players });
+        broadcastPrestige(r);
         console.log('[' + r.id + '] HOST ' + name + '#' + id + ' — ' + r.players.size + ' oyuncu');
         break;
       }
@@ -130,9 +199,11 @@ wss.on('connection', (ws) => {
         const spawnIdx = r.players.size;
         const sa = spawnIdx * (Math.PI * 2 / 8), sR = 70;
         const spawn = { x: Math.cos(sa) * sR, z: Math.sin(sa) * sR };
-        r.players.set(id, { ws, name, ship, state: null, hull: 100 });
+        if (r.prVote) cancelPrestigeVote(r, 'Oyuncu değişti');
+        r.players.set(id, { ws, name, ship, state: null, hull: 100, pr: blankPR() });
         send(ws, { t: 'welcome', id, worldId: r.id, worldName: r.name, seed: r.seed, youAreHost: false, fresh: r.fresh, maxPlayers: r.maxPlayers, spawn, players });
         broadcast(r, { t: 'join', id, name, ship }, id);
+        broadcastPrestige(r);
         console.log('[' + r.id + '] ' + name + '#' + id + ' katıldı — ' + r.players.size + ' oyuncu');
         break;
       }
@@ -241,6 +312,51 @@ wss.on('connection', (ws) => {
         if (!tp) { send(ws, { t: 'error', code: 'notarget', msg: 'Kaptan bulunamadı.' }); return; }
         send(tp.ws, { t: 'money', from: id, fromName: name, amount: amt });
         send(ws, { t: 'moneySent', toName: tp.name, amount: amt });
+        break;
+      }
+
+      /* ---- ORTAK PRESTİJ: oyuncu istatistikleri ---- */
+      case 'prestigeStat': {
+        if (!room || !room.alive) return;
+        const p = room.players.get(id); if (!p) return;
+        // Eski dönemden kalan (prestij öncesi) istatistik mesajlarını yok say
+        if (m.period !== undefined && (m.period | 0) !== (room.prestige.count | 0)) return;
+        const pr = p.pr || (p.pr = blankPR());
+        pr.earned = Math.max(0, Math.min(1e12, Math.floor(+m.earned || 0)));
+        pr.owned = Math.max(0, Math.min(1000, m.owned | 0));
+        pr.upg = Math.max(0, Math.min(10000, m.upg | 0));
+        pr.career = Math.max(0, Math.min(100, m.career | 0));
+        pr.level = Math.max(0, Math.min(999, m.level | 0));
+        pr.workers = Math.max(0, Math.min(100, m.workers | 0));
+        pr.ingotWorkers = Math.max(0, Math.min(100, m.ingotWorkers | 0));
+        pr.workshop = m.workshop ? 1 : 0;
+        broadcastPrestige(room);
+        break;
+      }
+      /* ---- ORTAK PRESTİJ: onay isteği ---- */
+      case 'prestigeAsk': {
+        if (!room || !room.alive) return;
+        const p = room.players.get(id); if (!p) return;
+        if (room.prVote) { send(ws, { t: 'error', code: 'prvote', msg: 'Zaten devam eden bir prestij oylaması var.' }); return; }
+        if ((room.prestige.level | 0) >= MAX_PRESTIGE) { send(ws, { t: 'error', code: 'prmax', msg: 'Maksimum prestij seviyesine ulaşıldı.' }); return; }
+        if (room.players.size <= 1) { finalizePrestige(room); break; }   // odada tek kaptan → onay gerekmez
+        const voteId = 'pv' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+        room.prVote = { id: voteId, fromId: id, fromName: p.name, approvals: new Set([id]), at: Date.now() };
+        broadcast(room, { t: 'prestigeAsk', voteId, fromId: id, fromName: p.name, approvals: 1, need: room.players.size });
+        break;
+      }
+      /* ---- ORTAK PRESTİJ: oy ---- */
+      case 'prestigeVote': {
+        if (!room || !room.alive) return;
+        const p = room.players.get(id); if (!p) return;
+        const v = room.prVote; if (!v || String(m.voteId || '') !== v.id) return;
+        if (!m.accept) { cancelPrestigeVote(room, p.name); break; }
+        v.approvals.add(id);
+        if (v.approvals.size >= room.players.size) {
+          finalizePrestige(room);
+        } else {
+          broadcast(room, { t: 'prestigeVoteUpdate', voteId: v.id, approvals: v.approvals.size, need: room.players.size });
+        }
         break;
       }
 

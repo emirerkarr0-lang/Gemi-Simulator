@@ -2110,3 +2110,28 @@ canvas.main{transition:filter .12s ease}
 
 /* (Gemi hazinesi özel roll kaldırıldı — normal hazine altyapısı/GUI kullanılıyor) */
 #csDrops .cd-ico{width:22px;text-align:center;font-size:16px;flex:0 0 auto}
+
+/* ==================================================================
+   MP ORTAK PRESTİJ ONAY PENCERESİ
+   ================================================================== */
+#mpPrestigeAsk{position:fixed;inset:0;z-index:145;display:none;align-items:center;justify-content:center;padding:20px;
+  background:rgba(2,6,10,.74);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#mpPrestigeAsk.open{display:flex}
+.mp-pr-card{width:min(480px,94vw);padding:26px 22px 20px;border-radius:18px;text-align:center;color:#f7e7c4;
+  background:radial-gradient(90% 70% at 50% 0%,rgba(255,222,150,.16),rgba(255,222,150,0) 60%),linear-gradient(165deg,#4a3115,#2c1c0a 50%,#160e05);
+  border:1px solid rgba(231,204,153,.42);box-shadow:0 34px 90px -28px rgba(0,0,0,.95),inset 0 1px 0 rgba(255,240,210,.14);
+  animation:mpPrIn .28s cubic-bezier(.22,.9,.35,1) both}
+@keyframes mpPrIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.mp-pr-ico{font-size:38px;filter:drop-shadow(0 0 18px rgba(255,214,140,.75));margin-bottom:4px}
+.mp-pr-title{font-family:var(--mm-display,'Saira Semi Condensed',sans-serif);font-size:22px;font-weight:700;letter-spacing:.04em;
+  background:linear-gradient(180deg,#fff8ea,#f1ddb8 38%,#d2ad73 72%,#96703d);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.mp-pr-text{margin-top:10px;font-size:13px;line-height:1.55;color:#e6d5b5}
+.mp-pr-text b{color:#ffd88a}
+.mp-pr-count{margin-top:8px;font-size:12px;font-weight:800;letter-spacing:.1em;color:#e7cc99;font-variant-numeric:tabular-nums}
+.mp-pr-actions{display:flex;gap:10px;justify-content:center;margin-top:16px}
+.mp-pr-btn{padding:10px 22px;border-radius:11px;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;border:1px solid transparent;transition:transform .18s,filter .18s}
+.mp-pr-btn:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.08)}
+.mp-pr-btn:disabled{opacity:.55;cursor:default;transform:none}
+.mp-pr-btn.ok{color:#2a1a07;background:linear-gradient(180deg,#fdf4de,#e7cc99 46%,#bd9155);box-shadow:0 10px 24px -10px rgba(189,145,85,.9)}
+.mp-pr-btn.no{color:#f3d9d2;background:rgba(150,50,36,.55);border-color:rgba(220,110,90,.55)}
+.mp-pr-note{margin-top:12px;font-size:11px;line-height:1.45;color:#b9a786}

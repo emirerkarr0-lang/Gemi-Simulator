@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=32';
 import { SHIP_BUILDERS } from './fleet-models.js?v=3';
-import { MP } from './multiplayer.js?v=11';
-import { Prestige } from './prestige.js?v=1';
+import { MP } from './multiplayer.js?v=12';
+import { Prestige } from './prestige.js?v=2';
 import { GamePass } from './gamepass.js?v=3';
 import { AssetManager } from './asset-manager.js?v=1';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
@@ -25,7 +25,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.53.00';
+const GAME_VERSION = '1.57.00';
 
 /* ============================================================
    YARDIMCILAR
@@ -86,6 +86,7 @@ const GFX = { low: false, rain: 1200, wakeRate: 1, seaDet: 1,
   waterGeo: '114x168' };
 // Ada sistemi kalite seviyesi (0 düşük … 3 ultra). applySettings günceller.
 let ISLAND_QUALITY = 2;
+let _shTick = 0;   // gölge haritası tazeleme sayacı (Ultra Performans: 3 karede bir)
 // Atmosferik ışıklandırma / post-processing zinciri (aşağıda kurulur; grafik ayarlarından denetlenir).
 let atmo = null;
 let atmoGodSamples = 36;   // god rays örnek sayısı (kalite ayarından; applyAtmosphereSettings günceller)
@@ -6050,6 +6051,8 @@ function applyWorld(w) {
   clearMode();                          // önceki modu temizle (sandbox parası geri gelir)
   resetRun();
   activeWorld = w;
+  // Prestij artık DÜNYA BAZLI: her dünyanın kendi seviye/puan durumu yüklenir
+  try { Prestige.setWorld(w.id); } catch (_) {}
   try { localStorage.setItem(LASTW_KEY, w.id); } catch (e) {}
   const shipIdx = w.save ? loadFrom(w.save) : 0;
   const savedTGen = (w.save && typeof w.save.tgen === 'number' && isFinite(w.save.tgen)) ? (w.save.tgen >>> 0) : 0;
@@ -8998,6 +9001,64 @@ function setSliderRow(body, title, min, max, step, cur, cb, fmtV, onTest) {
   w.appendChild(lab); w.appendChild(r); body.appendChild(w);
 }
 /* ---- AYARLAR ANA EKRANI: kategoriler (Mağaza gibi çok bölümlü) ---- */
+/* ---- WEB ↔ PC KAYIT TAŞIMA (Dışa / İçe Aktar) ----
+   Tarayıcıdaki tüm dünyalar, ilerlemeler, dünya bazlı prestijler, GamePass ve
+   ayarlar tek JSON dosyasına aktarılır; PC (Electron) uygulamasında içe aktarılır.
+   Böylece iki farklı origin (http://... vs file://) arasında kayıt taşınır. */
+const BACKUP_PREFIX = 'acikdeniz_';
+function exportSaveBackup() {
+  try { try { flushSave(); } catch (_) {} try { Prestige.flush(); } catch (_) {} }
+  catch (_) {}
+  try {
+    const keys = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf(BACKUP_PREFIX) !== 0) continue;
+      if (k.indexOf('acikdeniz_backup_') === 0) continue;   // büyük otomatik geçiş yedekleri hariç
+      const v = localStorage.getItem(k);
+      if (v != null) keys[k] = v;
+    }
+    const data = { app: 'acikdeniz', v: 1, at: Date.now(), keys };
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    a.download = 'acik-deniz-kayit-' + stamp + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { a.remove(); URL.revokeObjectURL(url); } catch (_) {} }, 500);
+    toast('📤 Kayıt yedeği indirildi (' + Object.keys(keys).length + ' kayıt) — PC uygulamasında içe aktar', 'success', 'sistem');
+  } catch (_) { toast('⚠️ Kayıt dışa aktarılamadı', 'warn', 'sistem'); }
+}
+function importSaveBackupFile(file, cb) {
+  if (!file) { if (cb) cb(false); return; }
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const data = JSON.parse(String(fr.result || ''));
+      const keys = (data && data.keys && typeof data.keys === 'object') ? data.keys : null;
+      if (!keys) { toast('⚠️ Geçersiz yedek dosyası', 'warn', 'sistem'); if (cb) cb(false); return; }
+      const valid = Object.keys(keys).filter(k => k.indexOf(BACKUP_PREFIX) === 0 && typeof keys[k] === 'string');
+      if (!valid.length) { toast('⚠️ Yedekte oyun kaydı bulunamadı', 'warn', 'sistem'); if (cb) cb(false); return; }
+      if (typeof window.confirm === 'function' &&
+          !window.confirm('Bu işlem mevcut kayıtların yerine yedekteki kayıtları yükler.\n\n' +
+            valid.length + ' kayıt yüklenecek (dünyalar, ilerlemeler, prestijler, ayarlar).\nDevam edilsin mi?')) {
+        if (cb) cb(false); return;
+      }
+      const old = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(BACKUP_PREFIX) === 0) old.push(k); }
+      for (const k of old) { try { localStorage.removeItem(k); } catch (_) {} }
+      for (const k of valid) { try { localStorage.setItem(k, keys[k]); } catch (_) {} }
+      toast('📥 Kayıtlar içe aktarıldı — oyun yeniden başlatılıyor…', 'success', 'sistem');
+      setTimeout(() => { try { location.reload(); } catch (_) {} }, 750);
+      if (cb) cb(true);
+    } catch (_) { toast('⚠️ Yedek dosyası okunamadı (geçersiz JSON)', 'warn', 'sistem'); if (cb) cb(false); }
+  };
+  fr.onerror = () => { toast('⚠️ Dosya okunamadı', 'warn', 'sistem'); if (cb) cb(false); };
+  fr.readAsText(file);
+}
 function renderSettingsMenu(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const cats = [
@@ -9033,6 +9094,28 @@ function renderSettingsMenu(body) {
   rescueBtn.addEventListener('click', rescueNowFromMenu);
   rowB.appendChild(saveBtn); rowB.appendChild(rescueBtn);
   body.appendChild(rowB);
+  /* ---- WEB ↔ PC KAYIT TAŞIMA ---- */
+  {
+    const bkRow = document.createElement('div'); bkRow.className = 'set-btn-row';
+    const expBtn = document.createElement('button');
+    expBtn.type = 'button'; expBtn.className = 'menu-btn set-link';
+    expBtn.textContent = '📤 Kayıtları Dışa Aktar (.json)';
+    expBtn.title = 'Tüm dünyalar, ilerlemeler, prestijler ve ayarlar tek dosyaya indirilir';
+    expBtn.addEventListener('click', exportSaveBackup);
+    const impBtn = document.createElement('button');
+    impBtn.type = 'button'; impBtn.className = 'menu-btn set-link';
+    impBtn.textContent = '📥 Kayıtları İçe Aktar';
+    impBtn.title = 'Dışa aktarılan yedek dosyasını yükle (mevcut kayıtların yerine geçer)';
+    const fileIn = document.createElement('input');
+    fileIn.type = 'file'; fileIn.accept = '.json,application/json'; fileIn.style.display = 'none';
+    impBtn.addEventListener('click', () => { try { fileIn.value = ''; fileIn.click(); } catch (_) {} });
+    fileIn.addEventListener('change', () => { try { if (fileIn.files && fileIn.files[0]) importSaveBackupFile(fileIn.files[0]); } catch (_) {} });
+    bkRow.append(expBtn, impBtn, fileIn);
+    body.appendChild(bkRow);
+    const bkHint = document.createElement('div'); bkHint.className = 'q-hint';
+    bkHint.innerHTML = '<b>🌐 Web → 💻 PC Kayıt Taşıma:</b> Tarayıcıda <b>Kayıtları Dışa Aktar</b> ile indirilen <code>.json</code> dosyasını PC (Electron) uygulamasında <b>Ayarlar → Kayıtları İçe Aktar</b> ile seç. Dünyalar, ilerlemeler, her dünyanın prestij seviyesi/puanı, GamePass ve ayarlar birlikte taşınır.';
+    body.appendChild(bkHint);
+  }
   const note = document.createElement('div'); note.className = 'shop-coming';
   note.textContent = 'Ayarlar tarayıcıya (localStorage) kaydedilir ve seçim anında uygulanır. '
     + 'İlerleme ayrıca her 60 saniyede bir, dünya değiştirirken ve oyunu kapatırken otomatik kaydedilir. '
@@ -14803,8 +14886,8 @@ function prestigeRunState() {
    Prestij profili (acikdeniz_profile_v2) korunur. */
 function prestigeResetProgress() {
   try { flushSave(); } catch (_) {}
-  // MP odasındaysa güvenle ayrıl (sunucu yalnız anlık durum tutar; kalıcı ilerleme istemcide)
-  try { if (MP && MP.isJoined && MP.isJoined()) MP.stopMP(); } catch (_) {}
+  const inMp = mpIsJoined();
+  const aw = activeWorld;
   try { resetRun(); } catch (_) {}
   // resetRun kapsamı dışında kalan normal ilerleme alanları
   career = { stage: 0 };
@@ -14812,6 +14895,18 @@ function prestigeResetProgress() {
   contracts = null;
   contractDone = {};
   harborEvent = null;
+  /* MP TOPLU PRESTİJ: odada KALINIR. Yalnız bu oyuncunun KENDİ aktif dünyası
+     sıfırlanır (gemi, para, envanter, yükseltmeler…). Dünya kimliği/tohumu korunur
+     ki aynı MP odasında oynamaya devam edilebilsin. */
+  if (inMp) {
+    if (aw) {
+      aw.save = null;
+      try { localStorage.removeItem(worldSaveKey(aw.id)); } catch (_) {}
+      applyWorld(aw);
+    }
+    try { saveGame(); flushSave(); } catch (_) {}
+    return true;
+  }
   // tüm dünya kayıt anahtarları (MP geçici dünyaları dahil) silinir
   try {
     const rm = [];
@@ -14860,6 +14955,11 @@ Prestige.init({
   resetAllProgress: prestigeResetProgress,
   onPrestigeApplied: prestigeAfterApply,
   onPrestigeDone: prestigeAfterDone,
+  isMp: () => { try { return mpIsJoined(); } catch (_) { return false; } },
+  mpPrestigeAsk: () => { try { return MP.sendPrestigeAsk(); } catch (_) { return false; } },
+  onMpSharedChange: () => { try { prestigeAfterApply(); } catch (_) {} },
+  onMpAskClose: () => { try { hideMpPrestigeAsk(); } catch (_) {} },
+  onMpAskSent: () => { try { showMpPrestigeWaiting(); } catch (_) {} },
   gfxQuality: () => (SETTINGS && SETTINGS.quality) || 'high',
   shipName: i => (getModel(i) && getModel(i).name) || 'Gemi',
   toast: (m, t, c) => { try { toast(m, t, c); } catch (_) {} },
@@ -14974,6 +15074,7 @@ function mpJoinWorld(seed, worldName) {
     mpTempWorldId = null;
     if (!activeWorld || activeWorld.id !== match.id) enterWorld(match.id, true);
     else if (!started) startGame();
+    try { Prestige.setWorld(activeWorld ? activeWorld.id : match.id); Prestige.resetEarned(); } catch (_) {}
     return;
   }
   mpPrevWorldId = activeWorld ? activeWorld.id : null;
@@ -14987,6 +15088,7 @@ function mpJoinWorld(seed, worldName) {
   };
   mpTempWorldId = tmpId;
   applyWorld(tmp);          // kayıt varsa loadFrom ile ilerleme geri gelir
+  try { Prestige.setWorld(tmpId); Prestige.resetEarned(); } catch (_) {}
   startGame();
 }
 function mpGuestCleanup() {
@@ -15002,6 +15104,52 @@ function mpGuestCleanup() {
   try { pauseGame(); } catch (_) {}
   const st = $('menuStart'); if (st) st.textContent = 'Oyuna Başla';
 }
+/* ---- MP ORTAK PRESTİJ: onay isteği penceresi ---- */
+let _mpPrAsk = null;
+function paintMpPrestigeAsk() {
+  const card = $('mpPrestigeAsk'); if (!card) return;
+  const s = _mpPrAsk;
+  if (!s) { card.classList.remove('open'); card.setAttribute('aria-hidden', 'true'); return; }
+  card.classList.add('open'); card.setAttribute('aria-hidden', 'false');
+  const ti = $('mpPrTitle'), tx = $('mpPrText'), cnt = $('mpPrCount');
+  const acc = $('mpPrAccept'), rej = $('mpPrReject'), note = card.querySelector('.mp-pr-note');
+  if (ti) ti.textContent = s.mine ? 'Prestij İsteği Gönderildi' : 'Prestij Onayı';
+  if (tx) tx.innerHTML = s.mine
+    ? 'Prestij isteğin tüm kaptanlara gönderildi. <b>Tüm kaptanlar kabul edince</b> prestij hep birlikte yapılacak.'
+    : '<b>' + esc(s.fromName || 'Kaptan') + '</b> prestij yapmak istiyor. Kabul ediyor musun?';
+  if (cnt) cnt.textContent = s.need > 0
+    ? ('Onay: ' + Math.min(s.approvals || 0, s.need) + ' / ' + s.need)
+    : 'Onaylar bekleniyor…';
+  if (acc) { acc.style.display = s.mine ? 'none' : ''; acc.disabled = !!s.voted; acc.textContent = s.voted ? '✔ Onay Gönderildi' : 'Kabul Et'; }
+  if (rej) { rej.style.display = s.mine ? 'none' : ''; rej.disabled = !!s.voted; }
+  if (note) note.textContent = s.mine
+    ? 'Bir kaptan reddederse istek iptal olur.'
+    : 'Tüm kaptanlar kabul ederse prestij herkes için birlikte yapılır.';
+}
+function showMpPrestigeAsk(m) {
+  if (!m) return;
+  let myId = null; try { myId = MP.myId ? MP.myId() : null; } catch (_) {}
+  const mine = !!(myId && m.fromId && myId === m.fromId);
+  _mpPrAsk = {
+    voteId: m.voteId || null, fromId: m.fromId || null, fromName: m.fromName || 'Kaptan',
+    need: Math.max(1, m.need | 0 || 1), approvals: Math.max(1, m.approvals | 0 || 1),
+    mine, voted: mine
+  };
+  paintMpPrestigeAsk();
+}
+function updateMpPrestigeAsk(m) {
+  if (!_mpPrAsk || !m) return;
+  if (m.voteId && _mpPrAsk.voteId && m.voteId !== _mpPrAsk.voteId) return;
+  if (typeof m.approvals === 'number') _mpPrAsk.approvals = m.approvals;
+  if (typeof m.need === 'number') _mpPrAsk.need = m.need;
+  paintMpPrestigeAsk();
+}
+function hideMpPrestigeAsk() { _mpPrAsk = null; paintMpPrestigeAsk(); }
+function showMpPrestigeWaiting() {
+  if (_mpPrAsk) return;
+  _mpPrAsk = { voteId: null, fromId: null, fromName: '', need: 0, approvals: 1, mine: true, voted: true };
+  paintMpPrestigeAsk();
+}
 /* ---- MP: dünya kilidi, senkron, para, hazine işaretleme ---- */
 function mpIsJoined() { try { return MP.isJoined ? !!MP.isJoined() : false; } catch (_) { return false; } }
 function mpIsGuest() { try { return !!(MP.isJoined && MP.isJoined() && MP.isHost && !MP.isHost()); } catch (_) { return false; } }
@@ -15015,6 +15163,7 @@ function mpSpawnAt(x, z) {
 }
 function mpFreshStart() {
   resetRun();
+  try { Prestige.resetEarned(); } catch (_) {}
   // resetRun gemiyi (0,0)'a koyar → adanın içine düşmesin diye açık denize al
   const sp = findSeaSpawn(ship.x, ship.z, SPAWN_CLEAR);
   ship.x = sp.x; ship.z = sp.z;
@@ -15104,7 +15253,47 @@ MP.init({
   spawnAt: mpSpawnAt,
   mpGuestCleanup,
   playHorn: hornSound,
+  // ---- MP ORTAK PRESTİJ köprüleri ----
+  getPrestigeStat: () => {
+    try {
+      const r = prestigeRunState();
+      return {
+        earned: Math.max(0, (Prestige.runEarned ? Prestige.runEarned() : 0) | 0),
+        period: (Prestige.mpPeriod ? Prestige.mpPeriod() : 0) | 0,
+        owned: r.ownedCount | 0, upg: r.upgradeLevels | 0, career: r.careerStage | 0,
+        level: r.level | 0, workers: r.workers | 0, ingotWorkers: r.ingotWorkers | 0,
+        workshop: r.workshopOwned ? 1 : 0
+      };
+    } catch (_) { return { earned: 0, owned: 0, upg: 0, career: 0, level: 1, workers: 0, ingotWorkers: 0, workshop: 0 }; }
+  },
+  getPrestigeShare: () => ({ level: (Prestige.level() | 0), points: (Prestige.points() | 0) }),
+  applyPrestigeState: (m) => { try { Prestige.applyMpShared(m); } catch (_) {} },
+  onPrestigeAsk: (m) => { try { showMpPrestigeAsk(m); } catch (_) {} },
+  onPrestigeVote: (m) => { try { updateMpPrestigeAsk(m); } catch (_) {} },
+  onPrestigeResult: (m) => {
+    try { hideMpPrestigeAsk(); } catch (_) {}
+    try { Prestige.resetMpAsk(); } catch (_) {}
+    try { if (m && m.by) toast('❌ Prestij isteği iptal edildi (' + m.by + ')'); } catch (_) {}
+  },
+  onPrestigeGo: (m) => { try { hideMpPrestigeAsk(); Prestige.applyMpPrestigeGo(m); } catch (_) {} },
+  onPrestigeClear: () => { try { Prestige.clearMp(); } catch (_) {} },
 });
+/* MP prestij onay penceresi düğmeleri */
+{
+  const acc = $('mpPrAccept'), rej = $('mpPrReject');
+  if (acc) acc.addEventListener('click', () => {
+    const s = _mpPrAsk; if (!s || s.voted || s.mine) return;
+    s.voted = true;
+    try { MP.sendPrestigeVote(s.voteId, true); } catch (_) {}
+    paintMpPrestigeAsk();
+  });
+  if (rej) rej.addEventListener('click', () => {
+    const s = _mpPrAsk; if (!s || s.voted || s.mine) return;
+    s.voted = true;
+    try { MP.sendPrestigeVote(s.voteId, false); } catch (_) {}
+    hideMpPrestigeAsk();
+  });
+}
 
 /* ============================================================
    ATMOSFERİK IŞIKLANDIRMA & POST-PROCESSING (GÜNEŞ / AY)
@@ -15851,7 +16040,11 @@ water.position.set(camera.position.x, 0, camera.position.z);
     moonLight.position.set(ship.x-sunDir.x*120, -sunDir.y*120, ship.z-sunDir.z*120); moonLight.target.position.set(ship.x,0,ship.z);
     // Her karede tazele (2-karede-bir → gölge zıplayıp titriyordu). Texel-hizalama ile alt-texel kayma yok.
     // Menüde gölge haritası YENİDEN ÇİZİLMEZ (GPU tasarrufu → GUI akıcı kalır).
-    if (sunLight && sunLight.shadow) sunLight.shadow.needsUpdate = !RPERF.menuFar;
+    if (sunLight && sunLight.shadow) {
+      _shTick = (_shTick + 1) % 3;
+      // Ultra Performans: gölge haritası 3 karede bir tazelenir (ek GPU tasarrufu).
+      sunLight.shadow.needsUpdate = !RPERF.menuFar && (SETTINGS.profile !== 'ultraperf' || _shTick === 0);
+    }
   }
   if (!paused) updateWake(dt);                        // menüde yeni iz/köpük doğmaz
   if (!paused) updateDamage(dt);                      // gövde hasarı: duman + kıvılcım
@@ -17887,7 +18080,7 @@ async function preloadCardPhotos() {
   // Kart fotoğrafları arka planda (yükleme bitti sayılır — kritik yol DEĞİL).
   setTimeout(() => { try { preloadCardPhotos().catch(() => {}); } catch (_) {} }, 1200);
   // PC indirme ekranı: açılış logosu animasyonu bitince göster (Electron'da görünmez).
-  try { if (!IS_ELECTRON) setTimeout(openPcDownload, 2450); } catch (_) {}
+  try { if (!IS_ELECTRON && !IS_MOBILE) setTimeout(openPcDownload, 2450); } catch (_) {}
 })();
 animate();
 /* GamePass "Hazine Sıfırlama" düğmesi tıklaması */
@@ -17918,8 +18111,16 @@ animate();
    ============================================================ */
 const IS_ELECTRON = /\bElectron\b/i.test(navigator.userAgent || '') ||
   (typeof window !== 'undefined' && !!window.__electronApp);
+// Telefon/tablet: PC indirme ekranı ve "PC Sürümü İndir" butonu GÖSTERİLMEZ
+const IS_MOBILE = (() => {
+  try {
+    if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '')) return true;
+    if (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches && Math.min(innerWidth || 999, innerHeight || 999) < 820) return true;
+  } catch (_) {}
+  return false;
+})();
 function openPcDownload() {
-  if (IS_ELECTRON) return;
+  if (IS_ELECTRON || IS_MOBILE) return;
   const el = $('pcDownload'); if (!el) return;
   el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
 }
@@ -17931,7 +18132,7 @@ function closePcDownload() {
   const _pcx = $('pcdlClose'); if (_pcx) _pcx.addEventListener('click', e => { e.preventDefault(); closePcDownload(); });
   const _pcb = $('menuPcDownload');
   if (_pcb) {
-    if (IS_ELECTRON) { _pcb.style.display = 'none'; }
+    if (IS_ELECTRON || IS_MOBILE) { _pcb.style.display = 'none'; }
     else _pcb.addEventListener('click', e => { e.preventDefault(); openPcDownload(); });
   }
   const _pcd = $('pcDownload');

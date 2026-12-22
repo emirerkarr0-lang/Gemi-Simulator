@@ -37,6 +37,10 @@ const S = {
   chatHudOn: false,
   chatHidden: false,
   worldAcc: 0,
+  prestige: null,        // sunucudan gelen ortak prestij anlık görüntüsü
+  prestigeVote: null,    // aktif prestij onay oylaması
+  prStatAcc: 0,
+  lastPrSig: '',
 };
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -202,11 +206,14 @@ function shareWorld() {
   const w = S.hostTarget || (S.deps && S.deps.getActiveWorld());
   if (!w) { setStatus('Paylaşmak için açık bir dünya olmalı', 'err'); return; }
   setStatus('Dünyan paylaşılıyor...', 'wait');
+  let prShare = { level: 0, points: 0 };
+  try { if (S.deps && S.deps.getPrestigeShare) prShare = S.deps.getPrestigeShare() || prShare; } catch (_) {}
   send({
     t: 'hostworld', worldId: w.id, worldName: w.name, seed: w.seed,
     password: (S.ui.pass && S.ui.pass.value) || '', name: playerName(), ship: shipIdx(),
     fresh: !!(S.ui.fresh && S.ui.fresh.checked),
     maxPlayers: Math.max(2, Math.min(12, +(S.ui.maxPlayers && S.ui.maxPlayers.value) || 8)),
+    prLevel: prShare.level | 0, prPoints: prShare.points | 0,
   });
 }
 function leaveWorld() {
@@ -231,8 +238,9 @@ function stopMP() {
 function leaveState(reason) {
   S.joined = false; S.myId = null; S.roomId = null; S.roomName = ''; S.serverSeed = 0; S.isHost = false;
   for (const id of [...S.peers.keys()]) removePeer(id);
-  S.worldAcc = 0;
+  S.worldAcc = 0; S.prStatAcc = 0; S.prestige = null; S.prestigeVote = null; S.lastPrSig = '';
   if (S.deps && S.deps.setMirror) S.deps.setMirror(false);
+  try { if (S.deps && S.deps.onPrestigeClear) S.deps.onPrestigeClear(); } catch (_) {}
   setStatus(reason || 'Bağlı değil', S.socketReady ? 'ok' : '');
   renderPlayers(); refreshUI(); updateChatHud();
 }
@@ -274,6 +282,8 @@ function handleMessage(m) {
         if (S.deps && S.deps.toast) S.deps.toast('📤 "' + S.roomName + '" paylaşılıyor — oyuncu bekleniyor');
         setStatus('📤 Dünya paylaşılıyor — oyuncu bekleniyor', 'ok');
       }
+      S.lastPrSig = ''; S.prStatAcc = 0;
+      sendPrestigeStat();
       break;
     }
     case 'join': {
@@ -320,6 +330,9 @@ function handleMessage(m) {
     case 'error': {
       setStatus('⚠️ ' + (m.msg || 'Hata'), 'err');
       if (S.deps && S.deps.toast) S.deps.toast('⚠️ ' + (m.msg || 'Hata'));
+      if ((m.code === 'prvote' || m.code === 'prmax') && S.deps && S.deps.onPrestigeResult) {
+        try { S.deps.onPrestigeResult({ ok: false, by: m.msg || 'İptal' }); } catch (_) {}
+      }
       break;
     }
     case 'state': {
@@ -379,7 +392,61 @@ function handleMessage(m) {
       if (S.deps && S.deps.toast) S.deps.toast('💸 ' + (m.toName || 'Kaptan') + '\'a ' + amt + ' ₺ gönderdin');
       break;
     }
+    /* ---- ORTAK PRESTİJ (MP) ---- */
+    case 'prestigeState': {
+      S.prestige = m;
+      if (S.deps && S.deps.applyPrestigeState) { try { S.deps.applyPrestigeState(m); } catch (_) {} }
+      break;
+    }
+    case 'prestigeAsk': {
+      S.prestigeVote = m;
+      if (S.deps && S.deps.onPrestigeAsk) { try { S.deps.onPrestigeAsk(m); } catch (_) {} }
+      break;
+    }
+    case 'prestigeVoteUpdate': {
+      if (S.deps && S.deps.onPrestigeVote) { try { S.deps.onPrestigeVote(m); } catch (_) {} }
+      break;
+    }
+    case 'prestigeResult': {
+      S.prestigeVote = null;
+      if (S.deps && S.deps.onPrestigeResult) { try { S.deps.onPrestigeResult(m); } catch (_) {} }
+      break;
+    }
+    case 'prestigeGo': {
+      S.prestigeVote = null;
+      if (S.deps && S.deps.onPrestigeGo) { try { S.deps.onPrestigeGo(m); } catch (_) {} }
+      break;
+    }
   }
+}
+
+/* ---- ORTAK PRESTİJ: sunucuya durum gönder ---- */
+function sendPrestigeStat() {
+  if (!S.joined || !S.ws || S.ws.readyState !== 1 || !S.deps || !S.deps.getPrestigeStat) return;
+  let p = null;
+  try { p = S.deps.getPrestigeStat() || null; } catch (_) { p = null; }
+  if (!p) return;
+  const stat = {
+    earned: Math.max(0, Math.min(1e12, Math.floor(+p.earned || 0))),
+    period: Math.max(0, p.period | 0),
+    owned: Math.max(0, p.owned | 0), upg: Math.max(0, p.upg | 0), career: Math.max(0, p.career | 0),
+    level: Math.max(0, p.level | 0), workers: Math.max(0, p.workers | 0),
+    ingotWorkers: Math.max(0, p.ingotWorkers | 0), workshop: p.workshop ? 1 : 0
+  };
+  const sig = JSON.stringify(stat);
+  if (sig === S.lastPrSig) return;
+  S.lastPrSig = sig;
+  send(Object.assign({ t: 'prestigeStat' }, stat));
+}
+function sendPrestigeAsk() {
+  if (!S.joined || !S.ws || S.ws.readyState !== 1) return false;
+  send({ t: 'prestigeAsk' });
+  return true;
+}
+function sendPrestigeVote(voteId, accept) {
+  if (!S.joined || !S.ws || S.ws.readyState !== 1) return false;
+  send({ t: 'prestigeVote', voteId: String(voteId || ''), accept: !!accept });
+  return true;
 }
 
 /* ============================================================
@@ -505,6 +572,8 @@ function update(dt) {
         money: l.money | 0, tr: l.tr | 0, ft: l.ft | 0 });
       if (l.idx !== S.lastShip) { S.lastShip = l.idx; send({ t: 'ship', ship: l.idx }); }
     }
+    S.prStatAcc += dt;
+    if (S.prStatAcc >= 0.9) { S.prStatAcc = 0; sendPrestigeStat(); }
   }
   // Host: dünya durumunu (hava/saat/alınan hazineler/variller) periyodik yayınla
   if (S.joined && S.isHost && S.deps && S.deps.getWorldState) {
@@ -921,4 +990,6 @@ export const MP = {
   isJoined: () => S.joined,
   isHost: () => S.isHost,
   peerCount: () => S.peers.size,
+  myId: () => S.myId,
+  sendPrestigeAsk, sendPrestigeVote, sendPrestigeStat,
 };

@@ -5,7 +5,9 @@
    Yalnız tarayıcıda görünür; Electron (PC) sürümünde tamamen gizlenir.
    ================================================================== */
 html.is-electron #pcDownload,
-html.is-electron .browser-only { display: none !important; }
+html.is-electron .browser-only,
+html.is-mobile #pcDownload,
+html.is-mobile .browser-only { display: none !important; }
 
 #pcDownload {
   position: fixed; inset: 0; z-index: 260;
@@ -124,6 +126,29 @@ html.is-electron .browser-only { display: none !important; }
 }
 .pcdl-repo:hover { text-decoration: underline; color: #fff3d6; }
 .pcdl-note { font-size: 11px; color: #a48c66; }
+
+/* EKRAN ALTI: Web → PC kayıt taşıma adımları */
+.pcdl-steps {
+  margin-top: 18px; padding: 14px 16px 14px;
+  border-radius: 14px; text-align: left;
+  background: rgba(18, 11, 4, .55);
+  border: 1px solid rgba(231, 204, 153, .22);
+}
+.pcdl-steps-title {
+  font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: #e7cc99; margin-bottom: 8px; text-align: center;
+}
+.pcdl-steps ol {
+  margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px;
+  font-size: 12px; line-height: 1.5; color: #d9c6a4;
+}
+.pcdl-steps li::marker { color: #ffd24a; font-weight: 800; }
+.pcdl-steps b { color: #fdf3dd; }
+.pcdl-steps code {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 11px;
+  padding: 1px 6px; border-radius: 6px; color: #ffe6b0;
+  background: rgba(231, 204, 153, .12); border: 1px solid rgba(231, 204, 153, .2);
+}
 
 @media (max-width: 620px) {
   #pcDownload { padding: 12px; }
