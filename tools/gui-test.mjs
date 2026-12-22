@@ -182,7 +182,7 @@ await check('Gemi kartı seçimi + özellik paneli çalışır', async () => {
 await shot(page, '05-ship-shop');
 
 console.log('\n[5] DİĞER MAĞAZA EKRANLARI');
-const screens = ['Olta Mağazası', 'Kürek Mağazası', 'Fısfıs Mağazası', 'Fırın Mağazası', 'Gemi Yükseltmeleri', 'Eşyalar', 'GamePass', 'İşçiler'];
+const screens = ['Olta/Ağ Mağazası', 'Kürek Mağazası', 'Fısfıs Mağazası', 'Fırın Mağazası', 'Gemi Yükseltmeleri', 'Eşyalar', 'GamePass', 'İşçiler'];
 for (const s of screens) {
   await check(s + ' açılır', async () => {
     await page.locator('#subBack').click();

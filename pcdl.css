@@ -1,0 +1,137 @@
+/* ==================================================================
+   AÇIK DENİZ — PC SÜRÜMÜ İNDİRME EKRANI
+   TEMA: ANA MENÜ İLE AYNI SARI-KAHVERENGİ (altın / bronz / koyu kahve).
+   ÖNEMLİ: Bu ekran ASLA mavi tema olmamalıdır! (bkz. README tema kuralı)
+   Yalnız tarayıcıda görünür; Electron (PC) sürümünde tamamen gizlenir.
+   ================================================================== */
+html.is-electron #pcDownload,
+html.is-electron .browser-only { display: none !important; }
+
+#pcDownload {
+  position: fixed; inset: 0; z-index: 260;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(120% 100% at 50% 30%, rgba(138, 97, 40, .62) 0%, rgba(51, 33, 12, .9) 55%, rgba(15, 9, 3, .96) 100%),
+    linear-gradient(180deg, #3a2610, #120b04);
+  backdrop-filter: blur(9px) saturate(110%);
+  -webkit-backdrop-filter: blur(9px) saturate(110%);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .28s ease, visibility .28s ease;
+}
+#pcDownload.open { opacity: 1; visibility: visible; pointer-events: auto; }
+
+.pcdl-card {
+  position: relative;
+  width: min(920px, 96vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: clamp(20px, 3vw, 38px);
+  border-radius: 22px;
+  color: #f7e7c4;
+  background:
+    radial-gradient(90% 70% at 50% 0%, rgba(255, 222, 150, .14), rgba(255, 222, 150, 0) 60%),
+    linear-gradient(165deg, #4a3115 0%, #2c1c0a 48%, #160e05 100%);
+  border: 1px solid rgba(231, 204, 153, .38);
+  box-shadow: 0 34px 90px -28px rgba(0, 0, 0, .95),
+              inset 0 1px 0 rgba(255, 240, 210, .14);
+  animation: pcdlIn .42s cubic-bezier(.22, .9, .35, 1) both;
+}
+@keyframes pcdlIn {
+  from { opacity: 0; transform: translateY(18px) scale(.97); }
+  to   { opacity: 1; transform: none; }
+}
+.pcdl-x {
+  position: absolute; top: 14px; right: 14px;
+  width: 38px; height: 38px; border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; font-weight: 800; cursor: pointer;
+  color: #f1ddb8; background: rgba(231, 204, 153, .10);
+  border: 1px solid rgba(231, 204, 153, .32);
+  transition: background .18s, color .18s, transform .2s;
+}
+.pcdl-x:hover { background: rgba(164, 72, 42, .85); color: #fff3df; transform: rotate(90deg); }
+
+.pcdl-head { text-align: center; margin: 0 auto 22px; max-width: 720px; }
+.pcdl-kicker {
+  font-size: 11px; font-weight: 800; letter-spacing: .22em;
+  color: #e7cc99; margin-bottom: 8px; text-shadow: 0 2px 10px rgba(0, 0, 0, .6);
+}
+.pcdl-title {
+  font-family: var(--mm-display, var(--font-display, 'Saira Semi Condensed', sans-serif));
+  font-size: clamp(22px, 3vw, 34px); font-weight: 700; line-height: 1.12;
+  background: linear-gradient(180deg, #fff8ea 0%, #f1ddb8 34%, #d2ad73 68%, #96703d 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, .72));
+}
+.pcdl-sub {
+  margin-top: 10px; font-size: 13px; line-height: 1.55; color: #d8c4a0;
+}
+
+.pcdl-platforms {
+  display: grid; grid-template-columns: 1fr 1fr; gap: clamp(12px, 2vw, 22px);
+  margin-top: 4px;
+}
+.pcdl-plat {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 8px; padding: 20px 16px 18px;
+  border-radius: 18px;
+  background: linear-gradient(170deg, rgba(92, 61, 23, .62), rgba(24, 15, 6, .88));
+  border: 1px solid rgba(231, 204, 153, .24);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, .07);
+  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
+}
+.pcdl-plat:hover {
+  transform: translateY(-4px);
+  border-color: rgba(231, 204, 153, .55);
+  box-shadow: 0 22px 46px -24px rgba(0, 0, 0, .95), inset 0 1px 0 rgba(255, 240, 210, .12);
+}
+.pcdl-linux { border-color: rgba(231, 204, 153, .3); }
+.pcdl-windows { border-color: rgba(231, 204, 153, .3); }
+.pcdl-logo { width: 92px; height: 92px; object-fit: contain; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .6)); }
+.pcdl-linuxlogo { padding: 4px; }
+.pcdl-pname {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 19px; font-weight: 800; color: #fdf3dd; letter-spacing: .02em;
+}
+.pcdl-tag {
+  font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 999px;
+  color: #2a1a07; background: linear-gradient(180deg, #f1ddb8, #bd9155);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .7);
+}
+.pcdl-pdesc { font-size: 12px; line-height: 1.5; color: #c9b592; max-width: 330px; }
+.pcdl-dl {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 6px; padding: 11px 18px; border-radius: 12px;
+  font-size: 13px; font-weight: 800; letter-spacing: .01em; text-decoration: none;
+  color: #2a1a07; background: linear-gradient(180deg, #fdf4de 0%, #e7cc99 46%, #bd9155 100%);
+  box-shadow: 0 10px 26px -10px rgba(189, 145, 85, .85), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .18s ease, filter .18s ease;
+}
+.pcdl-dl:hover { transform: translateY(-2px); filter: brightness(1.08); }
+
+.pcdl-foot {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  margin-top: 20px; padding-top: 14px;
+  border-top: 1px solid rgba(231, 204, 153, .2);
+  text-align: center;
+}
+.pcdl-repo {
+  font-size: 12.5px; font-weight: 700; color: #e7cc99; text-decoration: none;
+  word-break: break-word;
+}
+.pcdl-repo:hover { text-decoration: underline; color: #fff3d6; }
+.pcdl-note { font-size: 11px; color: #a48c66; }
+
+@media (max-width: 620px) {
+  #pcDownload { padding: 12px; }
+  .pcdl-card { border-radius: 16px; padding: 18px 14px; }
+  .pcdl-platforms { grid-template-columns: 1fr; }
+  .pcdl-logo { width: 68px; height: 68px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pcdl-card { animation: none; }
+  #pcDownload, .pcdl-plat, .pcdl-dl { transition: none; }
+}

@@ -2663,16 +2663,6 @@
    "animated": true,
    "title": "Sonar"
   },
-  "astra.items.altin-kanca": {
-   "file": "public/assets/models/items/altin-kanca.glb",
-   "category": "astra-items",
-   "source": "Astra (özel üretim)",
-   "license": "proprietary",
-   "bytes": 26220,
-   "embeddedTexture": true,
-   "animated": true,
-   "title": "Altın Kanca"
-  },
   "astra.items.takviye-plakalari": {
    "file": "public/assets/models/items/takviye-plakalari.glb",
    "category": "astra-items",

@@ -3,9 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { surfaceTexture, improveShip, palmFrondGeometry, gullWingGeometry, detailedChest, detailedRod, detailTexture, withTexture, configureTextures, applyPBR, refreshPBR } from './model-details.js?v=32';
 import { SHIP_BUILDERS } from './fleet-models.js?v=3';
-import { MP } from './multiplayer.js?v=10';
+import { MP } from './multiplayer.js?v=11';
 import { Prestige } from './prestige.js?v=1';
-import { GamePass } from './gamepass.js?v=2';
+import { GamePass } from './gamepass.js?v=3';
 import { AssetManager } from './asset-manager.js?v=1';
 // ---- Atmosferik ışıklandırma / HDR post-processing (güneş & ay) ----
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -32,6 +32,8 @@ const GAME_VERSION = '1.53.00';
 ============================================================ */
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+// Açılış animasyonu: menü logosu/yazısı/menüleri, yükleme logosu uçup gelene kadar gizli kalsın.
+try { document.body.classList.add('intro-lock'); } catch (_) {}
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
@@ -60,7 +62,11 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>
 ============================================================ */
 // Renderer, grafik ayarlarına göre yeniden kurulabilir (antialias yalnızca kurulumda verilebilir).
 function makeRenderer(aa) {
-  const r = new THREE.WebGLRenderer({ antialias: !!aa, powerPreference: 'high-performance' });
+  /* alpha:true → harita / mini oyun gibi katmanlarda tuval ŞEFFAF temizlenebilir
+     (ana dünya çizilmeden arka plan şeffaf kalır → GPU tasarrufu). Normal oyunda
+     gökyüzü küresi tüm ekranı kapladığı için görüntü değişmez. */
+  const r = new THREE.WebGLRenderer({ antialias: !!aa, alpha: true, powerPreference: 'high-performance' });
+  r.setClearColor(0x000000, 0);
   r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   r.setSize(innerWidth, innerHeight);
   // info.autoReset=false → sayaç kare başına BİR kez sıfırlanır (EffectComposer'ın tüm
@@ -91,6 +97,14 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xaaccee, 0.0012);
 // Bu mesafeden uzaktaki adalar renderlanmaz; sis onları zaten gizlediği için fark edilmez.
 let RENDER_DIST = 1700;
+/* ---- EKRAN KATMANI OPTİMİZASYONU ----
+   RPERF.her→liman açık (ana dünya hiç çizilmez, yalnız önizleme)
+   RPERF.transparent→harita / balık-sandık mini oyunu (ana dünya çizilmez,
+                       tuval şeffaf temizlenir, çözünürlük düşürülür)
+   RPERF.menuFar→menü açık (dünya çizilir ama uzaklar sisle örtülür + kırpılır)
+   MENU_RENDER_CAP: menüdeyken uzak nesnelerin kesildiği mesafe (0 = kapalı) */
+const RPERF = { harbor:false, transparent:false, menuFar:false };
+let MENU_RENDER_CAP = 0;
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 9000);
 
 // Ortak uniformlar
@@ -175,7 +189,9 @@ const CULL = (() => {
         _ctr.set(o.position.x, o.position.y + it.cy, o.position.z);
         const dx = _ctr.x - cp.x, dy = _ctr.y - cp.y, dz = _ctr.z - cp.z;
         const rg = it.range;
-        const md = rg ? (typeof rg === 'function' ? rg() : rg) : 0;
+        const mdRaw = rg ? (typeof rg === 'function' ? rg() : rg) : 0;
+        // Menüdeyken (RPERF.menuFar) uzak nesneler sisle birlikte kırpılır → FPS düşmez.
+        const md = MENU_RENDER_CAP > 0 ? (mdRaw > 0 ? Math.min(mdRaw, MENU_RENDER_CAP) : MENU_RENDER_CAP) : mdRaw;
         if (md > 0 && dx * dx + dz * dz > md * md) vis = false;                     // uzaklık
         else if (dx * fx + dy * fy + dz * fz < -it.r) vis = false;                  // arkamızda → void
         else { _sph.center.copy(_ctr); _sph.radius = it.r; vis = _frustum.intersectsSphere(_sph); }
@@ -3306,6 +3322,11 @@ function updateEnvironment(dt) {
   // GamePass "Sisli Havada %50 Fazla Görüş": yalnız sisli havada yoğunluk ↓ (görüş mesafesi +%50)
   let fogD = cur.fogD * GamePass.fogVisionMul(wxName);
   fogD *= 1 + menuMoodW * 0.5;               // menüde hafif atmosferik derinlik
+  if (RPERF.menuFar) {
+    // MENÜ OPTİMİZASYONU: AĞIR SİS + kısa görüş mesafesi → uzak adalar/nesneler ASLA çizilmez.
+    const cap = Math.max(160, MENU_RENDER_CAP || 220);
+    fogD = Math.max(fogD * 1.25, 2.3 / cap);
+  }
   U.uFogColor.value.copy(hor); scene.fog.color.copy(hor); scene.fog.density = fogD; U.uFogDensity.value = fogD;
   U.uSunDir.value.copy(sunDir); skyMat.uniforms.uMoonDir.value.copy(sunDir).negate();
   U.uSunColor.value.setRGB(1.0,0.92,0.78).lerp(cSunset,1-smooth(0.0,0.35,elev));
@@ -3544,6 +3565,7 @@ const BOOST_DUR = [0, 5, 10, 20];
 const BOOST_CD = [0, 10, 9, 8];     // turbo bitince bekleme (sn)
 const BOOST_MUL = 1.30;
 let boostT = 0, boostCd = 0;
+let boostFillArmed = false;   // GamePass "Turbo/Nitro Doldurma": göstergeye tıklayınca açılır
 function boostTry() {
   if (!started || menuOpen || harborOpen || ship.hull <= 0) return;
   const lv = clamp(upg.turbo | 0, 0, 3);
@@ -3557,6 +3579,24 @@ function boostTry() {
   if (boostCd > 0) { warnSfx(true); return; }        // bar zaten cooldown'u gösteriyor
   boostT = BOOST_DUR[lv];
   beep();
+}
+/* GamePass "Turbo/Nitro Doldurma": doldurma modu açıkken gemiyi sürerken Ctrl'ye
+   art arda basmak bekleme barını (cooldown) doldurur → Turbo/Nitro anında hazır olur. */
+function boostFillPress() {
+  if (!boostFillArmed || !started || menuOpen || harborOpen || ship.hull <= 0) return;
+  if (!GamePass.has('boostfill')) { boostFillArmed = false; return; }
+  const lv = clamp(upg.turbo | 0, 0, 3);
+  if (lv <= 0) return;
+  const moving = Math.abs(ship.v) > 0.5 || Math.abs(ship.thr) > 0.04;   // "gemiyi sürerken"
+  if (!moving) { toastThrottle('boostfillmove', 1600, '⚡ Doldurmak için gemiyi sür (Ctrl\'ye bas)'); return; }
+  if (boostT > 0) return;                            // aktifken doldurulmaz
+  if (boostCd <= 0) { toastThrottle('boostfillok', 1400, '⚡ Turbo/Nitro zaten hazır'); return; }
+  boostCd = Math.max(0, boostCd - 0.6);
+  if (boostCd <= 0) {
+    boostCd = 0;
+    beep();
+    toast('🔋 Turbo/Nitro dolu! Shift ile kullan');
+  }
 }
 let started = false;
 let everStarted = false;
@@ -3637,6 +3677,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') { tryDock(); return; }
   if (e.code === 'KeyC') { setCamMode(camMode ? 0 : 1); }
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { if (!e.repeat) boostTry(); return; }   // basılı tutunca tekrar tetiklenmesin (turbo aç/kapa)
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') { if (!e.repeat) boostFillPress(); return; }   // GamePass: Ctrl spam → turbo/nitro doldur
   if (e.code === 'KeyF') toggleFishing();
   if (e.code === 'KeyK') toggleMap();
   if (e.code === 'KeyH') horn();
@@ -4714,12 +4755,17 @@ function updateHUD(dt) {
     if (lv > 0 && bRow) {
       const dur = Math.max(1, BOOST_DUR[lv]), cdTot = Math.max(1, BOOST_CD[lv]);
       const nitroOwned = GamePass.has('nitro');
+      const fillGp = GamePass.has('boostfill');
       let pct, state, cls;
       if (boostT > 0) { pct = boostT / dur; state = nitroOwned ? 'NİTRO' : 'AKTİF'; cls = nitroOwned ? 'active nitro' : 'active'; }
-      else if (boostCd > 0) { pct = 1 - boostCd / cdTot; state = 'DOLUYOR'; cls = 'cd'; }
+      else if (boostCd > 0) { pct = 1 - boostCd / cdTot; state = (fillGp && boostFillArmed) ? 'CTRL İLE DOLDUR' : 'DOLUYOR'; cls = 'cd'; }
       else { pct = 1; state = nitroOwned ? 'HAZIR ⚡' : 'HAZIR'; cls = ''; }
-      const wantCls = 'text-xs mt-2 opacity-80' + (cls ? ' ' + cls : '');
+      const wantCls = 'text-xs mt-2 opacity-80' + (cls ? ' ' + cls : '')
+        + (fillGp ? ' fill-ready' : '') + (fillGp && boostFillArmed ? ' fill-arm' : '');
       if (bRow.className !== wantCls) bRow.className = wantCls;
+      const tip = fillGp ? 'Turbo/Nitro Doldurma: tıkla, gemiyi sürerken Ctrl\'ye art arda bas'
+        : 'Turbo: Shift ile aç/kapa';
+      if (bRow.title !== tip) bRow.title = tip;
       hudCss('boostFill', 'width', (clamp(pct, 0, 1) * 100).toFixed(1) + '%');
       hudText('boostState', state);
     }
@@ -5052,6 +5098,19 @@ const RODS = [
   { name:'Efsane Olta', price:6000, time:3,   dur:160, luck:3 },
   { name:'Titanyum Olta', price:12000, time:2.2, dur:240, luck:3 }
 ];
+/* ---- BALIK AĞLARI (Olta/Ağ Mağazası) ----
+   Oltalardan daha pahalıdır; tek seferde birden çok balık yakalar.
+   Para (fiyat) arttıkça BEKLEME SÜRESİ AZALIR, BALIK SAYISI ARTAR.
+   En iyi sahip olunan ağ otomatik kullanılır; olta dayanıklılığı yine
+   mevcut sistemle işler. Ağın balık sayısı kadar balık mini oyunda
+   ekranda sağdan sola yüzer. */
+const NETS = [
+  { name:'Küçük Ağ',  price:14000,  wait:12, fish:2, desc:'İki balık birden yakalar.' },
+  { name:'Orta Ağ',   price:24000,  wait:10, fish:3, desc:'Üç balık birden yakalar.' },
+  { name:'Büyük Ağ',  price:40000,  wait:8,  fish:4, desc:'Dört balık birden yakalar.' },
+  { name:'Dev Ağ',    price:65000,  wait:6,  fish:5, desc:'Beş balık birden yakalar.' },
+  { name:'Efsane Ağ', price:100000, wait:4,  fish:6, desc:'Altı balık birden yakalar.' }
+];
 // ---- KÜREKLER (hazine kazma) — fiyat ↑, barı doldurma gücü ↑ ----
 const PADDLES = [
   { name:'Tahta Kürek',  price:0,     fill:0.030, col:0xb98a4a, desc:'Başlangıç küreği — en zayıf kazma gücü' },
@@ -5104,7 +5163,7 @@ const UPGRADES = {
   prop:  { name:'Pervane',   max:3, prices:[900,2000,4200],  desc:'Hız +%8/seviye; pervane kanat sayısı artar ve döner.' },
   brake: { name:'Fren Sistemi', max:3, prices:[1500,3400,7000], desc:'Durdurma mesafesini kısaltır; her seviyede daha hızlı yavaşlar ve durur.' },
   turbo: { name:'Turbo',     max:3, prices:[3500,8000,16000], desc:'Shift ile +%30 hız: Lv1 5 sn · Lv2 10 sn · Lv3 20 sn (sonra bekleme).' },
-  radar: { name:'Radar / Menzil', max:3, prices:[2000,4800,9500], desc:'Radar anteni ekler; +250 görüş menzili ve seviye kadar liman/hazine rotası çizer (R ile aç/kapa).' },
+  radar: { name:'Radar / Menzil', max:3, prices:[2000,4800,9500], desc:'Görüş menzilini +250 artırır; seviye kadar liman/hazine rotası çizer (R ile aç/kapa). Gemiye ek model takmaz.' },
   lucky: { name:'Şans Tılsımı',  max:3, prices:[2500,6000,12000], desc:'Nadir balık yakalama şansını her seviyede 1 kademe artırır.' },
   hull:  { name:'Gövde Güçlendirme', max:3, prices:[1600,3600,7600], desc:'Maks. gövde +30 ve alınan gövde hasarı -%12 (seviye başına).' },
   auto:  { name:'Otopilot Kontrol Ünitesi', max:3, prices:[4000,9000,18000], desc:'Oto seyir menzili: Lv1 900 m · Lv2 1800 m · Lv3 tüm harita. Rota noktası: Lv1 1 · Lv2 3 · Lv3 sınırsız.' },
@@ -5120,7 +5179,6 @@ const ITEMS = [
   { id:'tmap',     name:'Hazine Haritası', price:1800, desc:'Haritada X işareti gösterir; ulaşınca Mistik sandık verir.', consumable:true },
   // ---- YENİ / GÜNCEL EŞYALAR ----
   { id:'sonar',        name:'Sonar',            price:3200, desc:'Radar yükseltmesi gerekir; en yakın balık sürüsüne rota çizer (V aç/kapa).' },
-  { id:'goldhook',     name:'Altın Kanca',      price:5200, desc:'Yakalanan balıkların satış değerini +%25 artırır.' },
   { id:'plating',      name:'Takviye Plakaları',price:4200, desc:'Maksimum gövde dayanıklılığını +20 artırır.' },
   { id:'merchantseal', name:'Tüccar Mührü',     price:3000, desc:'Limanlarda satış fiyatlarını +%15 artırır.' },
   { id:'repairkit',    name:'Tamir Takımı',     price:1800, desc:'Limanlarda tamir ücretini %30 düşürür.' }
@@ -5128,11 +5186,12 @@ const ITEMS = [
 
 let owned = new Set([0]);            // sahip olunan gemiler
 const ownedR = [true, false, false, false, false];
+const ownedN = NETS.map(() => false);   // sahip olunan balık ağları
 let rodDur = RODS.map(r => r.dur);
 const ownedP = [true, false, false, false, false, false];   // sahip olunan kürekler
 const upg = { engine:0, prop:0, brake:0, turbo:0, radar:0, lucky:0, hull:0, auto:0, crane:0, fishmaster:0, salvage:0 };
 const items = { lantern:false, map:false,
-  sonar:false, goldhook:false,
+  sonar:false,
   plating:false, merchantseal:false, repairkit:false };
 // Mobil arayüz için sahiplik bilgisi (yalnız satın alınan tuşlar görünsün)
 window.__mobileFlags = function () { return { map: !!items.map, turbo: (upg.turbo || 0) > 0, sonar: !!items.sonar }; };
@@ -5482,12 +5541,10 @@ const stats = { fish:0, treasure:0, chest:0, ore:0, sold:0, paddle:0, workerDeli
 let level = 1, xp = 0;
 const LEVEL_MAX = 40;
 const xpNeeded = l => 100 + (l - 1) * 60;
-const ach = {};                              // kazanılan başarımlar (id → true)
 const UNLOCKS = [
   { lv:3,  id:'item:sonar',        name:'Sonar',             desc:'Eşyalar mağazasında Sonar satışa açılır' },
   { lv:4,  id:'item:fanus',        name:'Fanus',             desc:'Eşyalar mağazasında Fanus satışa açılır' },
   { lv:5,  id:'upg:turbo',         name:'Turbo Yükseltmesi', desc:'Gemi Yükseltmeleri → Turbo açılır' },
-  { lv:6,  id:'item:goldhook',     name:'Altın Kanca',       desc:'Eşyalar mağazasında Altın Kanca açılır' },
   { lv:8,  id:'item:merchantseal', name:'Tüccar Mührü',      desc:'Eşyalar mağazasında Tüccar Mührü açılır' },
   { lv:10, id:'shop:war',          name:'Savaş Gemileri',    desc:'Gemi mağazasında savaş gemileri açılır' }
 ];
@@ -5531,6 +5588,9 @@ function xpFloat(n) {
 // Turbo artık PASİF hız değil: Shift ile süreli boost (Boost süresi aşağıda)
 const speedMul = () => (1 + 0.12*upg.engine + 0.08*upg.prop) * (1 - Math.min(0.25, cargo.length * 0.012));
 function curRodIdx() { for (let i = RODS.length-1; i >= 0; i--) if (ownedR[i] && rodDur[i] > 0) return i; return -1; }
+// En iyi sahip olunan balık ağı otomatik kullanılır (-1 = ağ yok)
+function curNetIdx() { for (let i = NETS.length - 1; i >= 0; i--) if (ownedN[i]) return i; return -1; }
+function curNet() { const i = curNetIdx(); return i >= 0 ? NETS[i] : null; }
 // En iyi sahip olunan kürek otomatik kullanılır
 function curPaddleIdx() { for (let i = PADDLES.length-1; i >= 0; i--) if (ownedP[i]) return i; return 0; }
 
@@ -5544,7 +5604,7 @@ function collectSave() {
   return {
     // Sandbox'ta da kaydedilir: saklanan değer sonsuz para değil, gerçek kasa (moneyBS).
     money: sandbox ? moneyBS : money,
-    ownedS:[...owned], ownedR:[...ownedR], rodDur:[...rodDur], ownedP:[...ownedP], upg:{...upg}, items:{...items},
+    ownedS:[...owned], ownedR:[...ownedR], rodDur:[...rodDur], ownedP:[...ownedP], ownedN:[...ownedN], upg:{...upg}, items:{...items},
     bait, inv:[...inv], stats:{...stats}, quests:{...quests},
     ownedSpray: [...ownedSprayers],
     ownedFurn: [...ownedFurnaces],
@@ -5567,7 +5627,7 @@ function collectSave() {
     harborEvent: harborEvent ? { ...harborEvent } : null,
     career: { stage: career.stage | 0 },
     collSets: { ...collSets },
-    level, xp, ach: { ...ach },
+    level, xp,
     workers: workers.map(w => ({
       id:w.id, tier:w.tier, name:w.name, shipIdx:w.shipIdx, x:w.x, z:w.z, th:w.th, state:w.state, t:w.t,
       fromId:w.fromId, toId:w.toId, job:w.job ? { ...w.job } : null,
@@ -5635,6 +5695,7 @@ function loadFrom(d) {
   money = d.money ?? 500;
   owned = new Set(d.ownedS ?? [0]);
   if (d.ownedR) for (let i = 0; i < RODS.length; i++) ownedR[i] = !!d.ownedR[i];
+  for (let i = 0; i < NETS.length; i++) ownedN[i] = !!(d.ownedN && d.ownedN[i]);
   rodDur = RODS.map((r, i) => (d.rodDur && isFinite(d.rodDur[i])) ? +d.rodDur[i] : r.dur);
   if (d.ownedP) for (let i = 0; i < ownedP.length; i++) ownedP[i] = !!d.ownedP[i];
   Object.assign(upg, d.upg || {});
@@ -5652,8 +5713,6 @@ function loadFrom(d) {
     : Math.floor((stats.fish | 0) / 50) * 50;
   level = (typeof d.level === 'number') ? clamp(d.level | 0, 1, LEVEL_MAX) : 1;
   xp = (typeof d.xp === 'number') ? Math.max(0, d.xp | 0) : 0;
-  Object.keys(ach).forEach(k => delete ach[k]);
-  if (d.ach && typeof d.ach === 'object') for (const k in d.ach) if (d.ach[k]) ach[k] = true;
   if (d.quests) Object.assign(quests, d.quests);
   activeQuest = d.activeQuest ?? null;
   activeQuestBase = d.activeQuestBase ?? 0;
@@ -5720,7 +5779,7 @@ function loadFrom(d) {
   muted = !!d.muted; everStarted = !!d.everStarted;
   if (d.wxName && WEATHER[d.wxName]) { wxName = d.wxName; tgt = { ...WEATHER[d.wxName] }; cur = { ...WEATHER[d.wxName] }; }
   if (d.pos) { ship.x = d.pos.x; ship.z = d.pos.z; ship.th = d.pos.th; }
-  boostT = 0; boostCd = 0;
+  boostT = 0; boostCd = 0; boostFillArmed = false;
   // İşçi kaptanlar: modelleri yeniden kur, rota durumunu geri yükle
   clearWorkerModels();
   workers = Array.isArray(d.workers) ? d.workers.filter(w => w && WORKER_TIERS[w.tier]).map(w => ({
@@ -5856,6 +5915,7 @@ function resetRun() {
   owned = new Set([0]);
   for (let i = 0; i < RODS.length; i++) ownedR[i] = i === 0;
   rodDur = RODS.map(r => r.dur);
+  for (let i = 0; i < NETS.length; i++) ownedN[i] = false;
   for (let i = 0; i < PADDLES.length; i++) ownedP[i] = i === 0;
   ownedSprayers = [true, false, false, false, false];
   ownedFurnaces = [true, false, false, false, false];
@@ -5872,9 +5932,9 @@ function resetRun() {
   Object.keys(quests).forEach(k => delete quests[k]);
   questIdx = 0; activeQuest = null; activeQuestBase = 0; pendingQuestReward = null;
   score = 0; everStarted = false;
-  level = 1; xp = 0; Object.keys(ach).forEach(k => delete ach[k]);
+  level = 1; xp = 0;
   sharkPity = 0;
-  boostT = 0; boostCd = 0;
+  boostT = 0; boostCd = 0; boostFillArmed = false;
   tod = 10; wxName = 'clear'; tgt = { ...WEATHER.clear }; cur = { ...WEATHER.clear };
   if (miniG) { miniG = null; $('fishGame').classList.remove('open'); }
   if (digG) { digG = null; $('digGame').classList.remove('open'); }
@@ -6109,6 +6169,7 @@ function applyUpgrades() {
   shipHull[ship.idx] = { hull: ship.hull };
   const _baseDg = SETTINGS.dist === 'near' ? 900 : SETTINGS.dist === 'far' ? 2800 : 1700;
   RENDER_DIST = _baseDg + (upg.radar || 0) * 250;   // radar yükseltmesi görüş menzilini artırır
+  if (SETTINGS.profile === 'ultraperf') RENDER_DIST = Math.min(RENDER_DIST, 360 + (upg.radar || 0) * 50);   // Ultra Performans: kısa menzil
   if (m.upgG) m.group.remove(m.upgG);
   const g = new THREE.Group(), dY = m.dY || 1, L = m.L;
   m.props = m.baseProps ? m.baseProps.slice() : [];   // gemiye özel dönen parçalar (çark, ağ makarası) korunur
@@ -6163,14 +6224,7 @@ function applyUpgrades() {
     g.add(mbox(0.24, pH * 1.15, 0.3, plate, 0, y - 0.05, -L * 0.47));   // kıç takviyesi
     g.add(mbox((m.B || 4) * 0.96, 0.14, 0.28, trim, 0, y + pH * 0.5, L * 0.5));
   }
-  if (upg.radar > 0) {
-    // Radar / menzil yükseltmesi: direk + dönen bar-çanak anten (seviyeye göre büyür)
-    const rp = (m.radar && m.radar.position) ? m.radar.position : { x: 0, y: dY + 2.6, z: -L * 0.15 };
-    const unit = buildRadarUnit(0.7 + upg.radar * 0.3);
-    unit.position.set(rp.x, rp.y, rp.z);
-    if (unit.userData.spin) m.props.push(unit.userData.spin);   // anten Y ekseninde sürekli döner
-    g.add(unit);
-  }
+  /* Radar yükseltmesi artık gemide görsel anten çizmez (yalnız menzil/rota etkisi). */
   m.upgG = g; m.group.add(g);
   if (items.lantern && !m.spot) {
     // Fener: önü ve denizi aydınlatan güçlü spot ışığı (görünür huzme modeli yok)
@@ -6288,12 +6342,13 @@ const MG = [
   { fw:0.15, gw:0.21, spd:1.40 }
 ];
 let miniG = null, lastCastRod = -1, mgHold = false;
-function rollFish(quality) {
-  const r = curRodIdx(), rod = RODS[r];
-  lastCastRod = r;
-  rodDur[r]--; if (bait > 0) bait--;
+/* Saf rulo: balık türü seçer (dayanıklılık/yem tüketmez). Ağ ile ek balıklar
+   ve normal atış aynı fonksiyonu kullanır. */
+function rollFishSpecies(quality, rodOverride) {
+  const r = lastCastRod >= 0 ? lastCastRod : curRodIdx();
+  const rod = rodOverride || RODS[clamp(r, 0, RODS.length - 1)] || RODS[0];
   const q = clamp(quality || 0, 0, 1);
-  const t0 = LUCK_TBL[clamp(rod.luck + (upg.lucky || 0), 0, LUCK_TBL.length - 1)];
+  const t0 = LUCK_TBL[clamp((rod.luck || 0) + (upg.lucky || 0), 0, LUCK_TBL.length - 1)];
   // Bölge profili: her bölge farklı nadirlik dağılımı sunar
   const rm = regionAt(ship.x, ship.z).tier;
   const tbl = [(t0[0] + (1-q)*10) * rm[0], (t0[1] + q*5) * rm[1], (t0[2] + q*12) * rm[2], (t0[3] + q*18) * rm[3]];
@@ -6303,13 +6358,20 @@ function rollFish(quality) {
   const pool = FISH.filter(f => f.r === tier && !f.special);   // özel türler (köpek balığı) normal ruloda çıkmaz
   return pool[(Math.random()*pool.length)|0] || FISH[0];
 }
+function rollFish(quality) {
+  const r = curRodIdx(), rod = RODS[r];
+  lastCastRod = r;
+  rodDur[r]--; if (bait > 0) bait--;
+  return rollFishSpecies(quality, rod);
+}
 function startMini(f, q) {
   const p = MG[f.r];
   const type = (Math.random()*3)|0;
   let fw = p.fw, gw = p.gw, spd = p.spd;
   if (type === 2) { fw = 0.075; gw = Math.max(0.26, 0.40 - f.r*0.03); spd = 0.40 + f.r*0.12; }
   miniG = { f, type, q:(q || 0), fw, gw, spd, fp:(type === 2 ? 0.5 : 0.5 - p.fw/2), gp:rnd(0.05, 0.6),
-            prog:(type === 0 ? 0.35 : 0), t:0, wT:0, wV:spd, hits:0, need:3, mash:0, click:false };
+            prog:(type === 0 ? 0.35 : 0), t:0, wT:0, wV:spd, hits:0, need:3, mash:0, click:false,
+            netIdx: curNetIdx() };   // sahip olunan en iyi ağ (yoksa -1)
   // ZORLUK: balığın DEĞERİ + nadirliği arttıkça "mash" (hızlı tıkla) ve "timing" (vurgu) zorlaşır.
   // Tip 0 (basılı tut) ve köpek balığı hariç — onlar olduğu gibi kalır.
   const dv = clamp((f.value || 0) / 1400, 0, 1) * 0.65 + (f.r || 0) / 3 * 0.35;
@@ -6346,17 +6408,32 @@ function endMini(win) {
   if (!miniG) return;
   if (!win) fishCombo = 0;
   if (win) {
-    const mul = (miniG.type === 1 ? 1.2 : miniG.type === 2 ? 1.35 : 1.1) * (0.9 + 0.35*(miniG.q || 0)) * FISH_VALUE_MUL * (items.goldhook ? 1.25 : 1);
+    const mul = (miniG.type === 1 ? 1.2 : miniG.type === 2 ? 1.35 : 1.1) * (0.9 + 0.35*(miniG.q || 0)) * FISH_VALUE_MUL;
     fishCombo++;
     const comboMul = 1 + Math.min(0.6, (fishCombo - 1) * 0.06);   // seri bonusu (en fazla +%60)
-    inv.push({ t:'fish', name:miniG.f.name, value: Math.round(miniG.f.value * mul * comboMul), fresh: gameHours() });
-    stats.fish = (stats.fish || 0) + 1;
-    addSideXp(6 + (miniG.f.r || 0) * 5);                      // balık XP (görev dışı: azaltıldı)
-    caught[miniG.f.name] = (caught[miniG.f.name] || 0) + 1;   // balık defteri
-    tourneyCatch();                                           // günlük balık turnuvası
+    // BALIK AĞI: tek seferde birden çok balık (fiyat ↑ → balık sayısı ↑)
+    const ni = (typeof miniG.netIdx === 'number') ? miniG.netIdx : curNetIdx();
+    const net = ni >= 0 ? NETS[clamp(ni, 0, NETS.length - 1)] : null;
+    const catchN = net ? Math.max(1, net.fish | 0) : 1;
+    const got = [];
+    for (let ci = 0; ci < catchN; ci++) {
+      const ff = ci === 0 ? miniG.f : rollFishSpecies(miniG.q || 0);
+      const val = Math.round((ff.value || 0) * mul * comboMul);
+      inv.push({ t:'fish', name:ff.name, value: val, fresh: gameHours() });
+      stats.fish = (stats.fish || 0) + 1;
+      addSideXp(6 + (ff.r || 0) * 5);                         // balık XP (görev dışı: azaltıldı)
+      caught[ff.name] = (caught[ff.name] || 0) + 1;           // balık defteri
+      tourneyCatch();                                         // günlük balık turnuvası
+      got.push(ff.name);
+    }
     checkAchievements();
     beep();
-    toast('🎣 ' + miniG.f.name + ' yakalandı! (' + fmt(miniG.f.value) + ' ₺' + (fishCombo > 1 ? ' · 🔥 Seri ×' + fishCombo : '') + ' — limanda sat)');
+    if (catchN > 1) {
+      toast('🥅 ' + net.name + ' ile ' + catchN + ' balık yakalandı: ' + got.join(', ')
+        + (fishCombo > 1 ? ' · 🔥 Seri ×' + fishCombo : '') + ' — limanda sat');
+    } else {
+      toast('🎣 ' + miniG.f.name + ' yakalandı! (' + fmt(miniG.f.value) + ' ₺' + (fishCombo > 1 ? ' · 🔥 Seri ×' + fishCombo : '') + ' — limanda sat)');
+    }
   } else toast('💨 Balık kaçtı…');
   const r = lastCastRod;
   if (r >= 0 && ownedR[r] && rodDur[r] <= 0) {
@@ -6647,7 +6724,7 @@ function startSharkGame(rod, quality) {
       toast('💔 Olta köpek balığına dayanamadı — KIRILDI! Yeni olta almalısın');
     }
     try { saveGame(); } catch (_) {}
-    try { if (curSub === 'Olta Mağazası') openSub('Olta Mağazası', true); } catch (_) {}
+    try { if (curSub === 'Olta/Ağ Mağazası' || curSub === 'Olta Mağazası') openSub('Olta/Ağ Mağazası', true); } catch (_) {}
     try { updateActionBar(); } catch (_) {}
     try { queueKrakenCheck(); } catch (_) {}    // köpek balığı avı da Kraken sayacını besler
   };
@@ -7110,46 +7187,7 @@ function updateKraken(dt) {
   }
   krDraw();
 }
-/* ---- TEST / DEBUG KANCASI (yalnız çağrıldığında çalışır; oyun akışını değiştirmez) ----
-   Tarayıcı konsolundan Kraken'i hızlı denemek için:
-     __kraken.start()      → bossu hemen başlat (giriş animasyonuyla; ~2.4 sn sonra halka gelir)
-     __kraken.start(true)  → giriş animasyonunu ATLA, doğrudan halka/oynanış
-     __kraken.fish(50)     → stats.fish = 50 yapıp "her 50 balıkta tetiklenir" mantığını dener
-     __kraken.win()        → aktif savaşı anında kazan (10.000 ₺ ödül testi)
-     __kraken.lose()       → aktif savaşı anında kaybet
-     __kraken.close()      → bossu kapat
-     __kraken.state        → aktif boss durumu (yoksa null)
-   NOT: Önce "Oyuna Başla" ile denize açılmış olmak en sağlıklı sonucu verir. */
-window.__kraken = {
-  start(skipEntry) {
-    try {
-      if (krakenActive) { console.warn('Kraken zaten aktif.'); return krakenActive; }
-      startKrakenBoss();
-      if (skipEntry && krakenActive) {                     // girişi atla
-        const k = krakenActive;
-        k.t = 2.4;
-        if (k.model) k.model.position.y = 0;
-        if (k.overlay) k.overlay.classList.add('play');
-        const sub = k.overlay && k.overlay.querySelector('#krSub'); if (sub) sub.textContent = 'İbreyi beyaz alanda durdur!';
-        krRoundStart(1);
-      }
-      return krakenActive;
-    } catch (e) { console.error(e); }
-  },
-  fish(n) {
-    try {
-      stats.fish = Math.max(0, (n | 0) || 50);
-      krakenThreshold = Math.floor(stats.fish / 50) * 50 - 50;   // eşiği geçmiş gibi davran
-      checkKraken();
-      return stats.fish;
-    } catch (e) { console.error(e); }
-  },
-  win()  { try { krakenEnd(true); } catch (e) { console.error(e); } },
-  lose() { try { krakenEnd(false); } catch (e) { console.error(e); } },
-  close() { try { krakenClose(); } catch (e) { console.error(e); } },
-  tick(dt) { try { updateKraken(dt == null ? 0.05 : dt); } catch (e) { console.error(e); } },   // test: kare adımı
-  get state() { return krakenActive; }
-};
+/* (Kraken konsol hile kancaları kaldırıldı.) */
 function doCast(quality) {
   if (krakenActive) return;                 // Kraken savaşı sırasında balık tutma durur
   const r = curRodIdx();
@@ -7165,7 +7203,10 @@ function doCast(quality) {
     return;
   }
   ensureFishingGfx();
-  fishing = { t:0, need: RODS[r].time * (bait > 0 ? 0.6 : 1), bobber, line:fline, q:quality };
+  // BALIK AĞI: sahip olunan en iyi ağ bekleme süresini belirler (fiyat ↑ → bekleme ↓, balık sayısı ↑)
+  const net = curNet();
+  const baseWait = net ? net.wait : RODS[r].time;
+  fishing = { t:0, need: baseWait * (bait > 0 ? 0.6 : 1), bobber, line:fline, q:quality, net: net ? curNetIdx() : -1 };
   bobber.visible = fline.visible = true;
 }
 $('castGame').addEventListener('mousedown', e => { e.preventDefault(); lockCast(); });
@@ -7956,6 +7997,31 @@ function renderRods(body) {
     });
     body.appendChild(div);
   });
+  /* ---- OLTALARDAN SONRA ÇİZGİ + "Balık Ağları" BÖLÜMÜ ---- */
+  const sep = document.createElement('div'); sep.className = 'shop-divider';
+  sep.innerHTML = '<span>Balık Ağları</span>';
+  body.appendChild(sep);
+  const curN = curNetIdx();
+  NETS.forEach((n, i) => {
+    const own = ownedN[i], cur = curN === i;
+    const div = document.createElement('div'); div.className = 'shop-row';
+    if (menuSel && menuSel.kind === 'net' && menuSel.i === i) div.classList.add('sel');
+    div.innerHTML = `<img class="shop-photo" alt=""><div><div class="s-name">${n.name}${cur ? ' <span class="shop-badge">★ kullanımda</span>' : ''}</div>
+      <div class="s-sub">⏱ ${n.wait} sn bekleme · 🐟 ${n.fish} balık · ${own ? 'Sahipsin' : fmt(n.price) + ' ₺'}</div>
+      <div class="s-sub">${n.desc}</div></div>`;
+    lazyPhoto(div.querySelector('.shop-photo'), 'net' + i, () => buildNetModel(i));
+    div.addEventListener('click', () => {
+      menuSel = { kind:'net', i };
+      showPreview(buildNetModel(i));
+      body.querySelectorAll('.shop-row').forEach(x => x.classList.remove('sel'));
+      div.classList.add('sel');
+      updateActionBar();
+    });
+    body.appendChild(div);
+  });
+  const noteN = document.createElement('div'); noteN.className = 'shop-coming';
+  noteN.textContent = 'Ağlar aynı anda birden çok balık yakalar. Fiyat arttıkça bekleme süresi kısalır, balık sayısı artar. En iyi sahip olduğun ağ otomatik kullanılır.';
+  body.appendChild(noteN);
 }
 function renderPaddles(body) {
   const curP = curPaddleIdx();
@@ -8419,33 +8485,15 @@ function updateHunt(dt) {
   else if (hunt.t >= hunt.need) { const g = prestigeGain(hunt.got * 250); money += g; updateMoney(); toast('⌛ Süre bitti! → +' + fmt(g) + ' TL'); clearMode(); }
 }
 /* ============================================================
-   BAŞARIMLAR (geri getirildi) — her başarım XP + bildirim verir
+   İLERLEME KONTROLÜ — (Başarımlar kaldırıldı)
+   Eski çağrılar bozulmasın diye checkAchievements adı korunur; yalnız
+   sözleşme / acil iş / kariyer / koleksiyon ilerlemesini günceller.
 ============================================================ */
-const ACHIEVEMENTS = [
-  { id:'a_fish1',   name:'İlk Av',          desc:'İlk balığını yakala',           test:()=>(stats.fish||0)>=1,        xp:30 },
-  { id:'a_fish25',  name:'Balıkçı',         desc:'25 balık yakala',               test:()=>(stats.fish||0)>=25,       xp:120 },
-  { id:'a_tre3',    name:'Defineci',        desc:'3 hazine topla',                test:()=>(stats.treasure||0)>=3,    xp:80 },
-  { id:'a_chest5',  name:'Sandık Meraklısı',desc:'5 sandık aç',                   test:()=>(stats.chest||0)>=5,       xp:90 },
-  { id:'a_ore10',   name:'Madenci',         desc:'10 maden çıkar',                test:()=>(stats.ore||0)>=10,        xp:90 },
-  { id:'a_sold25',  name:'Tüccar',          desc:'25 eşya sat',                   test:()=>(stats.sold||0)>=25,       xp:100 },
-  { id:'a_cargo10', name:'Kargocu',         desc:'10 kargo teslim et',            test:()=>(cargoDelivered||0)>=10,   xp:140 },
-  { id:'a_tour1',   name:'Turnuva Şampiyonu',desc:'Bir balık turnuvası kazan',    test:()=>(stats.tourneyWins||0)>=1, xp:120 },
-  { id:'a_ship3',   name:'Filo',            desc:'3 gemiye sahip ol',             test:()=>owned.size>=3,             xp:120 },
-  { id:'a_lv5',     name:'Deniz Kurdu',     desc:'5. seviyeye ulaş',              test:()=>level>=5,                  xp:150 },
-  { id:'a_lv10',    name:'Efsane Kaptan',   desc:'10. seviyeye ulaş',             test:()=>level>=10,                 xp:250 },
-  { id:'a_allreg',  name:'Kaşif',           desc:'Tüm bölgeleri keşfet (4)',      test:()=>regionsSeen.size>=REGIONS.length, xp:200 }
-];
 let _achBusy = false;
 function checkAchievements() {
   if (_achBusy) return;
   _achBusy = true;
   try {
-    for (const a of ACHIEVEMENTS) {
-      if (ach[a.id]) continue;
-      let ok = false; try { ok = !!a.test(); } catch (_) {}
-      if (ok) { ach[a.id] = true; toast('🏅 Başarım: ' + a.name + ' — ' + a.desc, 'success', 'sistem'); addSideXp(a.xp || 25); }
-    }
-    // v5: sözleşme / acil iş / kariyer / koleksiyon ilerlemesi
     updateContract(); updateHarborEvent(); updateCareer(); checkCollections();
   } finally { _achBusy = false; }
 }
@@ -8455,7 +8503,7 @@ function checkAchievements() {
 const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 'high', fps: false,
   fpsCap: 60,          // kare hızı sınırı (0 = sınırsız) → yüksek Hz ekranlarda CPU tasarrufu
   // ---- Grafik profili & kendi kendini optimize eden katman ----
-  profile: 'custom',   // 'custom' | 'ultra' | 'performance' | 'integrated' (ilk açılışta donanıma göre atanır)
+  profile: 'custom',   // 'custom' | 'ultra' | 'high' | 'balanced' | 'performance' | 'integrated' | 'ultraperf' (Ultra Performans)
   dynRes: false,       // dinamik çözünürlük — HİÇBİR kalite profili bunu zorlamaz; yalnız kullanıcı açarsa devreye girer
   perfPanel: false,    // ayrıntılı performans paneli (varsayılan kapalı)
   // ---- Ses Seviyeleri (Ayarlar > Ses Ayarları) ----
@@ -8524,6 +8572,13 @@ function detectHardware() {
    NOT: Dahili GPU profili düşük görsel kalite DEMEK DEĞİLDİR — mid kalite + tüm atmosfer
    efektleri açık kalır; yalnız gereksiz GPU/CPU yükü azaltılır. */
 const GFX_PROFILES = {
+  /* ULTRA PERFORMANS: sırf FPS için — grafikler en düşük seviyede, render mesafesi çok kısa,
+     post-processing/gölge/PBR/yansıma/efektler kapalı, çözünürlük ölçeği 50%. */
+  ultraperf:   { quality:'low',  scale:0.5, aa:false, water:'low', dist:'near', modelDetail:false,
+                 atmoSunMoon:true, atmoLensFlare:false, atmoGodRays:false, atmoBloom:false, atmoEye:false, atmoOcean:false, atmoQuality:'low',
+                 advLight:false, ao:'off', ssr:'off', envRefl:false, contact:false, advShadow:false, shadow:512,
+                 texQuality:'low', normalMaps:false, roughMaps:false, aniso:1, pbr:false,
+                 seaQ:'low', seaRefl:false, seaFoam:false, seaShore:false, seaCaustic:false, waveDetail:'low', seaWake:false, seaEnv:false, grade:false, wetFX:false, smaa:false },
   ultra:       { quality:'high', scale:1,   aa:true,  water:'high', dist:'far',
                  atmoSunMoon:true, atmoLensFlare:true, atmoGodRays:true, atmoBloom:true, atmoEye:true, atmoOcean:true, atmoQuality:'ultra',
                  advLight:true, ao:'ultra', ssr:'ultra', envRefl:true, contact:true, advShadow:true, shadow:4096,
@@ -8579,9 +8634,13 @@ function _applyPixelRatio() {
   DYN.pending = Math.max(0.4, DYN.basePR * (SETTINGS.dynRes === true ? DYN.factor : 1));
 }
 function _commitPixelRatio() {
-  const target = DYN.pending;
-  if (!target) return;
+  // Hedef: bekleyen değer (varsa) yoksa temel çözünürlük × dinamik faktör.
+  let target = DYN.pending || Math.max(0.4, DYN.basePR * (SETTINGS.dynRes === true ? DYN.factor : 1));
   DYN.pending = 0;
+  // Harita / mini oyun açıkken (arkaplan şeffaf) çözünürlük düşürülür (render kalitesi ↓).
+  if (RPERF.transparent) target = Math.max(0.35, target * 0.7);
+  // Menüdeyken (GUI akıcı kalsın) çözünürlük hafif düşürülür (FPS ↑).
+  else if (RPERF.menuFar) target = Math.max(0.4, target * 0.78);
   try {
     if (Math.abs(target - renderer.getPixelRatio()) < 1e-4) { DYN.applied = target; return; }   // değişmedi → dokunma
     renderer.setPixelRatio(target);
@@ -8698,7 +8757,8 @@ function applySettings() {
   if (SETTINGS.aa !== _aaApplied) { rebuildRenderer(SETTINGS.aa); return; }
   const q = SETTINGS.quality;
   // Düşük / Performans / Dahili GPU → PBR ve ağır doku haritaları KAPALI (performans)
-  const perfMode = (SETTINGS.profile === 'performance' || SETTINGS.profile === 'integrated');
+  const ultraPerf = (SETTINGS.profile === 'ultraperf');
+  const perfMode = (SETTINGS.profile === 'performance' || SETTINGS.profile === 'integrated' || ultraPerf);
   const lowQ = perfMode || q === 'low' || q === 'mid';
   // 0) PBR doku motoru: kalite + harita anahtarları (düşük modda PBR/normal/roughness kapalı)
   try {
@@ -8758,6 +8818,7 @@ function applySettings() {
   else if (sq === 'ultra') setWaterGeo(140, 208);
   else setWaterGeo(114, 168);
   if (perfMode) setWaterGeo(84, 118);               // performans/dahili: hafif deniz örgüsü
+  if (ultraPerf) { setWaterGeo(48, 72); GFX.rain = 420; GFX.wakeRate = 0.18; }   // Ultra Performans: en hafif deniz/efekt
   // Dalga katmanı sayısı (JS fizik + shader uWaveN AYNI olmalı → gemi doğru sallanır)
   const wq = (q === 'low') ? 'low' : sq;
   waveCount = waveCountForQuality(wq);
@@ -8770,6 +8831,7 @@ function applySettings() {
   RENDER_DIST += (upg.radar || 0) * 250;            // Radar yükseltmesi gerçekten menzil katar
   if (q === 'low') RENDER_DIST = Math.min(RENDER_DIST, 950 + (upg.radar || 0) * 250);
   if (perfMode) RENDER_DIST = Math.min(RENDER_DIST, 1500 + (upg.radar || 0) * 250);
+  if (ultraPerf) RENDER_DIST = Math.min(RENDER_DIST, 360 + (upg.radar || 0) * 50);   // Ultra Performans: çok kısa görüş menzili
   scene.fog.density = SETTINGS.dist === 'near' ? 0.0018 : SETTINGS.dist === 'far' ? 0.0009 : 0.0012;
   if (q === 'low') scene.fog.density = Math.max(scene.fog.density, 0.0016);
   // Okyanus yüzeyi, sisin tamamen örttüğü mesafeye kadar çizilir (görünür kenar yok).
@@ -8981,7 +9043,7 @@ function renderSettingsMenu(body) {
    Solda yalnız "genel" ayarlar (profil, donanıma göre optimize, kalite,
    çözünürlük, AA). Ayrıntılı ayarlar kategorilere ayrıldı; kategoriye
    basınca sağa doğru detay paneli açılır. Seçili kategori hatırlanır. */
-let _gfxCat = null;
+let _gfxCat = 'deniz';   // varsayılan kategori: sağ detay paneli ASLA boş kalmaz
 const GFX_CAT_DEFS = [
   { id: 'deniz', ico: '🌊', name: 'Deniz & Dalga' },
   { id: 'isik',  ico: '💡', name: 'Işık & Gölge' },
@@ -9077,7 +9139,8 @@ function renderSettingsGfx(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
   const ms = $('menuSub');
   if (ms) ms.classList.add('gfx-settings');
-  if (ms && !_gfxCat) ms.classList.remove('gfx-open');
+  // Sağ detay paneli her zaman dolu kalsın: geçersiz/boş kategori → ilk kategoriye düş.
+  if (!_gfxCat || !GFX_CAT_DEFS.some(c => c.id === _gfxCat)) _gfxCat = GFX_CAT_DEFS[0].id;
   const wasOpen = !!(ms && ms.classList.contains('gfx-open'));
   const redraw = () => renderSettingsGfx(body);
   setBackBtn(body, 'Ayarlar');
@@ -9089,9 +9152,9 @@ function renderSettingsGfx(body) {
   // --- GENEL AYARLAR (tek bakışta anlaşılır) ---
   const _pk = (SETTINGS.profile === 'ultra') ? 'ultra' : (SETTINGS.profile === 'high') ? 'high'
     : (SETTINGS.profile === 'balanced') ? 'balanced' : (SETTINGS.profile === 'performance') ? 'performance'
-    : (SETTINGS.profile === 'integrated') ? 'integrated' : 'custom';
+    : (SETTINGS.profile === 'integrated') ? 'integrated' : (SETTINGS.profile === 'ultraperf') ? 'ultraperf' : 'custom';
   setOptRow(left, 'Kalite Profili',
-    [['performance','Performans'],['balanced','Dengeli'],['high','Yüksek'],['ultra','Ultra'],['integrated','Dahili GPU'],['custom','Özel']],
+    [['ultraperf','Ultra Performans'],['performance','Performans'],['balanced','Dengeli'],['high','Yüksek'],['ultra','Ultra'],['integrated','Dahili GPU'],['custom','Özel']],
     _pk, v => { applyGfxProfile(v); }, redraw);
   const autoBtn = document.createElement('button'); autoBtn.type = 'button'; autoBtn.className = 'menu-btn set-link';
   autoBtn.textContent = '🔍 Donanıma Göre Optimize Et';
@@ -9120,7 +9183,7 @@ function renderSettingsGfx(body) {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'gfx-cat' + (_gfxCat === c.id ? ' sel' : '');
     b.innerHTML = '<span class="ci">' + c.ico + '</span><span class="cn">' + c.name + '</span><span class="cv">›</span>';
-    b.addEventListener('click', () => { _gfxCat = (_gfxCat === c.id) ? null : c.id; renderSettingsGfx(body); });
+    b.addEventListener('click', () => { _gfxCat = c.id; renderSettingsGfx(body); });
     cats.appendChild(b);
   });
   left.appendChild(cats);
@@ -9137,7 +9200,7 @@ function renderSettingsGfx(body) {
     ti.innerHTML = '<span>' + cat.ico + '</span>' + cat.name;
     const cl = document.createElement('button'); cl.type = 'button'; cl.className = 'gfx-close';
     cl.textContent = '✕'; cl.title = 'Paneli kapat';
-    cl.addEventListener('click', () => { _gfxCat = null; renderSettingsGfx(body); });
+    cl.addEventListener('click', () => { _gfxCat = GFX_CAT_DEFS[0].id; renderSettingsGfx(body); });
     dh.append(ti, cl); det.appendChild(dh);
     const db = document.createElement('div'); db.className = 'gfx-detail-body';
     _gfxFillDetail(cat.id, db, redraw);
@@ -9342,9 +9405,12 @@ function renderBoardTab(host) {
 
 function renderCaptain(body) {
   menuSel = null; clearPreview(); body.innerHTML = '';
+  // (Başarımlar kaldırıldı · Kariyer sekmesi Seviye içine alındı)
+  const VALID_TABS = ['level', 'quests', 'book', 'prestige', 'board'];
+  if (VALID_TABS.indexOf(captainTab) < 0) captainTab = 'level';
   const tabs = document.createElement('div'); tabs.className = 'cap-tabs';
-  [['level','Seviye'], ['ach','Başarımlar'], ['quests','Görevler'],
-   ['career','Kariyer'], ['prestige','Prestij'], ['board','Liderlik']].forEach(([id, label]) => {
+  [['level','Seviye'], ['quests','Görevler'],
+   ['book','Balık Defteri'], ['prestige','Prestij'], ['board','Liderlik']].forEach(([id, label]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'cap-tab' + (captainTab === id ? ' sel' : '');
     b.textContent = label;
@@ -9357,7 +9423,7 @@ function renderCaptain(body) {
   body.appendChild(host);
 
   if (captainTab === 'quests') { renderQuests(host); return; }   // görevler artık bu sekmelerin içinde
-  if (captainTab === 'career') { renderCareerTab(host); return; }
+  if (captainTab === 'book') { renderFishBook(host); return; }    // Balık Defteri — Kaptanlık kategorisi
   if (captainTab === 'prestige') { Prestige.renderScreen(host); const bb = $('buyBtn'); if (bb) bb.style.display = 'none'; updateActionBar(); return; }
   if (captainTab === 'board') { renderBoardTab(host); return; }
 
@@ -9369,39 +9435,24 @@ function renderCaptain(body) {
     <div class="cr-d" style="margin-top:6px">${xp} / ${need} XP · sonraki seviyeye ${Math.max(0, need - xp)} XP</div></div>`;
   host.appendChild(hero);
 
-  if (captainTab === 'level') {
-    const h1 = document.createElement('div'); h1.className = 'shop-head';
-    h1.innerHTML = '<span>🔓 Kilit Açmalar</span><span>Seviye ile açılır</span>';
-    host.appendChild(h1);
-    const rows = document.createElement('div'); rows.className = 'cap-rows';
-    UNLOCKS.forEach(u => {
-      const r = document.createElement('div');
-      const ok = level >= u.lv;
-      r.className = 'cap-row ' + (ok ? 'ok' : 'locked');
-      r.innerHTML = `<span class="cr-lv">${ok ? '✔ AÇIK' : 'Lv ' + u.lv}</span>`
-        + `<span class="cr-n">${esc(u.name)}<div class="cr-d">${esc(u.desc)}</div></span>`;
-      rows.appendChild(r);
-    });
-    host.appendChild(rows);
-  } else {
-    const h2 = document.createElement('div'); h2.className = 'shop-head';
-    const got = ACHIEVEMENTS.filter(a => ach[a.id]).length;
-    h2.innerHTML = `<span>🏅 Başarımlar</span><span>${got} / ${ACHIEVEMENTS.length}</span>`;
-    host.appendChild(h2);
-    const ar = document.createElement('div'); ar.className = 'cap-rows';
-    ACHIEVEMENTS.forEach(a => {
-      const r = document.createElement('div');
-      const ok = !!ach[a.id];
-      r.className = 'cap-row ' + (ok ? 'ok' : 'locked');
-      r.innerHTML = `<span class="cr-lv">${ok ? '🏅' : '🔒'}</span>`
-        + `<span class="cr-n">${esc(a.name)}<div class="cr-d">${esc(a.desc)} · +${a.xp} XP</div></span>`;
-      ar.appendChild(r);
-    });
-    host.appendChild(ar);
-  }
+  // SEVİYE sekmesi: kilit açmalar + altında KARİYER içeriği
+  const h1 = document.createElement('div'); h1.className = 'shop-head';
+  h1.innerHTML = '<span>🔓 Kilit Açmalar</span><span>Seviye ile açılır</span>';
+  host.appendChild(h1);
+  const rows = document.createElement('div'); rows.className = 'cap-rows';
+  UNLOCKS.forEach(u => {
+    const r = document.createElement('div');
+    const ok = level >= u.lv;
+    r.className = 'cap-row ' + (ok ? 'ok' : 'locked');
+    r.innerHTML = `<span class="cr-lv">${ok ? '✔ AÇIK' : 'Lv ' + u.lv}</span>`
+      + `<span class="cr-n">${esc(u.name)}<div class="cr-d">${esc(u.desc)}</div></span>`;
+    rows.appendChild(r);
+  });
+  host.appendChild(rows);
+  renderCareerTab(host);   // 🎖️ Kariyer içeriği Seviye'nin altında
 
   const note = document.createElement('div'); note.className = 'shop-coming';
-  note.textContent = 'XP kazan: balık tut, hazine topla, kargo teslim et, görev ve başarım tamamla.';
+  note.textContent = 'XP kazan: balık tut, hazine topla, kargo teslim et ve görevleri tamamla.';
   host.appendChild(note);
   const bb = $('buyBtn'); if (bb) bb.style.display = 'none';
   updateActionBar();
@@ -9541,22 +9592,19 @@ const QUESTS = [
   { id:'q8',  diff:'Orta',  title:'Tüccar',              desc:'15 eşya sat', kind:'sold', need:15, reward:2000 },
   { id:'q9',  diff:'Orta',  title:'Balıkçı',             desc:'10 balık yakala', kind:'fish', need:10, reward:2200 },
   { id:'q10', diff:'Zor',   title:'Madenci',             desc:'30 maden çıkar', kind:'ore', need:30, reward:3000 },
-  { id:'q11', diff:'Zor',   title:'Altın Dokunuş',       desc:'Mağazadan Altın Kanca satın al', kind:'itemBuy', target:'goldhook', need:1, reward:3500 },
+  { id:'q11', diff:'Zor',   title:'Altın Dokunuş',       desc:'Mağazadan Sonar satın al', kind:'itemBuy', target:'sonar', need:1, reward:3500 },
   { id:'q12', diff:'Zor',   title:'Ticaret Gemisi',      desc:'Mağazadan Yük Gemisi satın al', kind:'shipBuy', shipIdx:2, need:1, reward:6000 },
   { id:'q13', diff:'Zor',   title:'Define Avcısı',       desc:'12 hazine topla', kind:'treasure', need:12, reward:5500 },
   { id:'q14', diff:'Zor',   title:'Deniz Kurdu',         desc:'25 balık yakala', kind:'fish', need:25, reward:6000 },
   { id:'q15', diff:'Ekstra Zor', title:'Mavi Ateş',      desc:'Bir Safir bul (sandık/varil)', kind:'oreFind', target:'Safir', need:1, reward:8000 },
   { id:'q16', diff:'Ekstra Zor', title:'Sandık Ustası',  desc:'10 sandık aç', kind:'chest', need:10, reward:9000 },
-  { id:'q17', diff:'Ekstra Zor', title:'Okyanus Efsanesi', desc:'120 balık yakala', kind:'fish', need:120, reward:20000 },
   // ---- YENİ GÖREV ZİNCİRİ (korsan yok) ----
   { id:'q18', diff:'Kolay', title:'Ağ At', desc:'5 balık yakala', kind:'fish', need:5, reward:700, xp:40 },
-  { id:'q19', diff:'Kolay', title:'Kıyı Kaşifi', desc:'2 bölge keşfet', kind:'explore', need:2, reward:900, xp:50 },
   { id:'q20', diff:'Kolay', title:'İlk Teslimat', desc:'1 kargo paketi teslim et', kind:'deliver', need:1, reward:1000, xp:60 },
   { id:'q21', diff:'Orta', title:'Balıkçı Ustası', desc:'15 balık yakala', kind:'fish', need:15, reward:2600, xp:80 },
   { id:'q22', diff:'Orta', title:'Turnuva Şampiyonu', desc:'Günlük balık turnuvasını kazan', kind:'tourney', need:1, reward:2400, xp:90 },
   { id:'q23', diff:'Orta', title:'Define Sandığı', desc:'5 hazine topla', kind:'treasure', need:5, reward:2200, xp:80 },
   { id:'q24', diff:'Orta', title:'Maden Topla', desc:'5 maden çıkar', kind:'ore', need:5, reward:2000, xp:70 },
-  { id:'q25', diff:'Orta', title:'Körfez Kaptanı', desc:'3 bölge keşfet', kind:'explore', need:3, reward:2600, xp:90 },
   { id:'q26', diff:'Orta', title:'Filo Kur', desc:'3 gemiye sahip ol', kind:'shipCount', need:3, reward:3000, xp:100 },
   { id:'q27', diff:'Orta', title:'Kürek Ustası', desc:'2 kürek satın al', kind:'paddle', need:2, reward:2400, xp:80 },
   { id:'q28', diff:'Zor', title:'Pazarlıkçı', desc:'40 eşya sat', kind:'sold', need:40, reward:4200, xp:130 },
@@ -9565,11 +9613,8 @@ const QUESTS = [
   { id:'q31', diff:'Zor', title:'Koleksiyoncu', desc:'10 farklı balık türü yakala', kind:'fishSpecies', need:10, reward:5200, xp:150 },
   { id:'q32', diff:'Zor', title:'Hazine Avcısı', desc:'15 hazine topla', kind:'treasure', need:15, reward:6500, xp:170 },
   { id:'q33', diff:'Zor', title:'Maden Kralı', desc:'20 maden çıkar', kind:'ore', need:20, reward:6000, xp:170 },
-  { id:'q34', diff:'Zor', title:'Denizci', desc:'4 bölge keşfet', kind:'explore', need:4, reward:5000, xp:150 },
   { id:'q35', diff:'Zor', title:'Kargo Baronu', desc:'25 kargo paketi teslim et', kind:'deliver', need:25, reward:12000, xp:240 },
   { id:'q36', diff:'Zor', title:'Yüzen Servet', desc:'25 balık yakala', kind:'fish', need:25, reward:7000, xp:180 },
-  { id:'q37', diff:'Ekstra Zor', title:'Limanlar Fatihi', desc:'Tüm bölgeleri keşfet (4)', kind:'explore', need:4, reward:14000, xp:300 },
-  { id:'q38', diff:'Ekstra Zor', title:'Altın Balıkçı', desc:'60 balık yakala', kind:'fish', need:60, reward:15000, xp:320 },
   { id:'q39', diff:'Ekstra Zor', title:'Köpek Balığı Avcısı', desc:'Bir Köpek Balığı yakala', kind:'fishFind', target:'Köpek Balığı', need:1, reward:12000, xp:300 },
   { id:'q40', diff:'Ekstra Zor', title:'Efsane Kaptan', desc:'10. seviyeye ulaş', kind:'level', need:10, reward:20000, xp:400 },
   { id:'q41', diff:'Ekstra Zor', title:'Sandık Kralı', desc:'20 sandık aç', kind:'chest', need:20, reward:18000, xp:350 },
@@ -9729,6 +9774,7 @@ function invPhoto(type, name, q) {
   // "Cannot read properties of undefined (reading 'len')" hatası veriyordu.
   if (type === 'fish' && name === 'Kraken') return getPhoto('fish:Kraken', () => makeKrakenModel());   // Kraken avı kartı
   if (type === 'fish') return getPhoto('fish:' + name, () => buildFishModel(FISH.find(f => f.name === name) || null));
+  if (type === 'dish') return getPhoto('dish:' + name, () => buildDishModel(name));                   // restoran yemeği
   if (type === 'ore')  return getPhoto('ore:' + name,  () => buildOreModel(ORES.find(o => o.name === name) || null));
   if (type === 'ingot') return getPhoto('ingot:' + name, () => buildIngotModel(INGOT_BY_NAME.get(name) || null));
   if (type === 'barrel') return getPhoto('barrel', () => makeBarrel());
@@ -9761,11 +9807,13 @@ function renderInventory(board) {
   menuSel = null; clearPreview();
   board.innerHTML = '';
   const fishL = inv.filter(x => x.t === 'fish');
+  const dishL = inv.filter(x => x.t === 'dish');
   const oreL  = inv.filter(x => x.t === 'ore');
   const ingL  = inv.filter(x => x.t === 'ingot');
   const trL   = inv.filter(x => x.t === 'treasure');
   const barL  = inv.filter(x => x.t === 'barrel');
-  const val = fishL.reduce((s, x) => s + (x.value || 0), 0) + oreL.reduce((s, x) => s + (x.value || 0), 0)
+  const val = fishL.reduce((s, x) => s + (x.value || 0), 0) + dishL.reduce((s, x) => s + (x.value || 0), 0)
+    + oreL.reduce((s, x) => s + (x.value || 0), 0)
     + ingL.reduce((s, x) => s + (x.value || 0), 0);
 
   const wrap = document.createElement('div'); wrap.className = 'invx';
@@ -9798,7 +9846,7 @@ function renderInventory(board) {
       groups.forEach(g => {
         const card = document.createElement('div'); card.className = 'icard';
         const qq = clamp(g.q, 0, 3);
-        const sub = kind === 'fish' ? '🐟 Balık' : kind === 'ore' ? '⛏️ Maden'
+        const sub = kind === 'fish' ? '🐟 Balık' : kind === 'dish' ? '🍽️ Restoran Yemeği' : kind === 'ore' ? '⛏️ Maden'
           : kind === 'ingot' ? '🔥 Külçe' : kind === 'barrel' ? '🛢️ Varil'
           : (g.name === 'Gemi Hazinesi' ? '🚢 Gemi Hazinesi'
             : g.name === 'Olta Hazinesi' ? '🎣 Olta Hazinesi'
@@ -9822,6 +9870,7 @@ function renderInventory(board) {
             if (g.name === 'Kraken') showPreview(makeKrakenModel());          // Kraken kartı: 3D model
             else { const f = FISH.find(x => x.name === g.name); if (f) showPreview(buildFishModel(f)); }
           }
+          else if (kind === 'dish') showPreview(buildDishModel(g.name));
           else if (kind === 'ore') { const o = ORES.find(x => x.name === g.name); if (o) showPreview(buildOreModel(o)); }
           else if (kind === 'ingot') { const dd = INGOT_BY_NAME.get(g.name); if (dd) showPreview(buildIngotModel(dd)); }
           else if (kind === 'barrel') showPreview(makeBarrel());
@@ -9850,6 +9899,7 @@ function renderInventory(board) {
   };
 
   groupSec(fishL, 'fish', '🐟', 'Balıklar');
+  groupSec(dishL, 'dish', '🍽️', 'Restoran Yemekleri');
   groupSec(barL, 'barrel', '🛢️', 'Variller');
   groupSec(trL, 'treasure', '📦', 'Hazineler');
 
@@ -10176,6 +10226,7 @@ window.__exportCardPhotos = (opts = {}) => {
   if (!opts.objectsOnly) builders.forEach((_, i) => { shot(prefix + i, () => cloneNoLights(getModel(i).group)); });
   if (opts.shipsOnly) return out;
   RODS.forEach((_, i) => { shot(ok('rod' + i), () => buildRodModel(i)); });
+  NETS.forEach((_, i) => { shot(ok('net' + i), () => buildNetModel(i)); });                              // balık ağları
   PADDLES.forEach((_, i) => { shot(ok('paddle' + i), () => buildPaddleModel(i)); });
   Object.keys(UPGRADES).forEach(k => { shot(ok('upg' + k), () => buildUpgModel(k)); });
   ITEMS.forEach(it => { shot(ok('item' + it.id), () => buildItemModel(it.id)); });
@@ -11157,6 +11208,162 @@ const FURNACES = [
 let ownedFurnaces = [true, false, false, false, false];
 function curFurnaceIdx() { for (let i = FURNACES.length - 1; i >= 0; i--) if (ownedFurnaces[i]) return i; return 0; }
 function curFurnace() { return FURNACES[curFurnaceIdx()] || FURNACES[0]; }
+
+/* ============================================================
+   RESTORAN — BALIK PİŞİRME VERİSİ + 3D MODELLER
+   ------------------------------------------------------------
+   Atölyedeki "Restoran" sekmesi: tezgâhta taze balığı
+     yıka → pullarını temizle → şekline göre dilimle → kendi fırınında pişir.
+   Çok pişerse yanar (−%60), az pişerse (−%40) fiyat düşer.
+   Güzel pişen yemek limanda satılır. Yalnız TAZE balıklar pişirilebilir.
+   Balık modeli durgundur (animasyon oynatılmaz); Astra GLB balık kullanılır.
+   ============================================================ */
+const DISH_MUL = 2.0;                 // mükemmel pişmiş yemeğin balık değerine katkısı
+const DISH_QUALITY = {
+  perfect: { key:'perfect', label:'Mükemmel',  prefix:'Izgara',    mul:1.0, col:'#5ff0b4', ico:'🍽️' },
+  under:   { key:'under',   label:'Az Pişmiş', prefix:'Az Pişmiş', mul:0.6, col:'#ffd24a', ico:'🍳' },
+  burned:  { key:'burned',  label:'Yanmış',    prefix:'Yanmış',    mul:0.4, col:'#ff8a8a', ico:'🔥' }
+};
+const DISH_STEPS = ['Yıkama', 'Pulları Temizle', 'Dilimle', 'Pişir'];
+function dishNameFor(fishName, q) { return ((DISH_QUALITY[q] || DISH_QUALITY.perfect).prefix) + ' ' + fishName; }
+function fishNameFromDish(name) { return String(name || '').replace(/^(Izgara|Az Pişmiş|Yanmış)\s+/, ''); }
+function dishQualityFromName(name) {
+  const s = String(name || '');
+  if (s.indexOf('Yanmış ') === 0) return 'burned';
+  if (s.indexOf('Az Pişmiş ') === 0) return 'under';
+  return 'perfect';
+}
+function dishValueFor(baseValue, q) {
+  const b = Math.max(1, Math.round((+baseValue || 0) * DISH_MUL));
+  return Math.max(1, Math.round(b * ((DISH_QUALITY[q] || DISH_QUALITY.perfect).mul)));
+}
+/* Envanterdeki TAZE balıklar (isim bazında gruplu) */
+function freshFishEntries() {
+  const map = new Map();
+  for (const it of inv) {
+    if (!it || it.t !== 'fish') continue;
+    if (freshMul(it) < 1) continue;         // SADECE TAZE balıklar pişirilebilir
+    const e = map.get(it.name) || { name: it.name, count: 0, value: it.value || 0 };
+    e.count++; if ((it.value || 0) > e.value) e.value = it.value || 0;
+    map.set(it.name, e);
+  }
+  return [...map.values()].sort((a, b) => b.value - a.value);
+}
+/* ---- 3D: durgun balık modeli (Astra GLB balık veya prosedürel yedek) ---- */
+function buildRawDishFish(def) {
+  const d = def || { name:'?', col:0x9fb8c8, len:0.8 };
+  const L = clamp(d.len || 0.8, 0.55, 2.4);
+  const col = new THREE.Color(d.col != null ? d.col : 0x9fb8c8);
+  const g = new THREE.Group();
+  const mat = withTexture(new THREE.MeshStandardMaterial({ color: d.col != null ? d.col : 0x9fb8c8, roughness:0.3, metalness:0.5,
+    emissive: col.clone().multiplyScalar(0.08) }), 'scale', 3, 3);
+  const finMat = new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color(0x0a0f14), 0.25), roughness:0.45, metalness:0.2, side:THREE.DoubleSide });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 26, 18), mat);
+  body.scale.set(0.42 * L, 0.74 * L, 1.42 * L); g.add(body);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.34 * L, 0.62 * L, 3), finMat);
+  tail.geometry.rotateX(Math.PI / 2); tail.scale.set(0.12, 1, 1); tail.position.set(0, 0, -1.42 * L); g.add(tail);
+  const dors = new THREE.Mesh(new THREE.ConeGeometry(0.22 * L, 0.44 * L, 3), finMat);
+  dors.scale.set(0.14, 1, 1); dors.position.set(0, 0.7 * L, -0.05 * L); g.add(dors);
+  [-1, 1].forEach(s => {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.16 * L, 0.32 * L, 3), finMat);
+    fin.scale.set(1, 1, 0.13); fin.position.set(s * 0.36 * L, -0.18 * L, 0.26 * L); fin.rotation.z = s * 1.15; g.add(fin);
+  });
+  const eyeW = M(0xf8fafc, 0.2), eyeB = M(0x0b0e12, 0.25);
+  [-1, 1].forEach(s => {
+    g.add(msph(0.085 * L + 0.012, eyeW, s * 0.30 * L, 0.12 * L, 0.72 * L));
+    g.add(msph(0.045 * L + 0.008, eyeB, s * 0.34 * L, 0.12 * L, 0.80 * L));
+  });
+  g.userData.astraFish = false;
+  return g;
+}
+function buildDishFishModel(def, opt) {
+  const d = def || { name:'?', col:0x9fb8c8, len:0.8 };
+  const o = opt || {};
+  let m = null;
+  try { if (typeof GLB === 'object' && GLB && GLB.objFish) m = GLB.objFish(d); } catch (_) { m = null; }
+  if (!m) m = buildRawDishFish(d);
+  const wrap = new THREE.Group();
+  wrap.add(m);
+  wrap.userData.astraFish = !!m.userData.astraFish;
+  if (o.tint) tintDishFish(wrap, o.tint);
+  return wrap;
+}
+/* Balığı pişirme derecesine göre renklendirir (materyaller klonlanır → şablon bozulmaz). */
+function tintDishFish(root, quality) {
+  const q = quality || 'perfect';
+  const target = new THREE.Color(q === 'burned' ? 0x241a14 : q === 'under' ? 0xf2e6d8 : 0xb5732e);
+  const mix = q === 'burned' ? 0.85 : q === 'under' ? 0.25 : 0.55;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const arr = Array.isArray(o.material) ? o.material : [o.material];
+    const out = arr.map((m) => {
+      const c = m.clone();
+      if (c.color) c.color.lerp(target, mix);
+      c.roughness = Math.min(1, (c.roughness == null ? 0.5 : c.roughness) + (q === 'burned' ? 0.35 : 0.15));
+      return c;
+    });
+    o.material = Array.isArray(o.material) ? out : out[0];
+  });
+}
+/* Envanter / liman vitrini / fotoğraf için tabakta servis edilmiş yemek modeli */
+function buildDishModel(name) {
+  const q = dishQualityFromName(name);
+  const fishName = fishNameFromDish(name);
+  const def = FISH.find(f => f.name === fishName) || { name: fishName || 'Balık', col: 0x9fb8c8, len: 0.9 };
+  const g = new THREE.Group();
+  const plateMat = withTexture(M(0xe9eef2, 0.35, 0.15), 'marble', 2, 2);
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.25, 0.16, 34), plateMat);
+  plate.position.y = -0.55; g.add(plate);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.09, 10, 40), M(0xcbd6de, 0.3, 0.4));
+  rim.rotation.x = Math.PI / 2; rim.position.y = -0.46; g.add(rim);
+  const fish = buildDishFishModel(def, { tint: q });
+  try {
+    fish.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(fish);
+    const sz = bb.getSize(new THREE.Vector3());
+    const mx = Math.max(sz.x, sz.y, sz.z) || 1;
+    fish.scale.multiplyScalar(2.1 / mx);
+  } catch (_) {}
+  fish.position.y = -0.36; g.add(fish);
+  const lemon = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.11, 8, 20, Math.PI), M(0xffe066, 0.5, 0.05));
+  lemon.rotation.x = Math.PI / 2; lemon.rotation.z = 0.5; lemon.position.set(0.95, -0.42, 0.78); g.add(lemon);
+  const qc = q === 'burned' ? 0x6b5a4e : q === 'under' ? 0xbfd8e8 : 0xffc65a;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.78, 40), new THREE.MeshBasicMaterial({ color: qc, transparent: true, opacity: 0.22,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = -0.7; g.add(ring);
+  g.traverse(o => { if (o.isMesh && !o.userData.__glbShared) { o.castShadow = false; o.receiveShadow = false; } });
+  return g;
+}
+/* Restoran panelindeki 3D tezgâh görseli (kart fotoğrafı) */
+function buildRestaurantCounterModel() {
+  const g = new THREE.Group();
+  const wood = withTexture(M(0x6a4a28, 0.85, 0.05), 'plank', 2, 2);
+  const steel = withTexture(M(0x9aa4ad, 0.35, 0.8), 'metal', 2, 2);
+  const board = withTexture(M(0xc9a06a, 0.8, 0.05), 'wood', 2, 1);
+  g.add(mbox(5.6, 0.35, 2.4, wood, 0, 0.9, 0));               // tezgâh tablası
+  [[-2.4, -0.9], [2.4, -0.9], [-2.4, 0.9], [2.4, 0.9]].forEach(([x, z]) => g.add(mbox(0.34, 0.9, 0.34, wood, x, 0.45, z)));
+  g.add(mbox(2.6, 0.12, 1.5, board, -1.0, 1.14, 0));         // kesme tahtası
+  const fish = buildDishFishModel(FISH[3] || { name:'Levrek', col:0xd8dde2, len:0.9 }, {});
+  try {
+    fish.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(fish);
+    const sz = bb.getSize(new THREE.Vector3());
+    fish.scale.multiplyScalar(1.6 / (Math.max(sz.x, sz.y, sz.z) || 1));
+  } catch (_) {}
+  fish.position.set(-1.0, 1.35, 0.05); fish.rotation.y = Math.PI / 2; g.add(fish);
+  const knife = new THREE.Group();
+  knife.add(mbox(0.1, 0.06, 1.1, steel, 0, 0, 0));
+  knife.add(mbox(0.14, 0.12, 0.5, M(0x2b2f36, 0.6, 0.4), 0, 0, -0.75));
+  knife.position.set(0.9, 1.22, 0.25); knife.rotation.y = 0.5; g.add(knife);
+  const oven = new THREE.Group(); oven.position.set(1.9, 0, -0.35);
+  oven.add(mbox(1.25, 1.25, 1.05, withTexture(M(0x4a423a, 0.95, 0.06), 'stone', 2, 2), 0, 1.75, 0));
+  oven.add(mbox(1.1, 0.2, 0.12, M(0x2b2f36, 0.5, 0.8), 0, 1.75, 0.58));
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.44), new THREE.MeshStandardMaterial({ color: 0xff6a1e, emissive: 0xff5a12, emissiveIntensity: 1.5, roughness: 0.6 }));
+  glow.position.set(0, 1.7, 0.47); oven.add(glow); g.add(oven);
+  g.traverse(o => { if (o.isMesh && !o.userData.__glbShared) { o.castShadow = false; o.receiveShadow = false; } });
+  return g;
+}
+
 /* Kayıttan atölye + külçe işçileri verisini güvenli biçimde geri yükler. */
 function loadWorkshopState(d) {
   workshop = { owned: !!(d && d.workshop && d.workshop.owned) };
@@ -12156,13 +12363,13 @@ function harborSellGroup(type, name) {
 }
 function harborSellAll() {
   const I = harborIsland; if (!I) return;
-  const sellables = inv.filter(it => it.t === 'fish' || it.t === 'ore' || it.t === 'ingot');
-  if (!sellables.length) { toast('🎒 Satacak balık/maden/külçe yok'); return; }
+  const sellables = inv.filter(it => it.t === 'fish' || it.t === 'dish' || it.t === 'ore' || it.t === 'ingot');
+  if (!sellables.length) { toast('🎒 Satacak balık/maden/külçe/yemek yok'); return; }
   const finish = () => {
     let n = 0, sum = 0;
     for (let i = inv.length - 1; i >= 0; i--) {
       const it = inv[i];
-      if (it.t !== 'fish' && it.t !== 'ore' && it.t !== 'ingot') continue;
+      if (it.t !== 'fish' && it.t !== 'dish' && it.t !== 'ore' && it.t !== 'ingot') continue;
       sum += harborItemPrice(I, it); n++; inv.splice(i, 1);
     }
     if (!n) return;
@@ -12478,7 +12685,7 @@ function renderHarbor() {
 }
 /* ---- LİMAN ANA EKRANI: hızlı durum özeti ---- */
 function renderHarborHome(body, I) {
-  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore' || x.t === 'ingot');
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'dish' || x.t === 'ore' || x.t === 'ingot');
   const types = new Set(list.map(x => x.t + '|' + x.name)).size;
   const sellValue = list.reduce((s, x) => s + harborItemPrice(I, x), 0);
   const here = cargo.filter(c => c.toId === I.harborId);
@@ -12568,7 +12775,7 @@ function syncHarborHomeStage(I) {
 function syncHarborStage(I) {
   const nameEl = $('harborStageName'), tagEl = $('harborStageTag'), rail = $('harborStageSell');
   if (!rail) return;
-  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore' || x.t === 'ingot');
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'dish' || x.t === 'ore' || x.t === 'ingot');
   // seçim geçersizse ilk öğeyi seç
   if (!harborSel || !list.some(x => x.t === harborSel.t && x.name === harborSel.name)) {
     harborSel = list.length ? { t: list[0].t, name: list[0].name } : null;
@@ -12595,7 +12802,7 @@ function syncHarborStage(I) {
   const tot = unit * n;
   const type = harborSel.t, name = harborSel.name;
   if (nameEl) nameEl.textContent = name;
-  if (tagEl) tagEl.textContent = (type === 'fish' ? '🐟 Balık' : type === 'ingot' ? '🔥 Külçe' : '⛏️ Maden') + ' · 3D vitrin';
+  if (tagEl) tagEl.textContent = (type === 'fish' ? '🐟 Balık' : type === 'dish' ? '🍽️ Restoran Yemeği' : type === 'ingot' ? '🔥 Külçe' : '⛏️ Maden') + ' · 3D vitrin';
   // 3D model
   const selKey = 'item:' + type + ':' + name;
   if (stageModelKey !== selKey) {
@@ -12603,6 +12810,8 @@ function syncHarborStage(I) {
     if (type === 'fish') {
       const f = FISH.find(x => x.name === name);
       if (f) showPreview(buildFishModel(f));
+    } else if (type === 'dish') {
+      showPreview(buildDishModel(name));
     } else if (type === 'ingot') {
       const dd = INGOT_BY_NAME.get(name);
       if (dd) showPreview(buildIngotModel(dd));
@@ -12651,7 +12860,7 @@ function syncHarborStage(I) {
 }
 let stageModelKey = null;
 function renderHarborSell(body, I) {
-  const list = inv.filter(x => x.t === 'fish' || x.t === 'ore' || x.t === 'ingot');
+  const list = inv.filter(x => x.t === 'fish' || x.t === 'dish' || x.t === 'ore' || x.t === 'ingot');
   const wrap = document.createElement('div');
   wrap.className = 'hb-cards';
   if (!list.length) {
@@ -12675,6 +12884,7 @@ function renderHarborSell(body, I) {
   // balıklar ve madenler ayrı bölümlerde
   const sections = [
     { t:'fish', label:'🐟 Balıklar' },
+    { t:'dish', label:'🍽️ Restoran Yemekleri' },
     { t:'ore',  label:'⛏️ Madenler' },
     { t:'ingot', label:'🔥 Külçeler' }
   ];
@@ -13206,6 +13416,45 @@ function buildRodModel(i) {
   }
   return detailedRod(i);
 }
+/* ---- BALIK AĞI 3D MODELİ (Olta/Ağ Mağazası) — seviye yükseldikçe büyür/renklenir ---- */
+function buildNetModel(i) {
+  const idx = clamp(i | 0, 0, NETS.length - 1);
+  const g = new THREE.Group();
+  const wood = withTexture(M(0x6b4a24, 0.85, 0.05), 'wood', 2, 2);
+  const brass = M(0xc9a24a, 0.3, 0.9), dark = M(0x2b3038, 0.5, 0.5), ropeMat = M(0xd9c58a, 0.85, 0.05);
+  const netCol = [0x8fd8ff, 0x7ef0b0, 0xffd24a, 0xff9f45, 0xe7cc99][idx];
+  const bagMat = new THREE.MeshBasicMaterial({ color: netCol, wireframe: true, transparent: true, opacity: 0.8 });
+  const floatMat = new THREE.MeshStandardMaterial({ color: netCol, roughness: 0.35, metalness: 0.25,
+    emissive: new THREE.Color(netCol).multiplyScalar(0.18) });
+  // sap / direk (hafif eğimli)
+  const pole = new THREE.Group(); pole.rotation.z = 0.16;
+  pole.add(mcyl(0.065, 0.075, 2.6, wood, 0, 1.3, 0, 12));
+  pole.add(mcyl(0.09, 0.09, 0.18, dark, 0, 2.55, 0, 12));
+  pole.add(mcyl(0.08, 0.08, 0.14, dark, 0, 0.12, 0, 12));
+  g.add(pole);
+  // çember (halka) + sarkan ağ torbası
+  const hoopG = new THREE.Group(); hoopG.position.set(0.18, 1.95, 0);
+  const R = 0.56 + idx * 0.045;
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(R, 0.055, 10, 34), idx >= 3 ? brass : dark);
+  hoop.rotation.x = Math.PI / 2; hoopG.add(hoop);
+  const bagH = 1.05 + idx * 0.08;
+  const bag = new THREE.Mesh(new THREE.ConeGeometry(R * 0.94, bagH, 16, 6, true), bagMat);
+  bag.rotation.x = Math.PI; bag.position.y = -bagH / 2; hoopG.add(bag);
+  const topRope = new THREE.Mesh(new THREE.TorusGeometry(R * 0.97, 0.028, 8, 30), ropeMat);
+  topRope.rotation.x = Math.PI / 2; topRope.position.y = -0.03; hoopG.add(topRope);
+  const nF = 3 + idx;
+  for (let k = 0; k < nF; k++) {
+    const a = (k / nF) * Math.PI * 2;
+    hoopG.add(msph(0.075, floatMat, Math.cos(a) * R * 1.02, 0.02, Math.sin(a) * R * 1.02));
+  }
+  const weight = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 8, 20), idx >= 3 ? brass : dark);
+  weight.rotation.x = Math.PI / 2; weight.position.y = -bagH - 0.02; hoopG.add(weight);
+  hoopG.add(mcyl(0.03, 0.03, 0.45, ropeMat, -(R * 0.72), 0.2, 0, 8));
+  g.add(hoopG);
+  g.scale.setScalar(0.92 + idx * 0.035);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  return g;
+}
 function buildPaddleModel(i) {
   /* NESNE MODEL MODU: Astra kürek modeli (Tahta→Demir→Altın→Yakut→Zümrüt→Elmas). */
   if (typeof GLB === 'object' && GLB && GLB.objPaddle) {
@@ -13332,7 +13581,7 @@ function buildUpgModel(k) {
   const steel = M(0x8a9099,0.28,0.92), dark = M(0x222a31,0.4,0.5), hull = M(0x2c3e50,0.4,0.55),
         brass = M(0xc9a24a,0.3,0.9), wood = M(0xb9803a,0.4,0.6);
   if (k === 'crane') return buildItemModel('crane');          // Kargo Vinci
-  if (k === 'fishmaster') return buildItemModel('goldhook');  // Balıkçı Ustası
+  if (k === 'fishmaster') return buildItemModel('sonar');  // Balıkçı Ustası
   if (k === 'salvage') return buildItemModel('tmap');          // Hazine Ustası
   if (k === 'brake') { // Fren sistemi: disk + kaliper + pedal
     const discMat = withTexture(M(0x9aa3ab, 0.32, 0.9), 'metal', 2, 2);
@@ -13562,13 +13811,6 @@ function buildItemModel(id) {
     for (let i = 0; i < 3; i++) g.add(mcyl(0.08,0.08,0.08, steel, 0.45, -0.2+i*0.28, 0.54, 12).rotateX(Math.PI/2));
     g.add(mcyl(0.03,0.03,0.6, steel, 0.7, 0.7, -0.2, 6));               // anten
     g.add(msph(0.42, steel, 0, -0.95, 0));                             // sonar domen
-  } else if (id === 'goldhook') {
-    const gold = M(0xe8b64a,0.25,0.95), goldDark = M(0xb98a2a,0.3,0.9);
-    g.add(mcyl(0.05,0.05,1.4, gold, 0, 0.2, 0, 10));                    // sap
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13,0.03,8,20), gold); ring.position.y = 1.05; g.add(ring);
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.5,0.06,10,28,Math.PI*1.35), gold);
-    hook.rotation.z = -0.5; hook.position.set(0.0, -0.35, 0); g.add(hook);
-    const barb = new THREE.Mesh(new THREE.ConeGeometry(0.09,0.24,6), goldDark); barb.position.set(0.42, -0.42, 0); barb.rotation.z = 1.1; g.add(barb);
   } else if (id === 'anchor') {
     const steel = M(0x7a8590,0.35,0.85), dark = M(0x4a545e,0.4,0.8);
     g.add(mcyl(0.06,0.06,1.5, steel, 0, 0.2, 0, 10));                   // beden
@@ -13638,7 +13880,7 @@ function buildItemModel(id) {
 /* ---- action bar ---- */
 function updateActionBar() {
   const kinds = menuSel ? menuSel.kind : null;
-  $('buyBtn').style.display = kinds && ['ship','rod','paddle','upg','item','worker','ingotworker','sprayer','furnace'].includes(kinds) ? 'block' : 'none';
+  $('buyBtn').style.display = kinds && ['ship','rod','net','paddle','upg','item','worker','ingotworker','sprayer','furnace'].includes(kinds) ? 'block' : 'none';
   if (!menuSel) return;
   const b = $('buyBtn');
   if (kinds === 'ship') {
@@ -13651,6 +13893,11 @@ function updateActionBar() {
     if (!ownedR[i]) { b.disabled = false; b.textContent = '🛒 Satın Al — ' + fmt(r.price) + ' ₺'; }
     else if (rodDur[i] <= 0) { b.disabled = false; b.textContent = '🔧 Tamir — ' + fmt(Math.max(100, r.price >> 1)) + ' ₺'; }
     else if (curRodIdx() === i) { b.disabled = true; b.textContent = '✔ Aktif olta'; }
+    else { b.disabled = true; b.textContent = '✔ Sahipsin'; }
+  } else if (kinds === 'net') {
+    const i = menuSel.i, n = NETS[i];
+    if (!ownedN[i]) { b.disabled = false; b.textContent = '🛒 Satın Al — ' + fmt(n.price) + ' ₺'; }
+    else if (curNetIdx() === i) { b.disabled = true; b.textContent = '✔ Aktif ağ'; }
     else { b.disabled = true; b.textContent = '✔ Sahipsin'; }
   } else if (kinds === 'paddle') {
     const i = menuSel.i, p = PADDLES[i];
@@ -13712,7 +13959,7 @@ function refreshShipCards() {
 /* ---- BALIK DEFTERİ (D8) — "Balıklar" ve "Madenler" sekmeleri ----
    Her tür 3D fotoğraflı kart olarak listelenir. Yakalanmayan/keşfedilmeyen
    türler kilitli (❔) görünür. Karta basınca model sağdaki 3D sahnede döner. */
-let fishBookTab = 'fish';
+let fishBookTab = 'fish', fishBookHost = null;
 function fbTab(key, ico, label, got, total) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -13721,7 +13968,7 @@ function fbTab(key, ico, label, got, total) {
   b.addEventListener('click', () => {
     if (fishBookTab === key) return;
     fishBookTab = key; clearPreview();
-    renderFishBook($('subBody'));
+    renderFishBook(fishBookHost || $('subBody'));
   });
   return b;
 }
@@ -13748,6 +13995,7 @@ function fbCard(opts) {
   return card;
 }
 function renderFishBook(body) {
+  fishBookHost = body || null;   // sekme geçişinde aynı kapsayıcıya yeniden çizilir (Kaptanlık içinde kalır)
   body.innerHTML = '';
   const gotF = FISH.filter(f => (caught[f.name] | 0) > 0).length;
   const gotO = ORES.filter(o => (oreSeen[o.name] | 0) > 0).length;
@@ -13788,6 +14036,7 @@ function renderFishBook(body) {
 /* ---- ALT EKRAN BAŞLIK İKONLARI (emoji yerine çizgi ikonlar) ---- */
 const SUB_ICONS = {
   'Gemi Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 15.5h15.6L17.4 20H6.6l-2.4-4.5Z"/><path d="M7.4 15.5V9.2L12 5.4l4.6 3.8v6.3"/><path d="M12 5.4V2.4"/></svg>',
+  'Olta/Ağ Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 19.6 4.4"/><path d="M19.6 4.4v5"/><path d="M17.9 6.1a2.1 2.1 0 1 1 2.9 2.9"/><path d="M6.4 17.6l2 2"/></svg>',
   'Olta Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 19.6 4.4"/><path d="M19.6 4.4v5"/><path d="M17.9 6.1a2.1 2.1 0 1 1 2.9 2.9"/><path d="M6.4 17.6l2 2"/></svg>',
   'Kürek Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5 8 16"/><path d="M3 21l2-2"/><path d="M7.6 14.4 15 7a3.2 3.2 0 0 1 4.5 4.5l-7.4 7.4"/><path d="M13.4 8.6l4.5 4.5"/></svg>',
   'Fısfıs Mağazası':'<svg class="sub-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 9h5v11h-5z"/><path d="M10 9V7h4v2"/><path d="M12 7V4"/><path d="M8 13H5.5"/><path d="M18 6h2.5M18 9h3"/></svg>',
@@ -13839,10 +14088,10 @@ function openSub(name, keepSel) {
   $('subTitle').innerHTML = subTitleHTML(name, label);
   // geniş ekranlar (envanter / görev / dünya) için panel genişletilir
   const ms = $('menuSub');
-  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','GamePass','Envanter','Dünyalar','Ayarlar: Kontroller','Balık Defteri','İşçiler','Gemi İşçileri','Külçe İşçileri','Fısfıs Mağazası','Fırın Mağazası','Kaptanlık'].includes(name));
+  if (ms) ms.classList.toggle('wide', ['Gemi Mağazası','Eşyalar','GamePass','Envanter','Dünyalar','Ayarlar: Kontroller','Balık Defteri','İşçiler','Gemi İşçileri','Külçe İşçileri','Fısfıs Mağazası','Fırın Mağazası','Olta/Ağ Mağazası','Kaptanlık'].includes(name));
   body.innerHTML = '';
   if (name === 'Gemi Mağazası') renderShips(body);
-  else if (name === 'Olta Mağazası') renderRods(body);
+  else if (name === 'Olta/Ağ Mağazası' || name === 'Olta Mağazası') renderRods(body);
   else if (name === 'Kürek Mağazası') renderPaddles(body);
   else if (name === 'Fısfıs Mağazası') renderSprayers(body);
   else if (name === 'Fırın Mağazası') renderFurnaces(body);
@@ -13905,7 +14154,15 @@ $('buyBtn').addEventListener('click', () => {
       toast('🔧 ' + r.name + ' tamir edildi!');
     } else return;
     updateMoney(); saveGame(); updateActionBar();
-    openSub('Olta Mağazası', true);
+    openSub('Olta/Ağ Mağazası', true);
+  } else if (menuSel.kind === 'net') {
+    const i = clamp(menuSel.i | 0, 0, NETS.length - 1), n = NETS[i];
+    if (ownedN[i]) return;
+    if (money < n.price) { moneyWarn(); return; }
+    money -= n.price; ownedN[i] = true;
+    toast('🥅 ' + n.name + ' alındı! Artık aynı anda ' + n.fish + ' balık yakalarsın');
+    updateMoney(); saveGame(); updateActionBar();
+    openSub('Olta/Ağ Mağazası', true);
   } else if (menuSel.kind === 'paddle') {
     const i = menuSel.i, p = PADDLES[i];
     if (ownedP[i]) return;
@@ -14262,7 +14519,7 @@ function buildMoneyModel() {
 /* (başarım kupası modeli kaldırıldı) */
 /* ---- ikonlar & foto yardımcıları ---- */
 const ITEM_ICO = { lantern:'🏮', map:'🗺️', bait:'🪱', fanus:'🐠', tmap:'🧭',
-  sonar:'🔊', goldhook:'🪝', speedtrim:'🎨', plating:'🛡️', merchantseal:'🔖', repairkit:'🧰' };
+  sonar:'🔊', speedtrim:'🎨', plating:'🛡️', merchantseal:'🔖', repairkit:'🧰' };
 function worldPhoto(w) {
   return getPhoto('wthumb:' + w.id + ':' + (w.seed >>> 0), () => buildWorldModel(w.seed));
 }
@@ -14833,6 +15090,7 @@ MP.init({
   showMoneyReceived: (from, amt) => { try { showMoneyReceived(from, amt); } catch (_) {} },
   showAlert: (from, msg, toName, targeted) => { try { showMpAlert(from, msg, toName, targeted); } catch (_) {} },
   hasGamePass: (id) => { try { return GamePass.has(id); } catch (_) { return false; } },
+  inMinigame: () => { try { return !!(miniG || digG || sharkG || krakenActive || castG.active || cutscene || (WS && WS.game)); } catch (_) { return false; } },
   applyWorldState: mpApplyWorldState,
   applyTreasureReset: mpApplyTreasureReset,
   setMirror: (v) => { mpMirror = !!v; },
@@ -15184,6 +15442,8 @@ function updateAtmosphere(dt) {
 function renderAtmosphere() {
   const cv = renderer && renderer.domElement;
   if (!cv || cv.width < 2 || cv.height < 2) return;   // 0 boyutlu tuval → çizim yok (framebuffer hatası önlenir)
+  // ULTRA PERFORMANS: post-processing zinciri TAMAMEN atlanır → doğrudan render (maks. FPS).
+  if (SETTINGS.profile === 'ultraperf') { try { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } catch (_) {} }
   try {
     if (atmo && atmo.composer) { atmo.composer.render(); return; }
     renderer.render(scene, camera);
@@ -15527,6 +15787,16 @@ function animate() {
     if (SETTINGS.fps) updateFPS(dt);
     return;
   }
+  /* ---- KATMAN TABANLI OPTİMİZASYON DURUMU (her kare) ----
+     harbor      : liman açık → ana dünya hiç çizilmez (yalnız 3D önizleme)
+     transparent : harita / balık-sandık mini oyunu → ana dünya çizilmez, tuval şeffaf
+     menuFar     : menü açık → dünya çizilir, uzaklar sisle örtülüp kırpılır */
+  const minigameOverlay = !!(miniG || digG || sharkG || krakenActive || cutscene);
+  RPERF.harbor = !!harborOpen;
+  RPERF.transparent = !!mapOpen || minigameOverlay;
+  RPERF.menuFar = !!menuOpen && !harborOpen && !RPERF.transparent;
+  MENU_RENDER_CAP = RPERF.menuFar ? Math.min(RENDER_DIST, 220) : 0;   // menüde uzaklar HİÇ çizilmez (ağır sis + kısa menzil)
+  try { if (GLB && GLB.group) GLB.group.visible = !RPERF.menuFar; } catch (_) {}   // menüde GLB dekoru HİÇ çizilmez
   _commitPixelRatio();                                 // bekleyen çözünürlük değişimini RENDER ÖNCESİ uygula (siyah kare yok)
   if (renderer.info) renderer.info.reset();            // bu karenin GPU sayaçlarını sıfırla
   const _cpu0 = performance.now();                     // CPU ana-thread süresi ölçümü başlar
@@ -15567,7 +15837,7 @@ water.position.set(camera.position.x, 0, camera.position.z);
     wu.uWind.value.set(Math.cos(windAng), Math.sin(windAng));
     wu.uWindStr.value = clamp(cur.wind / 26, 0, 1);
   }
-  if (!paused) updateOceanEnv(dt);                    // dinamik okyanus yansıması (düşük frekans)
+  if (!paused && !RPERF.harbor && !RPERF.transparent) updateOceanEnv(dt);   // dinamik okyanus yansıması (düşük frekans; gizli katmanlarda atlanır)
   sky.position.copy(camera.position);
   // güneş / ay ışık konumu
   // güneş / ay ışık konumu — GÖLGE TİTREMESİN diye güneş hedefi gölge-texel ızgarasına hizalanır (snap)
@@ -15580,7 +15850,8 @@ water.position.set(camera.position.x, 0, camera.position.z);
     sunLight.target.position.set(sx2, 0, sz2);
     moonLight.position.set(ship.x-sunDir.x*120, -sunDir.y*120, ship.z-sunDir.z*120); moonLight.target.position.set(ship.x,0,ship.z);
     // Her karede tazele (2-karede-bir → gölge zıplayıp titriyordu). Texel-hizalama ile alt-texel kayma yok.
-    if (sunLight && sunLight.shadow) sunLight.shadow.needsUpdate = true;
+    // Menüde gölge haritası YENİDEN ÇİZİLMEZ (GPU tasarrufu → GUI akıcı kalır).
+    if (sunLight && sunLight.shadow) sunLight.shadow.needsUpdate = !RPERF.menuFar;
   }
   if (!paused) updateWake(dt);                        // menüde yeni iz/köpük doğmaz
   if (!paused) updateDamage(dt);                      // gövde hasarı: duman + kıvılcım
@@ -15593,9 +15864,13 @@ water.position.set(camera.position.x, 0, camera.position.z);
      Kamera arkasında kalan nesneler ne çizilir ne de animasyon hesabı yapar. */
   camera.updateMatrixWorld();
   CULL.update();
-  try { if (GLB) GLB.update(dt); } catch (_) {}       // GLB: mesafe LOD + otomatik kalite yönetimi
-  try { if (GLB && GLB.updateObjAnims) GLB.updateObjAnims(dt); } catch (_) {}   // nesne GLB animasyonları (önizleme/dünya)
-  updateIslandLife(dt);                               // ada çevresi kuş/yengeç + mesafeye bağlı LOD
+  // Menüde hiçbir ada çizilmez (ağır sis + kısa menzil zaten uzakları kesiyor; bu kesin garanti).
+  if (RPERF.menuFar) { for (const o of islandObjs) { if (o && o.g) o.g.visible = false; } }
+  if (!RPERF.menuFar) {
+    try { if (GLB) GLB.update(dt); } catch (_) {}       // GLB: mesafe LOD + otomatik kalite yönetimi
+    try { if (GLB && GLB.updateObjAnims) GLB.updateObjAnims(dt); } catch (_) {}   // nesne GLB animasyonları (önizleme/dünya)
+    updateIslandLife(dt);                               // ada çevresi kuş/yengeç + mesafeye bağlı LOD
+  }
   if (!paused) updateTreasures(dt,T);
   for (const o of islandObjs) {
     // nokta ışıklar pahalı: yalnız gece, görünür ve gemiye yakın adalarda açık
@@ -15648,7 +15923,7 @@ water.position.set(camera.position.x, 0, camera.position.z);
       else if (!cutscene.reeling && cutscene.t > 1.15) spinNextReel();
     }
   }
-  if (mapOpen) { mapT += dt; if (mapT > 0.4) { mapT = 0; drawBigMap(); } }
+  if (mapOpen) drawBigMap();   // Büyük harita 60 Hz (her kare) çizilir → akıcı gezinme
   if (repairJob) updateRepair(dt);                    // limanda süreli tamir + çekiç animasyonu
   if (rescueJob) updateRescue(dt);                    // kurtarma: limana götürme bekleme çubuğu
   if (sandbox) updateSandbox(dt);                     // sandbox: doğan modelleri canlı tut
@@ -15660,8 +15935,21 @@ water.position.set(camera.position.x, 0, camera.position.z);
     updateQuestTrack();
     updateNavLine();
   }
-  updateAtmosphere(dt);       // güneş/ay ışınları + lens flare + göz adaptasyonu (uniformlar)
-  renderAtmosphere();         // HDR post-processing zinciri (yoksa güvenli doğrudan render)
+  if (!RPERF.menuFar) updateAtmosphere(dt);       // güneş/ay ışınları + lens flare + göz adaptasyonu (uniformlar)
+  /* ANA DÜNYA RENDER'I:
+     - Liman açıkken ana oyun hiç çizilmez (GPU tasarrufu) → yalnız önizleme çizilir.
+     - Harita / balık-sandık mini oyunu açıkken ana dünya çizilmez; tuval ŞEFFAF
+       temizlenir (arka plan şeffaflaşır) ve çözünürlük düşürülür (render kalitesi ↓).
+     - Menüdeyken post-processing KAPALI; doğrudan düşük maliyetli render + ağır sis
+       + 220 m menzil (uzaklar hiç çizilmez → GUI akıcı kalır).
+     - Diğer durumlarda normal HDR zinciri çalışır. */
+  const worldSkipped = RPERF.harbor || RPERF.transparent;
+  if (!worldSkipped) {
+    if (RPERF.menuFar) { try { renderer.setRenderTarget(null); renderer.render(scene, camera); } catch (_) {} }
+    else renderAtmosphere();       // HDR post-processing zinciri (yoksa güvenli doğrudan render)
+  } else {
+    try { renderer.setRenderTarget(null); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, true); } catch (_) {}
+  }
   // 3D önizleme — AYRI sahne, tam ekran çizilir. Arka plan düzleminin sol kenarı
   // şeffaflaşarak menüye yumuşak geçiş yapar (keskin kesişme olmaz) ve model/platform
   // ekran kenarına kadar serbest kalır.
@@ -15753,7 +16041,7 @@ GLB = {
        hiç indirilmez; gemi GLB'leri (ShipModels) kendi moduna göre talep üzerine gelir. */
     if (this.objectsEnabled) {
       const keys = this.objPreloadKeys();
-      await this.am.preload(keys, { concurrency: 6, onProgress: (p) => this._progress(p) });
+      await this.am.preload(keys, { concurrency: 8, onProgress: (p) => this._progress(p) });
       this._objLoaded = true;
     }
     this._finishUI(false);
@@ -15828,7 +16116,7 @@ setQualityMode(v) {
   },
   _applyShadowForTier(i) {
     if (!sunLight || !sunLight.shadow) return;
-    const perf = SETTINGS.profile === 'performance' || SETTINGS.profile === 'integrated' || SETTINGS.quality === 'low';
+    const perf = SETTINGS.profile === 'performance' || SETTINGS.profile === 'integrated' || SETTINGS.profile === 'ultraperf' || SETTINGS.quality === 'low';
     const want = perf ? 1024 : (i >= 3 ? 4096 : i >= 2 ? 2048 : 1024);
     try {
       if (sunLight.shadow.mapSize.x !== want) {
@@ -16018,7 +16306,7 @@ GLB._INGOTWORKER_SLUG = ['cirak-kulceci', 'usta-kulceci', 'bas-dokumcu'];
 GLB._CHEST_SLUG = ['siradan-sandik', 'nadir-sandik', 'efsanevi-sandik', 'mistik-sandik'];
 GLB._ITEM_SLUG = {
   lantern:'fener', map:'deniz-haritasi', bait:'balik-yemi', fanus:'fanus', tmap:'hazine-haritasi',
-  sonar:'sonar', goldhook:'altin-kanca', plating:'takviye-plakalari', merchantseal:'tuccar-muhru',
+  sonar:'sonar', plating:'takviye-plakalari', merchantseal:'tuccar-muhru',
   repairkit:'tamir-takimi'
 };
 
@@ -17471,7 +17759,8 @@ const LoadingScreen = (() => {
   function paint() {
     if (!root || state.done) return;
     const imgFrac = state.imgTotal ? (state.img / state.imgTotal) : 0;
-    const frac = clamp(state.glb * 0.62 + imgFrac * 0.33 + 0.05, 0, 1);
+    // 3D modeller ana yükleme adımıdır (kart fotoğrafları artık arka planda yüklenir).
+    const frac = clamp(state.glb * 0.94 + imgFrac * 0.01 + 0.05, 0, 1);
     if (bar) bar.style.width = (frac * 100).toFixed(1) + '%';
     if (txt && state.text) txt.textContent = state.text;
   }
@@ -17494,12 +17783,56 @@ const LoadingScreen = (() => {
     if (bar) bar.style.width = '100%';
     if (txt) txt.textContent = 'Hazır!';
     const veil = document.getElementById('mmVeil');
+    const reduce = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } })();
+    const targetEmblem = document.querySelector('#menuMain .mm-emblem');
+    const srcEmblem = root ? root.querySelector('.ls-emblem') : null;
+    // Basit kapanış (animasyon gerekmiyorsa / hedef yoksa)
+    const finishPlain = () => {
+      try { document.body.classList.remove('intro-lock'); } catch (_) {}
+      if (veil) veil.classList.add('go');
+      if (root) {
+        root.classList.add('done');
+        root.style.pointerEvents = 'none';          // geçiş gecikse bile tıklamayı asla engellemez
+        setTimeout(() => { try { root.remove(); } catch (_) {} }, 950);
+      }
+    };
+    if (!root || !srcEmblem || !targetEmblem || reduce) { finishPlain(); return; }
+    /* 1) YÜKLEME LOGOSU → ANA MENÜ LOGOSU: aynı amblem yavaşça uçarak taşınır.
+       Kopya (#lsFly) sabit konumda başlar; hedefin ekran dikdörtgenine geçer.
+       Bu sırada menüdeki logo, yazı ve menüler .intro-lock ile gizlidir. */
+    const sr = srcEmblem.getBoundingClientRect();
+    const tr = targetEmblem.getBoundingClientRect();
+    const fly = document.createElement('div');
+    fly.id = 'lsFly';
+    fly.innerHTML = srcEmblem.outerHTML;
+    fly.style.left = sr.left + 'px'; fly.style.top = sr.top + 'px'; fly.style.width = sr.width + 'px';
+    document.body.appendChild(fly);
+    try { srcEmblem.style.visibility = 'hidden'; } catch (_) {}   // çift logo görünmesin
+    try { void fly.offsetWidth; } catch (_) {}                    // geçişin başlangıç stilini kilitle
+    try { document.body.classList.add('intro-lock'); } catch (_) {}
+    // Yükleme katmanı yumuşakça söner; uçan amblem en üstte kalır.
+    if (root) { root.classList.add('done'); root.style.pointerEvents = 'none'; }
     if (veil) veil.classList.add('go');
-    if (root) {
-      root.classList.add('done');
-      root.style.pointerEvents = 'none';          // geçiş gecikse bile tıklamayı asla engellemez
-      setTimeout(() => { try { root.remove(); } catch (_) {} }, 950);
-    }
+    const durMs = 1050;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try {
+        fly.style.left = tr.left + 'px'; fly.style.top = tr.top + 'px'; fly.style.width = tr.width + 'px';
+      } catch (_) {}
+    }));
+    setTimeout(() => {
+      // 2) Hedefe vardı: uçan kopyayı kaldır, hedef logoyu göster.
+      try { fly.remove(); } catch (_) {}
+      try {
+        document.body.classList.remove('intro-lock');
+        document.body.classList.add('intro-show-title');   // önce oyun yazısı, sonra menüler
+      } catch (_) {}
+      // 3) Logo 90° sağa döner ve geri düzelir.
+      try {
+        targetEmblem.classList.add('intro-spin');
+        setTimeout(() => { try { targetEmblem.classList.remove('intro-spin'); } catch (_) {} }, 1000);
+      } catch (_) {}
+      setTimeout(() => { try { if (root && root.parentNode) root.remove(); } catch (_) {} }, 300);
+    }, durMs + 60);
   }
   return { setText, setGlb, setImg, finish, isDone: () => state.done };
 })();
@@ -17534,20 +17867,27 @@ async function preloadCardPhotos() {
   await Promise.all(Array.from({ length: Math.min(CONC, total) }, worker));
 }
 
-/* Açılış sırası: yazı tipleri → 3D modeller (+ detaylar / dekor) → kart fotoğrafları
-   → son kareler → yükleme ekranı kapanır (mmVeil ışık geçişi başlar). */
+/* Açılış sırası (OPTİMİZE): yazı tipleri ile 3D modeller PARALEL yüklenir →
+   yükleme ekranı hemen kapanır → kart fotoğrafları ARKA PLANDA yüklenir
+   (kritik yolu bloklamaz). Açılış animasyonu: logo menüye uçar, döner, yazı + menü gelir. */
 (async () => {
+  const glbP = (async () => {
+    try { LoadingScreen.setText('🧩 3D modeller hazırlanıyor…'); await GLB.boot(); }
+    catch (e) { try { console.warn('[GLB] boot:', e && e.message); } catch (_) {} }
+  })();
   try {
     LoadingScreen.setText('🔤 Yazı tipleri hazırlanıyor…');
     if (document.fonts && document.fonts.ready) {
-      await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3000))]);   // ağ gecikirse bekleme
+      await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 900))]);   // ağ gecikirse kısa bekleme
     }
   } catch (_) {}
-  try { LoadingScreen.setText('🧩 3D modeller hazırlanıyor…'); await GLB.boot(); }
-  catch (e) { try { console.warn('[GLB] boot:', e && e.message); } catch (_) {} }
-  try { await preloadCardPhotos(); } catch (_) {}
+  try { await glbP; } catch (_) {}
   try { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); } catch (_) {}
   LoadingScreen.finish();
+  // Kart fotoğrafları arka planda (yükleme bitti sayılır — kritik yol DEĞİL).
+  setTimeout(() => { try { preloadCardPhotos().catch(() => {}); } catch (_) {} }, 1200);
+  // PC indirme ekranı: açılış logosu animasyonu bitince göster (Electron'da görünmez).
+  try { if (!IS_ELECTRON) setTimeout(openPcDownload, 2450); } catch (_) {}
 })();
 animate();
 /* GamePass "Hazine Sıfırlama" düğmesi tıklaması */
@@ -17556,6 +17896,52 @@ animate();
     e.preventDefault();
     try { treasureResetByGamePass(); } catch (err) { try { console.warn('[treasureReset]', err); } catch (_) {} }
   });
+}
+/* GamePass "Turbo/Nitro Doldurma": turbo/nitro göstergesine tıklayınca doldurma modu aç/kapa */
+{ const _br = document.getElementById('boostRow');
+  if (_br) _br.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (!GamePass.has('boostfill')) { toast('🔋 Turbo/Nitro Doldurma GamePass\'i gerekli (Mağaza → GamePass)', 'warn', 'sistem'); return; }
+    if ((upg.turbo | 0) <= 0) { toast('⚡ Önce Turbo yükseltmesi gerekli', 'warn', 'sistem'); return; }
+    boostFillArmed = !boostFillArmed;
+    try { uiClick(); } catch (_) {}
+    toast(boostFillArmed ? '🔋 Doldurma AÇIK — gemiyi sürerken Ctrl\'ye art arda bas' : '🔋 Doldurma kapalı');
+  });
+}
+/* ============================================================
+   PC SÜRÜMÜ İNDİRME EKRANI (yalnız tarayıcı)
+   ------------------------------------------------------------
+   Electron (PC) sürümünde ekran ve menüdeki "PC Sürümü İndir"
+   düğmesi hiç görünmez (html.is-electron CSS + IS_ELECTRON kontrolü).
+   Tarayıcıda açılışta bir kez gösterilir; ✕ ile kapatılır. Ana menüdeki
+   düğme ekranı yeniden açar.
+   ============================================================ */
+const IS_ELECTRON = /\bElectron\b/i.test(navigator.userAgent || '') ||
+  (typeof window !== 'undefined' && !!window.__electronApp);
+function openPcDownload() {
+  if (IS_ELECTRON) return;
+  const el = $('pcDownload'); if (!el) return;
+  el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
+}
+function closePcDownload() {
+  const el = $('pcDownload'); if (!el) return;
+  el.classList.remove('open'); el.setAttribute('aria-hidden', 'true');
+}
+{
+  const _pcx = $('pcdlClose'); if (_pcx) _pcx.addEventListener('click', e => { e.preventDefault(); closePcDownload(); });
+  const _pcb = $('menuPcDownload');
+  if (_pcb) {
+    if (IS_ELECTRON) { _pcb.style.display = 'none'; }
+    else _pcb.addEventListener('click', e => { e.preventDefault(); openPcDownload(); });
+  }
+  const _pcd = $('pcDownload');
+  if (_pcd) _pcd.addEventListener('click', e => { if (e.target === _pcd) closePcDownload(); });
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const el = $('pcDownload');
+      if (el && el.classList.contains('open')) { e.preventDefault(); e.stopPropagation(); closePcDownload(); }
+    }
+  }, true);
 }
 // Otomatik kayıt: oyun sırasında 60 sn'de bir. JSON.stringify ana iş parçacığını meşgul
 // etmesin diye boşta (idle) zamanda çalışır → oyun akıcı kalır.
@@ -18219,17 +18605,19 @@ function refreshWorkshopUI() {
     + '<br>Maaşlar gece 00:00\'da ödenir · Külçe = cevherin ×3';
   renderWorkshopShipPanel();
   renderWorkshopIngotPanel();
+  renderWorkshopRestaurantPanel();
   updateWorkshopTabs();
 }
 function updateWorkshopTabs() {
   document.querySelectorAll('#workshop .ws-tab').forEach(b =>
     b.classList.toggle('active', b.dataset.wstab === WS.tab));
-  const ship = $('wsPanelShip'), ing = $('wsPanelIngot');
+  const ship = $('wsPanelShip'), ing = $('wsPanelIngot'), res = $('wsPanelRestaurant');
   if (ship) ship.hidden = WS.tab !== 'ship';
   if (ing) ing.hidden = WS.tab !== 'ingot';
+  if (res) res.hidden = WS.tab !== 'restaurant';
 }
 function setWorkshopTab(tab) {
-  WS.tab = (tab === 'ingot' ? 'ingot' : 'ship');
+  WS.tab = (tab === 'ingot' || tab === 'restaurant') ? tab : 'ship';
   updateWorkshopTabs();
 }
 /* ---------- ATÖLYE: Gemi İşçileri paneli ---------- */
@@ -18619,9 +19007,9 @@ function wsRoomProps() {
 }
 /* ---------- HUD YARDIMCILARI ---------- */
 let wgWarnEl = null;
-function wgSetSteps(active) {
+function wgSetSteps(active, namesOverride) {
   const el = $('wgSteps'); if (!el) return;
-  const names = ['Yıkama', 'Eritme', 'Presleme'];
+  const names = namesOverride || ['Yıkama', 'Eritme', 'Presleme'];
   el.innerHTML = names.map((n, i) => {
     const cls = i < active ? 'done' : (i === active ? 'cur' : '');
     return '<span class="wg-step ' + cls + '"><span class="n">' + (i < active ? '✓' : (i + 1)) + '</span>' + n + '</span>';
@@ -18646,6 +19034,9 @@ function closeOrePicker() {
 }
 function openOrePicker() {
   const pick = $('wsPick'), grid = $('wspGrid'); if (!pick || !grid) return;
+  const ttl = pick.querySelector('.wsp-title'), psub = pick.querySelector('.wsp-sub');
+  if (ttl) ttl.textContent = 'Kendi Külçe Yap';
+  if (psub) psub.innerHTML = 'Envanterinden bir cevher seç. Sırayla <b>yıka</b>, <b>erit</b> ve <b>presle</b> — sonunda saf külçe envanterine eklenir.';
   const cnt = new Map();
   for (const it of inv) { if (it.t !== 'ore') continue; cnt.set(it.name, (cnt.get(it.name) | 0) + 1); }
   const list = [];
@@ -18680,10 +19071,11 @@ function wsExitGame(refund) {
   const g = WS.game;
   if (g) {
     if (refund && g.oreName && !g.completed) giveBackOre(g.oreName);   // iptal → cevher iade
+    if (refund && g.dishFish && !g.completed) inv.push(g.dishFish);    // iptal → balık iade
     if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
   }
   WS.game = null;
-  ['wash', 'smelt', 'press', 'reward'].forEach(wsDisposeScene);
+  ['wash', 'smelt', 'press', 'reward', 'dishWash', 'dishScale', 'dishSlice', 'dishCook', 'dishReward'].forEach(wsDisposeScene);
   const el = $('workshop'); if (el) el.classList.remove('ws-game');
   const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
   const spray = $('wgSpray'); if (spray) spray.style.display = '';
@@ -19369,18 +19761,911 @@ function startRewardStage() {
 }
 function wsFinishCraft() {
   const g = WS.game;
+  const isDish = !!(g && g.dish);
   if (g && !g.completed && g.def) {         // güvenlik ağı: külçe eklenmemişse ekle
     inv.push({ t:'ingot', name:g.def.name, value:g.def.value });
     g.completed = true;
   }
   wsExitGame(false);
-  if (WS.open) { WS.tab = 'ingot'; refreshWorkshopUI(); }
+  if (WS.open) { WS.tab = isDish ? 'restaurant' : 'ingot'; refreshWorkshopUI(); }
   saveGame();
+}
+/* ============================================================
+   RESTORAN — ATÖLYE PANELİ / BALIK SEÇİMİ / MİNİGAME AKIŞI
+   ============================================================ */
+function renderWorkshopRestaurantPanel() {
+  const el = $('wsPanelRestaurant'); if (!el) return;
+  const fresh = freshFishEntries();
+  const freshN = fresh.reduce((s, e) => s + e.count, 0);
+  const dishes = inv.filter(x => x && x.t === 'dish');
+  const dishVal = dishes.reduce((s, x) => s + (x.value || 0), 0);
+  let html = '<img class="ws-dish-thumb" alt="Restoran tezgâhı">';
+  html += '<button class="ws-make" id="wsDishBtn"' + (freshN ? '' : ' disabled') + '>'
+    + '<span class="m-ico">🍳</span><span class="m-txt"><span class="m-title">Kendi Yemeğini Yap</span>'
+    + '<span class="m-sub">' + (freshN ? freshN + ' taze balık hazır · yıka → pul temizle → dilimle → pişir' : 'Taze balık yok · önce balık tut') + '</span></span></button>';
+  if (dishes.length) {
+    const grp = new Map();
+    for (const d of dishes) {
+      const k = d.name;
+      const g = grp.get(k) || { name:d.name, n:0, v:0, q: d.quality || dishQualityFromName(d.name) };
+      g.n++; g.v += d.value || 0; grp.set(k, g);
+    }
+    html += '<div class="ws-sec-h"><span>Restoran Yemekleri</span><span>' + dishes.length + ' adet · ' + fmt(dishVal) + ' ₺</span></div><div class="ws-dish-list">';
+    grp.forEach(g => {
+      const qd = DISH_QUALITY[g.q] || DISH_QUALITY.perfect;
+      html += '<div class="ws-dish-row"><span>' + qd.ico + ' ' + esc(g.name) + '</span>'
+        + '<span class="ws-dish-q" style="background:' + qd.col + '">' + qd.label + '</span>'
+        + '<b>×' + g.n + ' · ' + fmt(g.v) + ' ₺</b></div>';
+    });
+    html += '</div>';
+  } else {
+    html += '<div class="ws-empty"><div class="e-ico">🍽️</div>Henüz yemek yok. Taze bir balığı pişirip limanda sat.</div>';
+  }
+  html += '<div class="q-hint">Sadece <b>taze</b> balıklar pişirilir. Az pişen yemek <b>−%40</b>, yanan yemek <b>−%60</b> fiyata satılır. Güzel pişen yemek limanda satılabilir.</div>';
+  el.innerHTML = html;
+  const img = el.querySelector('.ws-dish-thumb');
+  if (img) lazyPhoto(img, 'dishcounter', () => buildRestaurantCounterModel());
+  const btn = $('wsDishBtn'); if (btn) btn.addEventListener('click', openDishPicker);
+}
+
+function openDishPicker() {
+  const pick = $('wsPick'), grid = $('wspGrid'); if (!pick || !grid) return;
+  const ttl = pick.querySelector('.wsp-title'), psub = pick.querySelector('.wsp-sub');
+  if (ttl) ttl.textContent = 'Restoran — Taze Balık Seç';
+  if (psub) psub.innerHTML = 'Yalnız <b>taze</b> balıklar pişirilebilir. Balığı seç: <b>yıka → pullarını temizle → dilimle → pişir</b>.';
+  const fresh = freshFishEntries();
+  const oldN = inv.filter(x => x.t === 'fish' && freshMul(x) < 1).length;
+  grid.innerHTML = '';
+  if (!fresh.length) {
+    const e = document.createElement('div'); e.className = 'ws-empty'; e.style.gridColumn = '1/-1';
+    e.innerHTML = '<div class="e-ico">🐟</div>Taze balık yok.' + (oldN ? ' Envanterdeki bayat balıklar pişirilmez.' : ' Önce balık tut.');
+    grid.appendChild(e);
+  } else {
+    for (const f of fresh) {
+      const def = FISH.find(x => x.name === f.name) || { r:0, value:f.value };
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'wsp-ore';
+      b.innerHTML = '<span class="o-qty">×' + f.count + '</span><img src="' + invPhoto('fish', f.name) + '" alt="">'
+        + '<div class="o-name">' + esc(f.name) + '</div>'
+        + '<div class="o-meta"><span class="o-rare">' + (RARITY[def.r || 0] || '') + '</span><span>' + fmt(f.value) + ' ₺</span></div>'
+        + '<div class="o-meta"><span>Taze ✓</span><span style="color:#7ef0b0">yemek ≈ ' + fmt(dishValueFor(f.value, 'perfect')) + ' ₺</span></div>';
+      b.addEventListener('click', () => { closeOrePicker(); startDishCook(f.name); });
+      grid.appendChild(b);
+    }
+    if (oldN) {
+      const note = document.createElement('div'); note.className = 'q-hint'; note.style.gridColumn = '1/-1';
+      note.textContent = '⚠️ ' + oldN + ' balık taze değil — sadece taze balıklar pişirilebilir.';
+      grid.appendChild(note);
+    }
+  }
+  pick.classList.add('open'); WS.pickOpen = true;
+}
+
+function startDishCook(fishName) {
+  if (!workshop.owned) return;
+  const idx = inv.findIndex(x => x && x.t === 'fish' && x.name === fishName && freshMul(x) >= 1);
+  if (idx < 0) { toast('🐟 Sadece taze balıklar pişirilebilir (taze balık kalmadı)', 'warn', 'sistem'); return; }
+  const item = inv[idx];
+  inv.splice(idx, 1);                    // balık rezerve edilir (çift harcama yok)
+  const def = FISH.find(f => f.name === fishName) || { name: fishName, col: 0x9fb8c8, r: 0, len: 0.8, value: item.value || 10 };
+  WS.game = { dish: true, dishFish: item, fishName, fishDef: def, completed: false, stage: 0,
+    washDone: false, cleanDone: false, sliceDone: false, cookDone: false, cookedQ: null };
+  wsEnterGameMode();
+  startDishWashStage();
+}
+
+/* ---------- RESTORAN 3D YARDIMCILARI: tezgâh, balık rigi, kabuk (kir/pul) ---------- */
+function wsDishAddCounter(scene) {
+  const wood = withTexture(M(0x5f4326, 0.85, 0.05), 'plank', 2, 2);
+  const board = withTexture(M(0xc9a06a, 0.8, 0.05), 'wood', 2, 1);
+  const c = new THREE.Group();
+  c.add(mbox(7.2, 0.4, 3.0, wood, 0, 0.72, 0));                // tezgâh tablası
+  [[-3.2,-1.2],[3.2,-1.2],[-3.2,1.2],[3.2,1.2]].forEach(([x,z]) => c.add(mbox(0.36, 0.72, 0.36, wood, x, 0.36, z)));
+  c.add(mbox(4.6, 0.12, 2.1, board, 0, 0.98, 0));              // kesme tahtası
+  c.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(c);
+  return 1.06;   // balığın oturacağı zemin yüksekliği
+}
+/* Balığı tezgâha yerleştirir; pivot döndürme için kullanılır. Balık DURGUN (animasyon yok). */
+function wsDishFishRig(scene, g, baseY) {
+  const pivot = new THREE.Group(); scene.add(pivot);
+  const fish = buildDishFishModel(g.fishDef, {});
+  pivot.add(fish);
+  fish.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(fish);
+  const size = bb.getSize(new THREE.Vector3());
+  const ctr = bb.getCenter(new THREE.Vector3());
+  const mx = Math.max(size.x, size.y, size.z) || 1;
+  const sc = clamp(2.6 / mx, 0.4, 4.0);
+  fish.scale.multiplyScalar(sc);
+  fish.position.set(-ctr.x * sc, -ctr.y * sc, -ctr.z * sc);
+  size.multiplyScalar(sc);
+  pivot.position.set(0, baseY + size.y * 0.5 + 0.02, 0);
+  return { pivot, fish, size };
+}
+/* Balık gövdesini saran UV'li kabuk (kir/pul katmanı) — SphereGeometry UV'leri korunur. */
+function wsDishShellGeo() {
+  const geo = new THREE.SphereGeometry(1, 36, 24);
+  const pos = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const n = 1 + Math.sin(v.x * 3.0 + 0.7) * 0.05 + Math.sin(v.z * 4.0 + 1.1) * 0.04;
+    v.multiplyScalar(n); pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+/* Kabuk dokusu: 'wash' → kir/çamur, 'scales' → parlak pullar.
+   Silme işlemi destination-out ile yapılır; kapsama (cov) ayrı bezde tutulur. */
+function wsDishShellTexture(kind, fishCol) {
+  const D = 512, C = 128;
+  const cv = document.createElement('canvas'); cv.width = cv.height = D;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const cov = document.createElement('canvas'); cov.width = cov.height = C;
+  const cctx = cov.getContext('2d', { willReadFrequently: true });
+  cctx.fillStyle = '#fff'; cctx.fillRect(0, 0, C, C);
+  ctx.clearRect(0, 0, D, D);
+  if (kind === 'scales') {
+    const base = new THREE.Color(fishCol != null ? fishCol : 0x9fb8c8);
+    const lightCss = '#' + base.clone().lerp(new THREE.Color(0xffffff), 0.72).getHexString();
+    const darkCss = '#' + base.clone().lerp(new THREE.Color(0x0a1218), 0.45).getHexString();
+    const n = 14, t = D / n;
+    for (let r = 0; r <= n; r++) for (let c2 = 0; c2 <= n; c2++) {
+      const x = c2 * t + (r % 2 ? t / 2 : 0), y = r * t;
+      ctx.strokeStyle = 'rgba(240,248,255,.72)'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(x, y, t * 0.52, 0.08 * Math.PI, 0.92 * Math.PI); ctx.stroke();
+      ctx.strokeStyle = darkCss; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.55;
+      ctx.beginPath(); ctx.arc(x + 2, y + 2, t * 0.52, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = lightCss; ctx.globalAlpha = 0.5;
+      ctx.beginPath(); ctx.arc(x - t * 0.12, y + t * 0.1, t * 0.16, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = 'rgba(210,235,250,.22)'; ctx.fillRect(0, 0, D, D);
+  } else {
+    // kir/çamur katmanı (yarı saydam)
+    ctx.fillStyle = 'rgba(52,42,28,.88)'; ctx.fillRect(0, 0, D, D);
+    for (let i = 0; i < 420; i++) {
+      const x = Math.random() * D, y = Math.random() * D, r = rnd(D * 0.014, D * 0.07);
+      const g2 = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+      const green = Math.random() < 0.35;
+      g2.addColorStop(0, green ? 'rgba(54,74,38,' + rnd(0.3, 0.7).toFixed(2) + ')' : 'rgba(38,30,20,' + rnd(0.3, 0.75).toFixed(2) + ')');
+      g2.addColorStop(1, 'rgba(30,24,16,0)');
+      ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = 0; i < 150; i++) {
+      const x = Math.random() * D, y = Math.random() * D, r = rnd(D * 0.02, D * 0.08);
+      ctx.fillStyle = 'rgba(22,18,12,' + rnd(0.2, 0.5).toFixed(2) + ')';
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * rnd(0.5, 1), rnd(0, 3), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return { D, C, ctx, cctx, tex, cov };
+}
+function wsDishEraseAt(shell, uvx, uvy, radFactor) {
+  const { ctx, cctx, tex, D, C } = shell;
+  const x = uvx * D, y = (1 - uvy) * D, rad = D * radFactor;
+  ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+  const g = ctx.createRadialGradient(x, y, rad * 0.2, x, y, rad);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.72, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, 6.283); ctx.fill();
+  ctx.restore(); tex.needsUpdate = true;
+  cctx.save(); cctx.globalCompositeOperation = 'destination-out';
+  cctx.fillStyle = '#000'; cctx.beginPath(); cctx.arc(uvx * C, (1 - uvy) * C, C * radFactor, 0, 6.283); cctx.fill();
+  cctx.restore();
+}
+/* Kabukta kalan (silinmemiş) oran. 0 = tamamen temiz. */
+function wsDishMeasureRemain(shell) {
+  let num = 0, den = 0;
+  try {
+    const C = shell.C, data = shell.cctx.getImageData(0, 0, C, C).data;
+    for (let y = 0; y < C; y++) {
+      const w = Math.sin(((y + 0.5) / C) * Math.PI);
+      let rc = 0;
+      for (let x = 0; x < C; x++) if (data[(y * C + x) * 4 + 3] > 10) rc++;
+      num += w * rc; den += w * C;
+    }
+  } catch (_) { return 1; }
+  return den > 0 ? num / den : 0;
+}
+
+/* ---------- RESTORAN AŞAMA 1: BALIK YIKAMA (fısfısla kir temizleme) ---------- */
+function wsBuildDishWash(g) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a1018);
+  scene.fog = new THREE.FogExp2(0x0a1018, 0.028);
+  const cam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 2.15, 7.6); cam.lookAt(0, 1.55, 0);
+  scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x0a0f14, 1.05));
+  const key = new THREE.DirectionalLight(0xfff2dd, 2.3); key.position.set(3, 6, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x66aaff, 1.4); rim.position.set(-5, 3, -4); scene.add(rim);
+  const topY = wsDishAddCounter(scene);
+  const rig = wsDishFishRig(scene, g, topY);
+  const sz = rig.size;
+  const shell = wsDishShellTexture('wash', g.fishDef.col);
+  const shellMat = new THREE.MeshStandardMaterial({ map: shell.tex, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.78, metalness: 0.04 });
+  const shellMesh = new THREE.Mesh(wsDishShellGeo(), shellMat);
+  shellMesh.scale.set(Math.max(0.24, sz.x * 0.56), Math.max(0.22, sz.y * 0.54), Math.max(0.42, sz.z * 0.44));
+  shellMesh.position.set(0, 0, sz.z * 0.02);
+  rig.pivot.add(shellMesh);
+
+  // 3D FISFIS + su jeti + buğu
+  const sprayer = buildSprayerModel(curSprayIdx());
+  sprayer.scale.setScalar(0.82);
+  sprayer.position.set(1.55, 0.5, 3.15);
+  sprayer.rotation.set(0.0, -0.5 + Math.PI, 0.25);
+  scene.add(sprayer);
+  sprayer.updateMatrixWorld(true);
+  const tip = new THREE.Vector3();
+  {
+    const invM = new THREE.Matrix4().copy(sprayer.matrixWorld).invert();
+    const v = new THREE.Vector3(); let bestX = -Infinity;
+    sprayer.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        const lx = v.clone().applyMatrix4(invM).x;
+        if (lx > bestX) { bestX = lx; tip.copy(v); }
+      }
+    });
+  }
+  const jetMat = new THREE.MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false });
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.05, 1, 8, 1, true), jetMat); jet.visible = false; scene.add(jet);
+  const mistMat = new THREE.MeshBasicMaterial({ color: 0xd6f2ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mist = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), mistMat); mist.visible = false; scene.add(mist);
+  const UP = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3();
+  let lastSpray = 0;
+  function aim(p) {
+    if (!p) { jet.visible = false; mist.visible = false; return; }
+    _dir.copy(p).sub(tip);
+    const len = _dir.length(); if (len < 0.02) return;
+    const bm = Math.max(0.6, curSprayer().radius);
+    jet.visible = true;
+    jet.position.copy(tip).addScaledVector(_dir, 0.5);
+    jet.scale.set(bm, len, bm);
+    jet.quaternion.setFromUnitVectors(UP, _dir.clone().normalize());
+    mist.visible = true; mist.position.copy(p);
+    mist.scale.setScalar(0.55 * bm * (0.9 + Math.random() * 0.3));
+    lastSpray = performance.now();
+  }
+  let cleaned = 0, running = true, lastMeasure = 0;
+  const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+  const canvas = WS.canvas, drops = $('wgDrops');
+  let drag = false, lastX = 0, lastY = 0;
+  function measure() { cleaned = clamp((1 - wsDishMeasureRemain(shell)) / 0.97, 0, 1); }
+  function spawnDrop(cx, cy) {
+    if (!drops) return;
+    const d = document.createElement('div'); d.className = 'wg-drop';
+    d.style.left = (cx + rnd(-12, 12)) + 'px'; d.style.top = (cy + rnd(-8, 6)) + 'px';
+    drops.appendChild(d);
+    while (drops.childElementCount > 44) drops.removeChild(drops.firstChild);
+    setTimeout(() => { if (d.parentNode) d.remove(); }, 620);
+  }
+  function hitAt(e) {
+    const r = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ndc, cam);
+    const hits = ray.intersectObject(shellMesh, false);
+    return hits.length ? hits[0] : null;
+  }
+  function paint(hit, e) {
+    if (!hit || !hit.uv) return;
+    const bm = Math.max(0.6, curSprayer().radius);
+    wsDishEraseAt(shell, hit.uv.x, hit.uv.y, 0.085 * bm);
+    aim(hit.point); spawnDrop(e.clientX, e.clientY); wsSpraySfx();
+  }
+  function onMove(e) {
+    if (!running) return;
+    if (drag) {
+      rig.pivot.rotation.y += (e.clientX - lastX) * 0.011;
+      rig.pivot.rotation.x += (e.clientY - lastY) * 0.011;
+      lastX = e.clientX; lastY = e.clientY; wsSpraySfx(); return;
+    }
+    const hit = hitAt(e);
+    if (hit && hit.uv) paint(hit, e); else aim(null);
+  }
+  function onDown(e) {
+    if (!running) return;
+    if (e.button === 2) { drag = true; lastX = e.clientX; lastY = e.clientY; e.preventDefault(); }
+    else { const hit = hitAt(e); if (hit && hit.uv) paint(hit, e); }
+  }
+  function onUp() { drag = false; }
+  function onCtx(e) { e.preventDefault(); }
+  function onLeave() { drag = false; }
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('contextmenu', onCtx);
+  canvas.addEventListener('pointerleave', onLeave);
+  const baseY = rig.pivot.position.y;
+  return {
+    scene, cam, get cleaned() { return cleaned; },
+    spinBy(d) { rig.pivot.rotation.y += d; },
+    pitchBy(d) { rig.pivot.rotation.x += d; },
+    update(dt) {
+      if (!running) return;
+      dt = dt || 0.016;
+      rig.pivot.position.y = baseY + Math.sin(T * 1.2) * 0.02;
+      const now = performance.now();
+      if (now - lastSpray > 160) { jet.visible = false; mist.visible = false; }
+      if (now - lastMeasure > 150) { lastMeasure = now; measure(); }
+    },
+    cleanup() {
+      running = false;
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('contextmenu', onCtx);
+      canvas.removeEventListener('pointerleave', onLeave);
+      if (drops) drops.innerHTML = '';
+    }
+  };
+}
+/* AŞAMA 1 BAŞLAT — balık yıkama */
+function startDishWashStage() {
+  const g = WS.game; if (!g || !g.dish) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  g.stage = 0; g.washDone = false;
+  wgSetSteps(0, DISH_STEPS);
+  wgSetCenter('💧 Balığı Yıka', 'Fareyi <b>balığın üzerinde</b> gezdirerek su püskürt; kirler temizlenir. Sağ tık sürükle veya ↺↻ / ↑↓ düğmeleriyle balığı her yöne döndür.');
+  wsDisposeScene('dishWash');
+  const sc = wsBuildDishWash(g);
+  WS.scenes.dishWash = sc; wsSetMode('dishWash');
+  const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
+  const spray = $('wgSpray');
+  if (spray) { spray.style.display = ''; spray.style.left = (innerWidth * 0.5) + 'px'; spray.style.top = (innerHeight * 0.5) + 'px'; }
+  wgBottom(
+    '<div class="wg-row"><span class="wg-k">Temizlik</span><span class="wg-vbig" id="wgDishCleanPct">0%</span>'
+    + '<div class="wg-prog" id="wgDishCleanBar" style="flex:1;min-width:160px"><i id="wgDishCleanFill" style="width:0%"></i></div></div>'
+    + '<div class="wg-row"><div class="wg-rot"><button id="wgDishRotL" type="button" title="Sola döndür">↺</button><button id="wgDishRotR" type="button" title="Sağa döndür">↻</button><button id="wgDishRotUp" type="button" title="Yukarı çevir">↑</button><button id="wgDishRotDown" type="button" title="Aşağı çevir">↓</button></div>'
+    + '<span class="wg-vsub">🖱️ Gezdir = su · Sağ tık sürükle = döndür</span>'
+    + '<button id="wgDishWashNext" class="wg-btn green" type="button" disabled>Sonraki: Pulları Temizle →</button></div>'
+  );
+  const rotL = $('wgDishRotL'), rotR = $('wgDishRotR'), rotUp = $('wgDishRotUp'), rotDown = $('wgDishRotDown'), next = $('wgDishWashNext');
+  if (rotL) rotL.addEventListener('click', () => sc.spinBy(-0.55));
+  if (rotR) rotR.addEventListener('click', () => sc.spinBy(0.55));
+  if (rotUp) rotUp.addEventListener('click', () => sc.pitchBy(0.55));
+  if (rotDown) rotDown.addEventListener('click', () => sc.pitchBy(-0.55));
+  if (next) next.addEventListener('click', () => { if (g.washDone && g.stage === 0) startDishScaleStage(); });
+  g.update = (dt) => {
+    sc.update(dt || 0.016);
+    const p = sc.cleaned;
+    const pctEl = $('wgDishCleanPct'), fill = $('wgDishCleanFill'), bar = $('wgDishCleanBar');
+    if (pctEl) { const t = Math.round(p * 100) + '%'; if (pctEl.textContent !== t) pctEl.textContent = t; }
+    if (fill) fill.style.width = (p * 100) + '%';
+    if (bar) bar.classList.toggle('ok', p >= 1);
+    if (next) next.disabled = p < 1;
+    if (p >= 1 && !g.washDone) { g.washDone = true; wgWarn('✨ Balık tertemiz! “Sonraki”ye bas'); beep(); }
+  };
+  g.cleanup = () => { if (sc.cleanup) sc.cleanup(); };
+}
+/* ---------- RESTORAN AŞAMA 2: PUL TEMİZLEME (pulları kazı) ---------- */
+function wsBuildDishScale(g) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a131c);
+  scene.fog = new THREE.FogExp2(0x0a131c, 0.028);
+  const cam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 2.15, 7.6); cam.lookAt(0, 1.55, 0);
+  scene.add(new THREE.HemisphereLight(0xcfeaff, 0x0a0f14, 1.05));
+  const key = new THREE.DirectionalLight(0xfff6e6, 2.1); key.position.set(3, 6, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x77b8ff, 1.4); rim.position.set(-5, 3, -4); scene.add(rim);
+  const topY = wsDishAddCounter(scene);
+  const rig = wsDishFishRig(scene, g, topY);
+  const sz = rig.size;
+  const shell = wsDishShellTexture('scales', g.fishDef.col);
+  const shellMat = new THREE.MeshStandardMaterial({ map: shell.tex, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.3, metalness: 0.55 });
+  const shellMesh = new THREE.Mesh(wsDishShellGeo(), shellMat);
+  shellMesh.scale.set(Math.max(0.25, sz.x * 0.57), Math.max(0.23, sz.y * 0.55), Math.max(0.44, sz.z * 0.45));
+  rig.pivot.add(shellMesh);
+  // kazıyıcı bıçak (tezgâhta sabit)
+  const scraper = new THREE.Group();
+  const steel = withTexture(M(0xb8c2ca, 0.25, 0.9), 'metal', 2, 2);
+  scraper.add(mbox(0.12, 0.05, 1.35, steel, 0, 0, 0));
+  scraper.add(mbox(0.15, 0.12, 0.55, M(0x3a2a1a, 0.7, 0.1), 0, 0, -0.92));
+  scraper.position.set(1.5, 1.12, 2.5); scraper.rotation.set(0.15, 0.6, 0.35); scene.add(scraper);
+  // pul kırıntıları
+  const ND = 72, dPos = new Float32Array(ND * 3), dVel = new Float32Array(ND * 3), dLife = new Float32Array(ND);
+  for (let i = 0; i < ND; i++) dPos[i * 3 + 1] = -999;
+  const dGeo = new THREE.BufferGeometry(); dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+  const dPoints = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: 0xe8f4ff, size: 0.06, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  dPoints.frustumCulled = false; scene.add(dPoints);
+  let dHead = 0;
+  function burst(p) {
+    for (let k = 0; k < 4; k++) {
+      const j = dHead; dHead = (dHead + 1) % ND;
+      dPos[j * 3] = p.x + rnd(-0.1, 0.1); dPos[j * 3 + 1] = p.y + rnd(-0.1, 0.1); dPos[j * 3 + 2] = p.z + rnd(-0.1, 0.1);
+      const a = Math.random() * 6.283, sp = rnd(0.6, 1.8);
+      dVel[j * 3] = Math.cos(a) * sp; dVel[j * 3 + 1] = rnd(0.5, 1.4); dVel[j * 3 + 2] = Math.sin(a) * sp;
+      dLife[j] = rnd(0.25, 0.5);
+    }
+    dGeo.attributes.position.needsUpdate = true;
+  }
+  let cleaned = 0, running = true, lastMeasure = 0, lastSfx = 0;
+  const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+  const canvas = WS.canvas, drops = $('wgDrops');
+  let drag = false, lastX = 0, lastY = 0;
+  function measure() { cleaned = clamp((1 - wsDishMeasureRemain(shell)) / 0.97, 0, 1); }
+  function spawnDrop(cx, cy) {
+    if (!drops) return;
+    const d = document.createElement('div'); d.className = 'wg-drop';
+    d.style.left = (cx + rnd(-12, 12)) + 'px'; d.style.top = (cy + rnd(-8, 6)) + 'px';
+    drops.appendChild(d);
+    while (drops.childElementCount > 44) drops.removeChild(drops.firstChild);
+    setTimeout(() => { if (d.parentNode) d.remove(); }, 620);
+  }
+  function hitAt(e) {
+    const r = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ndc, cam);
+    const hits = ray.intersectObject(shellMesh, false);
+    return hits.length ? hits[0] : null;
+  }
+  function scrape(hit, e) {
+    if (!hit || !hit.uv) return;
+    wsDishEraseAt(shell, hit.uv.x, hit.uv.y, 0.08);
+    burst(hit.point); spawnDrop(e.clientX, e.clientY);
+    const now = performance.now();
+    if (now - lastSfx > 130) { lastSfx = now; wsSpraySfx(); }
+  }
+  function onMove(e) {
+    if (!running) return;
+    if (drag) {
+      rig.pivot.rotation.y += (e.clientX - lastX) * 0.011;
+      rig.pivot.rotation.x += (e.clientY - lastY) * 0.011;
+      lastX = e.clientX; lastY = e.clientY; return;
+    }
+    const hit = hitAt(e);
+    if (hit && hit.uv) scrape(hit, e);
+  }
+  function onDown(e) {
+    if (!running) return;
+    if (e.button === 2) { drag = true; lastX = e.clientX; lastY = e.clientY; e.preventDefault(); }
+    else { const hit = hitAt(e); if (hit && hit.uv) scrape(hit, e); }
+  }
+  function onUp() { drag = false; }
+  function onCtx(e) { e.preventDefault(); }
+  function onLeave() { drag = false; }
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('contextmenu', onCtx);
+  canvas.addEventListener('pointerleave', onLeave);
+  const baseY = rig.pivot.position.y;
+  return {
+    scene, cam, get cleaned() { return cleaned; },
+    spinBy(d) { rig.pivot.rotation.y += d; },
+    pitchBy(d) { rig.pivot.rotation.x += d; },
+    update(dt) {
+      if (!running) return;
+      dt = dt || 0.016;
+      rig.pivot.position.y = baseY + Math.sin(T * 1.2) * 0.02;
+      let any = false;
+      for (let i = 0; i < ND; i++) {
+        if (dLife[i] > 0) {
+          dLife[i] -= dt;
+          dPos[i * 3] += dVel[i * 3] * dt; dPos[i * 3 + 1] += dVel[i * 3 + 1] * dt; dPos[i * 3 + 2] += dVel[i * 3 + 2] * dt;
+          dVel[i * 3 + 1] -= 4.2 * dt;
+          if (dLife[i] <= 0) dPos[i * 3 + 1] = -999;
+          any = true;
+        }
+      }
+      if (any) dGeo.attributes.position.needsUpdate = true;
+      const now = performance.now();
+      if (now - lastMeasure > 150) { lastMeasure = now; measure(); }
+    },
+    cleanup() {
+      running = false;
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('contextmenu', onCtx);
+      canvas.removeEventListener('pointerleave', onLeave);
+      if (drops) drops.innerHTML = '';
+    }
+  };
+}
+/* AŞAMA 2 BAŞLAT — pul temizleme */
+function startDishScaleStage() {
+  const g = WS.game; if (!g || !g.dish) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  g.stage = 1; g.cleanDone = false;
+  wgSetSteps(1, DISH_STEPS);
+  wgSetCenter('🪒 Pulları Temizle', 'Fareyi <b>balığın pullarının üzerinde</b> gezdirerek pulları kazı. Sağ tık sürükle veya ↺↻ / ↑↓ düğmeleriyle balığı her yöne çevir.');
+  wsDisposeScene('dishWash');
+  wsDisposeScene('dishScale');
+  const sc = wsBuildDishScale(g);
+  WS.scenes.dishScale = sc; wsSetMode('dishScale');
+  const spray = $('wgSpray'); if (spray) spray.style.display = 'none';
+  const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
+  wgBottom(
+    '<div class="wg-row"><span class="wg-k">Pullar</span><span class="wg-vbig" id="wgScalePct">0%</span>'
+    + '<div class="wg-prog" id="wgScaleBar" style="flex:1;min-width:160px"><i id="wgScaleFill" style="width:0%"></i></div></div>'
+    + '<div class="wg-row"><div class="wg-rot"><button id="wgScaleRotL" type="button" title="Sola döndür">↺</button><button id="wgScaleRotR" type="button" title="Sağa döndür">↻</button><button id="wgScaleRotUp" type="button" title="Yukarı çevir">↑</button><button id="wgScaleRotDown" type="button" title="Aşağı çevir">↓</button></div>'
+    + '<span class="wg-vsub">🖱️ Gezdir = pul kazı · Sağ tık sürükle = döndür</span>'
+    + '<button id="wgScaleNext" class="wg-btn green" type="button" disabled>Sonraki: Dilimleme →</button></div>'
+  );
+  const rotL = $('wgScaleRotL'), rotR = $('wgScaleRotR'), rotUp = $('wgScaleRotUp'), rotDown = $('wgScaleRotDown'), next = $('wgScaleNext');
+  if (rotL) rotL.addEventListener('click', () => sc.spinBy(-0.55));
+  if (rotR) rotR.addEventListener('click', () => sc.spinBy(0.55));
+  if (rotUp) rotUp.addEventListener('click', () => sc.pitchBy(0.55));
+  if (rotDown) rotDown.addEventListener('click', () => sc.pitchBy(-0.55));
+  if (next) next.addEventListener('click', () => { if (g.cleanDone && g.stage === 1) startDishSliceStage(); });
+  g.update = (dt) => {
+    sc.update(dt || 0.016);
+    const p = sc.cleaned;
+    const pctEl = $('wgScalePct'), fill = $('wgScaleFill'), bar = $('wgScaleBar');
+    if (pctEl) { const t = Math.round(p * 100) + '%'; if (pctEl.textContent !== t) pctEl.textContent = t; }
+    if (fill) fill.style.width = (p * 100) + '%';
+    if (bar) bar.classList.toggle('ok', p >= 1);
+    if (next) next.disabled = p < 1;
+    if (p >= 1 && !g.cleanDone) { g.cleanDone = true; wgWarn('✨ Pullar temizlendi! “Sonraki”ye bas'); beep(); }
+  };
+  g.cleanup = () => { if (sc.cleanup) sc.cleanup(); };
+}
+/* ---------- RESTORAN AŞAMA 3: BALIĞIN ŞEKLİNE GÖRE DİLİMLEME ---------- */
+function wsBuildDishSlice(g) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a121a);
+  scene.fog = new THREE.FogExp2(0x0a121a, 0.026);
+  const cam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 3.05, 8.2); cam.lookAt(0, 1.5, 0);
+  scene.add(new THREE.HemisphereLight(0xcfeaff, 0x0a0f14, 1.05));
+  const key = new THREE.DirectionalLight(0xfff6e6, 2.2); key.position.set(3, 6, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x77b8ff, 1.4); rim.position.set(-5, 3, -4); scene.add(rim);
+  const topY = wsDishAddCounter(scene);
+  const rig = wsDishFishRig(scene, g, topY);
+  const sz = rig.size;
+  // dilim sayısı balığın boyuna (şekline) göre belirlenir
+  const need = clamp(Math.round((g.fishDef.len || 0.8) * 3.2) + 1, 2, 6);
+  const zSpan = sz.z * 0.62;
+  const guideZ = [], guideMats = [];
+  for (let i = 0; i < need; i++) {
+    const z = need <= 1 ? 0 : (-zSpan / 2 + zSpan * (i / (need - 1)));
+    guideZ.push(z);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sz.x * 1.06, sz.y * 1.08, Math.max(0.025, sz.z * 0.022)), mat);
+    m.position.set(0, 0, z); rig.pivot.add(m);
+    guideMats.push(mat);
+  }
+  // bıçak (balığın boyunca ileri-geri hareket eder)
+  const blade = new THREE.Group();
+  const steel = withTexture(M(0xc8d2da, 0.25, 0.9), 'metal', 2, 2);
+  blade.add(mbox(sz.x * 1.3, 0.07, 0.16, steel, 0, 0.1, 0));
+  blade.add(mbox(sz.x * 1.3, 0.28, 0.1, steel, 0, 0.26, 0));
+  blade.add(mbox(0.22, 0.16, 0.7, M(0x3a2a1a, 0.7, 0.1), sz.x * 0.75, 0.36, -0.42));
+  blade.position.set(0, rig.pivot.position.y + sz.y * 0.62, 0);
+  scene.add(blade);
+  const zMin = -sz.z * 0.55, zMax = sz.z * 0.55;
+  return {
+    scene, cam, need, guideZ, zMin, zMax,
+    setBlade(z) { blade.position.z = clamp(z, zMin, zMax); },
+    setTarget(idx) {
+      for (let i = 0; i < need; i++) {
+        const mat = guideMats[i];
+        if (i < idx) { mat.color.setHex(0x2a9d6e); mat.opacity = 0.18; }
+        else if (i === idx) { mat.color.setHex(0x5ff0b4); mat.opacity = 0.9; }
+        else { mat.color.setHex(0x8fd8ff); mat.opacity = 0.3; }
+      }
+    },
+    setGuideDone(i) { if (guideMats[i]) { guideMats[i].color.setHex(0x2a9d6e); guideMats[i].opacity = 0.18; } },
+    tick(dt) { blade.position.y = rig.pivot.position.y + sz.y * 0.62 + Math.sin(T * 6) * 0.02; }
+  };
+}
+/* AŞAMA 3 BAŞLAT — dilimleme (zamanlama) */
+function startDishSliceStage() {
+  const g = WS.game; if (!g || !g.dish) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  g.stage = 2; g.sliceDone = false;
+  wgSetSteps(2, DISH_STEPS);
+  wsDisposeScene('dishScale');
+  wsDisposeScene('dishSlice');
+  const sc = wsBuildDishSlice(g);
+  WS.scenes.dishSlice = sc; wsSetMode('dishSlice');
+  const spray = $('wgSpray'); if (spray) spray.style.display = 'none';
+  const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
+  wgSetCenter('🔪 Dilimleme', 'Bıçak <b>yeşil çizgiye</b> gelince <b>DİLİMLE</b> (butona bas / boşluk). Balığın şekline göre <b>' + sc.need + ' dilim</b> gerekir.');
+  wgBottom(
+    '<div class="wg-timing" id="wgSliceTrack"><div class="ideal" id="wgSliceZone" style="left:50%;width:14%"></div><div class="knob" id="wgSliceKnob"></div></div>'
+    + '<div class="wg-row"><span class="wg-k">Dilim</span><span class="wg-vbig" id="wgSlicePct">0/' + sc.need + '</span>'
+    + '<span class="wg-vsub" id="wgSliceHint">Bıçak yeşil çizgideyken dilimle</span></div>'
+    + '<div class="wg-row"><button id="wgSliceBtn" class="wg-btn" type="button">🔪 DİLİMLE</button>'
+    + '<button id="wgSliceNext" class="wg-btn green" type="button" disabled>Sonraki: Pişirme →</button></div>'
+    + '<div class="wg-hold"><kbd>Boşluk</kbd> veya ekrana tıkla = dilimle</div>'
+  );
+  const knob = $('wgSliceKnob'), zone = $('wgSliceZone'), btn = $('wgSliceBtn'), next = $('wgSliceNext'), hint = $('wgSliceHint'), pct = $('wgSlicePct');
+  const zMin = sc.zMin, zMax = sc.zMax, span = zMax - zMin;
+  const gm = sc.guideZ.map(z => (z - zMin) / span);
+  const halfPct = 7;
+  let target = 0, marker = 0, dir = 1, speed = 0.62, done = false;
+  function showZone() {
+    if (!zone) return;
+    if (target >= sc.need) { zone.style.display = 'none'; return; }
+    zone.style.display = '';
+    zone.style.left = clamp(gm[target] * 100 - halfPct, 0, 100 - halfPct * 2) + '%';
+    zone.style.width = (halfPct * 2) + '%';
+  }
+  sc.setTarget(0); showZone();
+  if (knob) knob.style.left = '0%';
+  function doSlice() {
+    if (done || !WS.game || WS.game !== g || g.stage !== 2) return;
+    const d = Math.abs(marker - gm[target]);
+    if (d > 0.085) {
+      if (hint) { hint.textContent = '❌ Kaçtı — yeşil çizgiyi yakala!'; hint.style.color = '#ff8a8a'; }
+      if (knob) { knob.classList.add('miss'); setTimeout(() => knob.classList.remove('miss'), 220); }
+      try { warnSfx(false); } catch (_) {}
+      return;
+    }
+    sc.setGuideDone(target);
+    target++;
+    if (pct) pct.textContent = target + '/' + sc.need;
+    if (hint) { hint.textContent = '✔ Dilim ' + target + ' tamam'; hint.style.color = '#7ef0b0'; }
+    if (knob) { knob.classList.add('hit'); setTimeout(() => knob.classList.remove('hit'), 200); }
+    beep();
+    if (target >= sc.need) {
+      done = true; g.sliceDone = true;
+      sc.setTarget(sc.need); showZone();
+      if (btn) btn.disabled = true;
+      if (next) next.disabled = false;
+      wgWarn('✨ Balık dilimlendi! “Sonraki”ye bas');
+      return;
+    }
+    sc.setTarget(target); showZone();
+  }
+  if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); doSlice(); });
+  if (next) next.addEventListener('click', () => { if (g.sliceDone && g.stage === 2) startDishCookStage(); });
+  const canvas = WS.canvas;
+  const onCanvasDown = (e) => { if (e.button === 2) return; doSlice(); };
+  canvas.addEventListener('pointerdown', onCanvasDown);
+  const onKey = (e) => {
+    if (WS.game !== g) return;
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); doSlice(); }
+  };
+  window.addEventListener('keydown', onKey);
+  g.update = (dt) => {
+    sc.tick(dt || 0.016);
+    if (done) return;
+    marker += dir * speed * (dt || 0.016);
+    if (marker >= 1) { marker = 1; dir = -1; }
+    else if (marker <= 0) { marker = 0; dir = 1; }
+    if (knob) knob.style.left = (marker * 100) + '%';
+    sc.setBlade(zMin + marker * span);
+  };
+  g.cleanup = () => {
+    canvas.removeEventListener('pointerdown', onCanvasDown);
+    window.removeEventListener('keydown', onKey);
+  };
+}
+/* ---------- RESTORAN AŞAMA 4: KENDİ FIRININDA PİŞİRME ---------- */
+function wsBuildDishCook(g) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0705);
+  scene.fog = new THREE.FogExp2(0x0a0705, 0.03);
+  const cam = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 2.5, 8.2); cam.lookAt(0, 1.45, 0);
+  scene.add(new THREE.HemisphereLight(0x8a7058, 0x120a06, 0.65));
+  const key = new THREE.DirectionalLight(0xffd8a8, 1.25); key.position.set(3, 7, 5); scene.add(key);
+  const metal = withTexture(M(0x2a2d31, 0.6, 0.8), 'metal', 3, 3);
+  scene.add(mbox(8.2, 0.4, 5.2, metal, 0, 0.2, 0));
+  // sahip olunan en iyi fırın (Astra GLB) veya prosedürel yedek
+  const furnace = (typeof GLB === 'object' && GLB && GLB.objFurnace) ? GLB.objFurnace(curFurnaceIdx()) : null;
+  const fireMats = []; let mouthGlow = null;
+  if (furnace) {
+    furnace.scale.multiplyScalar(1.65);
+    furnace.position.set(0, 0.35, -2.6);
+    scene.add(furnace);
+    furnace.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const m = o.material;
+      if (m.emissive && m.emissive.r > 0.5) { const cm = m.clone(); o.material = cm; cm.emissiveIntensity = 1.0; fireMats.push(cm); }
+      o.castShadow = false; o.receiveShadow = true;
+    });
+  } else {
+    const brick = withTexture(M(0x4a332a, 0.95, 0.05), 'stone', 3, 3);
+    scene.add(mbox(4.6, 3.4, 1.6, brick, 0, 1.9, -2.2));
+    scene.add(mbox(5.0, 0.5, 1.9, metal, 0, 3.6, -2.2));
+    mouthGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.0), new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff5a1e, emissiveIntensity: 1.4, roughness: 0.6 }));
+    mouthGlow.position.set(0, 1.6, -1.38); scene.add(mouthGlow);
+  }
+  const light = new THREE.PointLight(0xff7a2e, 18, 22, 2.0); light.position.set(0, 2.2, 0.6); scene.add(light);
+  // ızgara tepsisi
+  scene.add(mbox(4.6, 0.18, 2.8, M(0x262a2f, 0.5, 0.7), 0, 1.05, 1.0));
+  for (let i = 0; i < 7; i++) {
+    const bar = mcyl(0.035, 0.035, 2.6, M(0x4a4f55, 0.4, 0.8), -1.9 + i * 0.633, 1.16, 1.0, 8);
+    bar.rotation.x = Math.PI / 2; scene.add(bar);
+  }
+  // balık (durgun, Astra GLB) — ızgarada yatay
+  const fish = buildDishFishModel(g.fishDef, {});
+  try {
+    fish.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(fish);
+    const sz = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+    const s = clamp(2.4 / (Math.max(sz.x, sz.y, sz.z) || 1), 0.4, 4.0);
+    fish.scale.multiplyScalar(s); fish.position.set(-ctr.x * s, -ctr.y * s, -ctr.z * s);
+  } catch (_) {}
+  const fishWrap = new THREE.Group();
+  fishWrap.add(fish); fishWrap.rotation.z = Math.PI / 2; fishWrap.position.set(0, 1.62, 0.95);
+  scene.add(fishWrap);
+  // renk klonları (çiğ → kızarmış → yanmış)
+  const cookMats = [];
+  fish.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const arr = Array.isArray(o.material) ? o.material : [o.material];
+    const out = arr.map((m) => {
+      const c = m.clone();
+      if (c.color) cookMats.push({ mat: c, base: c.color.clone() });
+      return c;
+    });
+    o.material = Array.isArray(o.material) ? out : out[0];
+  });
+  const golden = new THREE.Color(0xb5732e), charC = new THREE.Color(0x241a14), pale = new THREE.Color(0xf2e6d8);
+  function setCook(k) {
+    const kk = clamp(k, 0, 1);
+    for (const it of cookMats) {
+      const mat = it.mat, base = it.base;
+      if (kk < 0.58) mat.color.copy(base).lerp(pale, (kk / 0.58) * 0.22);
+      else if (kk <= 0.88) { const t = (kk - 0.58) / 0.30; mat.color.copy(base).lerp(golden, 0.45 + t * 0.35); }
+      else { const t = clamp((kk - 0.88) / 0.12, 0, 1); mat.color.copy(base).lerp(golden, 0.8).lerp(charC, t); }
+    }
+  }
+  function setHeat(k) {
+    const h = clamp(k, 0, 1);
+    for (const fm of fireMats) fm.emissiveIntensity = 0.7 + h * 2.4;
+    if (mouthGlow) mouthGlow.material.emissiveIntensity = 0.8 + h * 2.6;
+    light.intensity = 12 + h * 52;
+  }
+  // duman
+  const sg = new THREE.BufferGeometry(); const sp = [];
+  for (let i = 0; i < 60; i++) sp.push(rnd(-1.1, 1.1), rnd(1.5, 3.2), rnd(-0.4, 1.2));
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  const smoke = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xb0a8a0, size: 0.14, transparent: true, opacity: 0, depthWrite: false }));
+  scene.add(smoke);
+  return {
+    scene, cam, setHeat, setCook,
+    setSmoke(v) { smoke.material.opacity = clamp(v, 0, 0.7); },
+    tick(dt) {
+      const p = smoke.geometry.attributes.position; const a = p.array;
+      for (let i = 0; i < a.length; i += 3) {
+        a[i + 1] += dt * 0.8;
+        a[i] += Math.sin(T * 1.5 + i) * dt * 0.25;
+        if (a[i + 1] > 4.4) { a[i + 1] = 1.5; a[i] = rnd(-1.0, 1.0); a[i + 2] = rnd(-0.3, 1.1); }
+      }
+      p.needsUpdate = true;
+    }
+  };
+}
+/* AŞAMA 4 BAŞLAT — pişirme (fırından alma zamanlaması) */
+function startDishCookStage() {
+  const g = WS.game; if (!g || !g.dish) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  g.stage = 3; g.cookDone = false; g.cookedQ = null;
+  wgSetSteps(3, DISH_STEPS);
+  wsDisposeScene('dishSlice');
+  wsDisposeScene('dishCook');
+  const sc = wsBuildDishCook(g);
+  WS.scenes.dishCook = sc; wsSetMode('dishCook');
+  const spray = $('wgSpray'); if (spray) spray.style.display = 'none';
+  const drops = $('wgDrops'); if (drops) drops.innerHTML = '';
+  wgSetCenter('🔥 Pişirme', 'Fırın balığı pişiriyor. İdeal <b>yeşil alanda</b> <b>Fırından Al</b>\'a bas. Erken alırsan az pişer (−%40), geç kalırsan yanar (−%60).');
+  wgBottom(
+    '<div class="wg-row"><span class="wg-k">Pişirme</span><span class="wg-vbig" id="wgCookPct">0%</span><span class="wg-vsub" id="wgCookHint">İdeal: %58–88</span></div>'
+    + '<div class="wg-gauge" id="wgCookGauge"><div style="position:absolute;top:0;bottom:0;left:0;width:58%;background:rgba(255,200,90,.14)"></div><div style="position:absolute;top:0;bottom:0;left:88%;right:0;background:rgba(255,90,90,.18)"></div><div class="zg" style="left:58%;width:30%"></div><div class="needle" id="wgCookNeedle" style="left:0%"></div></div>'
+    + '<div class="wg-scale"><span>Çiğ</span><span>58%</span><span>88%</span><span>Yanmış</span></div>'
+    + '<div class="wg-row"><button id="wgCookTake" class="wg-btn" type="button">🍽️ Fırından Al</button><span class="wg-vsub" id="wgCookNote">Balık fırında…</span></div>'
+  );
+  const rate = 0.10 * (0.8 + 0.2 * curFurnace().heat);
+  let cook = 0, taken = false;
+  const needle = $('wgCookNeedle'), pct = $('wgCookPct'), hint = $('wgCookHint'), note = $('wgCookNote'), btn = $('wgCookTake');
+  sc.setCook(0); sc.setHeat(0.35); sc.setSmoke(0.12);
+  function qualityOf(v) { return v < 0.58 ? 'under' : v <= 0.88 ? 'perfect' : 'burned'; }
+  function takeIt() {
+    if (taken || WS.game !== g) return;
+    taken = true;
+    const q = qualityOf(cook);
+    g.cookedQ = q; g.cookDone = true;
+    const qd = DISH_QUALITY[q];
+    if (hint) { hint.textContent = 'Sonuç: ' + qd.label; hint.style.color = qd.col; }
+    if (note) note.textContent = q === 'perfect' ? 'Mükemmel pişti! 🍽️' : q === 'under' ? 'Az pişti — fiyat −%40' : 'Yandı — fiyat −%60';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Servis ediliyor…'; }
+    beep();
+    wgWarn(q === 'perfect' ? '🍽️ Mükemmel pişti!' : q === 'under' ? '⚠️ Az pişti (%40 düşer)' : '🔥 Yandı (%60 düşer)');
+    setTimeout(() => { if (WS.game === g) startDishRewardStage(q); }, 780);
+  }
+  if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); takeIt(); });
+  const onKey = (e) => { if (WS.game !== g) return; if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); takeIt(); } };
+  window.addEventListener('keydown', onKey);
+  g.update = (dt) => {
+    sc.tick(dt || 0.016);
+    if (taken) return;
+    cook = Math.min(1, cook + rate * (dt || 0.016));
+    sc.setCook(cook);
+    sc.setHeat(0.35 + cook * 0.65);
+    sc.setSmoke(0.1 + cook * 0.5);
+    if (needle) needle.style.left = (cook * 100) + '%';
+    if (pct) pct.textContent = Math.round(cook * 100) + '%';
+    if (hint) {
+      const inZone = cook >= 0.58 && cook <= 0.88;
+      const txt = inZone ? '✔ İdeal! Şimdi Fırından Al' : cook < 0.58 ? 'İdeal: %58–88' : '🔥 Çok pişiyor — hemen al!';
+      if (hint.textContent !== txt) { hint.textContent = txt; hint.style.color = inZone ? '#7ef0b0' : cook > 0.88 ? '#ff8a8a' : '#9fb2c0'; }
+    }
+    if (cook >= 1) takeIt();
+  };
+  g.cleanup = () => { window.removeEventListener('keydown', onKey); };
+}
+/* ---------- RESTORAN ÖDÜL: 3D tabak vitrini ---------- */
+function wsBuildDishReward(res) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0a0c);
+  const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(0, 1.8, 5.8); cam.lookAt(0, 0.8, 0);
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x101014, 1.15));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 6, 4); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x66aaff, 1.6); rim.position.set(-4, 3, -3); scene.add(rim);
+  const spot = new THREE.SpotLight(0xffe6b0, 70, 22, 0.6, 0.4, 1.2);
+  spot.position.set(0, 6, 2); spot.target.position.set(0, 1, 0); scene.add(spot, spot.target);
+  const metal = withTexture(M(0x2a2f36, 0.4, 0.85), 'metal', 2, 2);
+  scene.add(mcyl(1.7, 1.9, 0.35, metal, 0, 0.18, 0, 32));
+  const dish = buildDishModel(res.name); dish.position.y = 0.5; dish.scale.setScalar(0.85); scene.add(dish);
+  const qd = DISH_QUALITY[res.quality] || DISH_QUALITY.perfect;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.4, 48),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(qd.col).getHex(), transparent: true, opacity: 0.35, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.38; scene.add(ring);
+  const pg = new THREE.BufferGeometry(); const pp = [];
+  for (let i = 0; i < 110; i++) { const a = Math.random() * 6.283, r = rnd(0.2, 2.4); pp.push(Math.cos(a) * r, rnd(0.5, 3.2), Math.sin(a) * r); }
+  pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
+  const parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffe0a0, size: 0.06, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(parts);
+  return {
+    scene, cam,
+    rotate(dt) {
+      dish.rotation.y += dt * 0.8;
+      dish.position.y = 0.5 + Math.sin(T * 1.6) * 0.05;
+      ring.scale.setScalar(1 + Math.sin(T * 2.4) * 0.05);
+      parts.rotation.y += dt * 0.15;
+    }
+  };
+}
+function startDishRewardStage(q) {
+  const g = WS.game; if (!g || !g.dish) return;
+  if (g.cleanup) { try { g.cleanup(); } catch (_) {} }
+  g.stage = 4; g.cookedQ = q || g.cookedQ || 'perfect';
+  wsDisposeScene('dishCook');
+  const qq = g.cookedQ;
+  // Yemeği TEK SEFER envantere ekle (completed = çift ekleme/iade koruması)
+  if (!g.completed) {
+    const base = (g.dishFish && g.dishFish.value) || (g.fishDef && g.fishDef.value) || 10;
+    const name = dishNameFor(g.fishName, qq);
+    const value = dishValueFor(base, qq);
+    inv.push({ t:'dish', name, value, fish: g.fishName, quality: qq, fresh: gameHours() });
+    g.dishResult = { name, value, quality: qq };
+    g.completed = true;
+    stats.dish = (stats.dish || 0) + 1;
+    addSideXp(qq === 'perfect' ? 14 : 8);
+    saveGame();
+  }
+  const res = g.dishResult || { name: dishNameFor(g.fishName, qq), value: 0, quality: qq };
+  const qd = DISH_QUALITY[qq] || DISH_QUALITY.perfect;
+  const sc = wsBuildDishReward(res); WS.scenes.dishReward = sc; wsSetMode('dishReward');
+  wgSetSteps(4, DISH_STEPS);
+  wgSetCenter('✨ Yemek Hazır!', 'Yemek envanterine eklendi. Limanda <b>Satış</b> ekranından satabilirsin.');
+  const qLabel = qq === 'perfect' ? 'Mükemmel pişti' : qq === 'under' ? 'Az pişti · fiyat −%40' : 'Yandı · fiyat −%60';
+  wgBottom('<div class="wg-reward"><div class="rw-ico">' + qd.ico + '</div>'
+    + '<div class="rw-name">' + esc(res.name) + '</div>'
+    + '<div class="rw-val">' + fmt(res.value) + ' ₺ <span style="color:#9fb2c0;font-size:13px">· restoran yemeği</span></div>'
+    + '<div class="rw-tag" style="background:' + qd.col + '">' + qLabel + '</div>'
+    + '<button id="wgFinish" class="wg-btn green" type="button">✔ Envantere Eklendi · Atölyeye Dön</button></div>');
+  const b = $('wgFinish'); if (b) b.addEventListener('click', wsFinishCraft);
+  g.update = (dt) => sc.rotate(dt);
+  g.cleanup = null;
+  beep(); setTimeout(() => { if (WS.game === g) beep(); }, 140);
 }
 /* ---------- ATÖLYE: olay bağlantıları ---------- */
 function abortMinigame() {
-  wsExitGame(true);                       // iptal → cevher iade (külçe tamamlanmadıysa)
-  if (WS.open) { WS.tab = 'ingot'; refreshWorkshopUI(); }
+  const wasDish = !!(WS.game && WS.game.dish);
+  wsExitGame(true);                       // iptal → cevher/balık iade (tamamlanmadıysa)
+  if (WS.open) { WS.tab = wasDish ? 'restaurant' : 'ingot'; refreshWorkshopUI(); }
+  try { saveGame(); } catch (_) {}
 }
 {
   const el = $('workshop');

@@ -33,6 +33,8 @@ const CATALOG = [
     desc: 'Otopilot rotayı takip etmeye devam eder; hedefe ulaştığında gazı kesip gemiyi otomatik olarak durdurur. Manuel kontrol etkilenmez.' },
   { id: 'nitro', name: 'Nitro Turbo', icon: '⚡', price: 60000, prestigeReq: MIN_PRESTIGE,
     desc: 'Mevcut Turbo, Nitro\'ya dönüşür: aktifken Turbo hızının 1.5 katı hız sağlar ve ekran mavi nitro efektine bürünür. Süre/bekleme/durdurma aynıdır.' },
+  { id: 'boostfill', name: 'Turbo/Nitro Doldurma', icon: '🔋', price: 30000, prestigeReq: MIN_PRESTIGE,
+    desc: 'Turbo/Nitro göstergesine tıklayınca doldurma modu açılır. Gemiyi sürerken Ctrl tuşuna art arda basarak bekleme barını doldurur, Turbo/Nitro\'yu anında hazır hale getirirsin.' },
   { id: 'treasurereset', name: 'Hazine Sıfırlama', icon: '🔄', price: 45000, prestigeReq: MIN_PRESTIGE,
     desc: 'Hız göstergesinin üzerine bir düğme ekler. Her basışta 2000 ₺ ödeyerek dünyadaki tüm hazineleri sıfırlar; sandıklar yeniden doğar. Çok oyunculuda tüm kaptanlarda aynı anda sıfırlanır.' },
   { id: 'cargo', name: 'Kargo Süresi +2 Saat', icon: '📦', price: 25000, prestigeReq: MIN_PRESTIGE,

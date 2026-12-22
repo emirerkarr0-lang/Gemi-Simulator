@@ -64,8 +64,24 @@ function setStatus(text, kind) {
 }
 
 /* ---- Panel / form ---- */
+/* Mini oyun / sandık açılışı sırasında MP para gönderimi ve panel kapalıdır:
+   akışı bozmamak için hem paneli açmayı hem de para göndermeyi engeller. */
+function inMinigameNow() {
+  try {
+    if (S.deps && typeof S.deps.inMinigame === 'function' && S.deps.inMinigame()) return true;
+  } catch (_) {}
+  try {
+    const b = document.body;
+    return !!(b && (b.classList.contains('in-minigame') || b.classList.contains('in-cutscene') || b.classList.contains('workshop-open')));
+  } catch (_) { return false; }
+}
 function openPanel() {
   if (!S.ui.panel) return;
+  if (inMinigameNow()) {
+    setStatus('Mini oyun sırasında çok oyunculu menü açılamaz', 'warn');
+    if (S.deps && S.deps.toast) { try { S.deps.toast('⛔ Mini oyun sırasında çok oyunculu menü açılamaz', 'warn'); } catch (_) {} }
+    return;
+  }
   S.hostTarget = S.deps ? S.deps.getActiveWorld() : null;
   prefillInputs();
   updateHostBox();
@@ -729,6 +745,11 @@ function updateAlertList() {
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
 function sendMoney() {
+  if (inMinigameNow()) {
+    setStatus('Mini oyun sırasında para gönderilemez', 'warn');
+    if (S.deps && S.deps.toast) { try { S.deps.toast('⛔ Mini oyun sırasında para gönderilemez', 'warn'); } catch (_) {} }
+    return;
+  }
   if (!S.joined) { setStatus('Para göndermek için bir dünyaya bağlan', 'err'); return; }
   const to = S.ui.payTo && S.ui.payTo.value;
   if (!to) { setStatus('Kaptan seç', 'warn'); return; }

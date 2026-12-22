@@ -56,11 +56,11 @@ const WORKSHOP_PRESTIGE = 2;                              // Atölye P2'de açı
    Her satır, o seviyeden BİR SONRAKİ prestije geçiş şartlarıdır.
    (earned = bu dönemde kazanılan toplam para) */
 const REQ_TABLE = [
-  { earned: 100000,  ships: 2,  upgrades: 4,  career: 1, level: 5 },
-  { earned: 350000,  ships: 4,  upgrades: 10, career: 2, level: 10 },
-  { earned: 750000,  ships: 7,  upgrades: 16, career: 3, level: 14, workers: 2 },
-  { earned: 1500000, ships: 10, upgrades: 22, career: 4, level: 20, workers: 3 },
-  { earned: 3000000, ships: 14, upgrades: 28, career: 5, level: 28, workshop: true }
+  { earned: 50000,   ships: 2,  upgrades: 4,  career: 1, level: 5 },      // para gereksinimleri %50 azaltıldı
+  { earned: 175000,  ships: 4,  upgrades: 10, career: 2, level: 10 },
+  { earned: 375000,  ships: 7,  upgrades: 16, career: 3, level: 14, workers: 2 },
+  { earned: 750000,  ships: 10, upgrades: 22, career: 4, level: 20, workers: 3 },
+  { earned: 1500000, ships: 14, upgrades: 28, career: 5, level: 28, workshop: true }
 ];
 
 /* ---- SIFIRLAMA LİSTESİ (animasyon Aşama 1) ---- */

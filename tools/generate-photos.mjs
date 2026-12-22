@@ -2,7 +2,7 @@
  * KART + MODEL GÖRSELLERİ PNG ÜRETİCİSİ
  * ---------------------------------------------------------------
  * Oyundaki 3D görselleri (gemi / balık / maden / külçe / sandık / varil / eşya /
- * olta / kürek / yükseltme / kaptan / fırın / fısfıs + TÜM Astra GLB nesneleri)
+ * olta / balık ağı / kürek / yükseltme / kaptan / fırın / fısfıs + TÜM Astra GLB nesneleri)
  * gerçek oyun motorunu başsız (headless) Chromium'da çalıştırıp PNG kaydeder.
  * Böylece oyun çalışırken pahalı "offscreen render" yapılmaz; kartlar doğrudan
  * hazır PNG'yi yükler.
@@ -69,7 +69,7 @@ const FLEET_PHOTO_VER = 3;
 /* Oyunda kullanılan TÜM kart/model aileleri otomatik sayılır; burada hangi
    ailelerin ZORUNLU olduğunu doğrularız. 'astra.' = gemi dışı GLB nesne seti,
    'ingot:' = Astra külçe modelleri (16 metal). */
-const REQUIRED_PREFIXES = ['ship', 'rod', 'paddle', 'upg', 'item', 'captain', 'sprayer', 'ingotworker', 'furnace', 'fish:', 'ore:', 'ingot:', 'chest', 'barrel', 'astra.'];
+const REQUIRED_PREFIXES = ['ship', 'rod', 'net', 'paddle', 'upg', 'item', 'captain', 'sprayer', 'ingotworker', 'furnace', 'fish:', 'ore:', 'ingot:', 'chest', 'barrel', 'astra.'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -302,7 +302,8 @@ const safe = k => k.replace(/[^a-z0-9._-]+/gi, '__').toLowerCase();
   const nLegacy = exported.filter(k => /^shipLegacy\d+$/.test(k)).length;
   const nItems = exported.filter(k => k.startsWith('item')).length;
   const nIngots = exported.filter(k => k.startsWith('ingot:')).length;
-  console.log(`   🚢 ${nShips} GLB gemi · 🪵 ${nLegacy} eski gemi · 🛍️ ${nItems} eşya · 🧱 ${nIngots} külçe · 🧊 ${astraKeys.length} Astra GLB nesne · 🕰️ ${legacyObjKeys.length} eski nesne fotoğrafı`);
+  const nNets = exported.filter(k => /^net\d+$/.test(k)).length;
+  console.log(`   🚢 ${nShips} GLB gemi · 🪵 ${nLegacy} eski gemi · 🛍️ ${nItems} eşya · 🥅 ${nNets} balık ağı · 🧱 ${nIngots} külçe · 🧊 ${astraKeys.length} Astra GLB nesne · 🕰️ ${legacyObjKeys.length} eski nesne fotoğrafı`);
   console.log(`✅ Tamam: ${n} PNG → assets/photos/  (manifest.json dahil, __fleet=${FLEET_PHOTO_VER})`);
 
   await browser.close();

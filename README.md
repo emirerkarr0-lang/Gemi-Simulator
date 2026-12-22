@@ -6,6 +6,13 @@ Three.js 0.160.0 ile tarayıcıda çalışan prosedürel gemi oyunu.
 
 Bu klasörü VS Code Live Server veya başka bir statik HTTP sunucusuyla açın. ES modülleri nedeniyle `index.html` dosyasını `file://` üzerinden açmayın. Three.js ve Tailwind CDN üzerinden yüklendiği için internet bağlantısı gerekir.
 
+## PC Sürümü İndirme Ekranı — Tema Kuralı (ÖNEMLİ, AI'lar için)
+
+> **UYARI:** PC sürümü indirme ekranı (`#pcDownload` / `pcdl.css`) **MUTLAKA ana menüyle aynı sarı-kahverengi (altın / bronz / koyu kahve) temada** olmalıdır.
+> **ASLA mavi tema, mavi arka plan, mavi buton veya lacivert kart kullanmayın.** Bu ekran oyunun ana menü temasının (koyu kahve zemin `#1a1006`–`#5c3d17`, altın çerçeve `#e7cc99` / `#bd9155`, krem-altın yazı) bir parçasıdır.
+> Yeni bir AI bu dosyaya dokunacaksa önce `menu.css` içindeki `--mm-*` / altın-kahve paletini ve `pcdl.css`'i incelemeli, temayı bozmamalıdır.
+> **Linux logosu** internetten çekilir (`https://upload.wikimedia.org/wikipedia/commons/3/35/Tux.svg`, yedek: devicon CDN) — gömülü SVG değildir. Windows logosu da altın gradyanla tema rengindedir.
+
 ## Sürüm (Version)
 
 Sürüm numarası **`X.XX.XX`** biçimindedir ve ana menünün **sol alt köşesinde** gösterilir (`#menuVersion`). Değerin **tek kaynağı** `script.js` içindeki `const GAME_VERSION` sabitidir; init sırasında `#menuVersion` metni buradan yazılır (`index.html`'deki değer yalnızca JS yüklenmeden önceki ilk kare içindir).

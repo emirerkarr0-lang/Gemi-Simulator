@@ -12,15 +12,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Saira+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=62">
 <link rel="stylesheet" href="theme.css?v=5">
 <link rel="stylesheet" href="motion.css?v=14">
 <link rel="stylesheet" href="mobile.css?v=10">
-<link rel="stylesheet" href="workshop.css?v=5">
+<link rel="stylesheet" href="workshop.css?v=6">
 <link rel="stylesheet" href="prestige.css?v=1">
 <link rel="stylesheet" href="gamepass.css?v=2">
-<link rel="stylesheet" href="menu.css?v=3">
+<link rel="stylesheet" href="menu.css?v=4">
 <link rel="stylesheet" href="gui.css?v=3">
+<link rel="stylesheet" href="pcdl.css?v=2">
+<!-- ERKEN PLATFORM TESPİTİ: Electron (PC sürümü) ise tarayıcı indirme ekranı ve
+     "PC Sürümü İndir" düğmesi hiç görünmesin (CSS bu sınıfları okur). -->
+<script>
+try {
+  var __isEl = /Electron/i.test(navigator.userAgent || '');
+  document.documentElement.classList.add(__isEl ? 'is-electron' : 'is-browser');
+} catch (_) {}
+</script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
@@ -596,9 +605,9 @@
         <button id="menuCreateWorld" class="menu-btn mm-item mm-primary" style="display:none">Dünya Oluştur</button>
         <button id="btnShop" class="menu-btn mm-item">Mağaza</button>
         <button class="menu-btn mm-item" data-shop="Envanter">Envanter</button>
-        <button class="menu-btn mm-item" data-shop="Balık Defteri">Balık Defteri</button>
         <button class="menu-btn mm-item" data-shop="Kaptanlık">Kaptanlık</button>
         <button id="menuMulti" class="menu-btn mm-item">Çok Oyunculu</button>
+        <button id="menuPcDownload" class="menu-btn mm-item browser-only" type="button">PC Sürümü İndir</button>
         <button class="menu-btn mm-item" data-shop="Ayarlar">Ayarlar</button>
       </nav>
 
@@ -634,7 +643,7 @@
       </div>
       <button id="shopBack" class="menu-btn">◀ Geri</button>
       <button class="menu-btn" data-shop="Gemi Mağazası">Gemi Mağazası</button>
-      <button class="menu-btn" data-shop="Olta Mağazası">Olta Mağazası</button>
+      <button class="menu-btn" data-shop="Olta/Ağ Mağazası">Olta/Ağ Mağazası</button>
       <button class="menu-btn" data-shop="Kürek Mağazası">Kürek Mağazası</button>
       <button class="menu-btn" data-shop="Fısfıs Mağazası">Fısfıs Mağazası</button>
       <button class="menu-btn" data-shop="Fırın Mağazası">Fırın Mağazası</button>
@@ -684,10 +693,12 @@
     <div class="ws-tabs">
       <button class="ws-tab active" data-wstab="ship" type="button">Gemi İşçileri</button>
       <button class="ws-tab" data-wstab="ingot" type="button">Külçe İşçileri</button>
+      <button class="ws-tab" data-wstab="restaurant" type="button">Restoran</button>
     </div>
     <div class="ws-scroll">
       <div class="ws-panel" id="wsPanelShip"></div>
       <div class="ws-panel" id="wsPanelIngot" hidden></div>
+      <div class="ws-panel" id="wsPanelRestaurant" hidden></div>
     </div>
     <div class="ws-leftfoot" id="wsLeftFoot"></div>
   </aside>
@@ -719,14 +730,61 @@
   </div>
 </div>
 
+<!-- ============================================================
+     PC SÜRÜMÜ İNDİRME EKRANI — yalnız tarayıcıda görünür (Electron'da gizli).
+     Sağda Windows, solda Linux logosu; altta indirme bağlantıları + açıklamalar.
+     ============================================================ -->
+<div id="pcDownload" aria-hidden="true">
+  <div class="pcdl-card" role="dialog" aria-modal="true" aria-labelledby="pcdlTitle">
+    <button id="pcdlClose" class="pcdl-x" type="button" title="Kapat" aria-label="Kapat">✕</button>
+    <div class="pcdl-head">
+      <div class="pcdl-kicker">AÇIK DENİZ · PC SÜRÜMÜ</div>
+      <div class="pcdl-title" id="pcdlTitle">Daha iyi deneyim için PC sürümünü indir!</div>
+      <div class="pcdl-sub">Şu an oyunu tarayıcıdan oynuyorsun. PC sürümü (Electron) ile daha yüksek FPS, daha akıcı grafikler ve çevrimdışı oynanış seni bekliyor.</div>
+    </div>
+    <div class="pcdl-platforms">
+      <div class="pcdl-plat pcdl-linux">
+        <!-- Linux logosu internetten (Wikimedia Commons — Tux) çekilir -->
+        <img class="pcdl-logo pcdl-linuxlogo" src="https://upload.wikimedia.org/wikipedia/commons/3/35/Tux.svg" alt="Linux Tux" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/devicons/devicon/icons/linux/linux-original.svg'">
+        <div class="pcdl-pname">Linux <span class="pcdl-tag">AppImage</span></div>
+        <div class="pcdl-pdesc">Kurulum gerektirmeyen AppImage dosyası. İndir, çalıştırma izni ver ve doğrudan oyna.</div>
+        <a class="pcdl-dl" href="https://github.com/emirerkarr0-lang/Gemi-Simulator" target="_blank" rel="noopener">⬇ Linux Sürümünü İndir</a>
+      </div>
+      <div class="pcdl-plat pcdl-windows">
+        <svg class="pcdl-logo" viewBox="0 0 24 24" aria-hidden="true">
+          <defs>
+            <linearGradient id="pcdlWinGold" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#fdf4de"/>
+              <stop offset=".45" stop-color="#e7cc99"/>
+              <stop offset="1" stop-color="#bd9155"/>
+            </linearGradient>
+          </defs>
+          <path d="M2.5 4.4 11 3.2v7.9H2.5V4.4Z" fill="url(#pcdlWinGold)"/>
+          <path d="M11.9 3.1 21.5 1.8v9.3h-9.6V3.1Z" fill="url(#pcdlWinGold)"/>
+          <path d="M2.5 12 11 12v7.9l-8.5-1.2V12Z" fill="url(#pcdlWinGold)"/>
+          <path d="M11.9 12h9.6v9.3L11.9 20v-8Z" fill="url(#pcdlWinGold)"/>
+        </svg>
+        <div class="pcdl-pname">Windows <span class="pcdl-tag">.exe</span></div>
+        <div class="pcdl-pdesc">Windows kurulum dosyası (.exe). İndir, kurulumu tamamla ve masaüstünden oynamaya başla.</div>
+        <a class="pcdl-dl" href="https://github.com/emirerkarr0-lang/Gemi-Simulator" target="_blank" rel="noopener">⬇ Windows Sürümünü İndir</a>
+      </div>
+    </div>
+    <div class="pcdl-foot">
+      <a class="pcdl-repo" href="https://github.com/emirerkarr0-lang/Gemi-Simulator" target="_blank" rel="noopener">🔗 İndirme sayfası: github.com/emirerkarr0-lang/Gemi-Simulator</a>
+      <span class="pcdl-note">Sürümler GitHub sayfasında yayınlanır · Kapatmak için sağ üstteki ✕</span>
+    </div>
+  </div>
+</div>
+
 <script src="motion.js?v=4"></script>
 <script src="mobile.js?v=10"></script>
-<script type="module" src="script.js?v=128"></script>
+<script type="module" src="script.js?v=131"></script>
 <!-- Güvenlik ağı: modül yüklenemezse (ağ hatası vb.) yükleme ekranı sonsuza dek kalmasın -->
 <script>
 setTimeout(function () {
   var l = document.getElementById('loadingScreen');
   if (l && !l.classList.contains('done')) { l.classList.add('done'); var v = document.getElementById('mmVeil'); if (v) v.classList.add('go'); }
+  try { document.body.classList.remove('intro-lock'); document.body.classList.add('intro-show-title'); } catch (_) {}
 }, 60000);
 </script>
 </body>

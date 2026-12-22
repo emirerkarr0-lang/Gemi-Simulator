@@ -92,7 +92,7 @@
 
 /* ---------- AÇILIŞ PERDESİ (siyah → ışık) — yükleme bitince .go ile oynar ---------- */
 #mmVeil{position:fixed;inset:0;z-index:95;background:#03070c;pointer-events:none;opacity:0}
-#mmVeil.go{animation:mmVeil 1.9s cubic-bezier(.4,0,.2,1) .02s forwards}
+#mmVeil.go{animation:mmVeil 1.05s cubic-bezier(.4,0,.2,1) .02s forwards}
 @keyframes mmVeil{0%{opacity:1}52%{opacity:.8}100%{opacity:0;visibility:hidden}}
 
 /* ---------- ANA MENÜ KATMANI (sinematik ışık + vinyet) ---------- */
@@ -354,4 +354,56 @@
   #menuMain .mm-item,#menuMain .mm-item:hover,
   #menuMain .mm-item:focus-visible,#menuMain .mm-item:active{padding-left:38px!important}
   #menuMain .mm-item::after{left:18px}
+}
+
+/* ==================================================================
+   AÇILIŞ ANİMASYONU — yükleme logosu ana menü logosuna taşınır
+   ----------------------------------------------------------------
+   1) .ls-emblem'den kopya (#lsFly) yavaşça #menuMain .mm-emblem
+      konumuna uçar (boyut + konum birlikte değişir).
+   2) Hedefe varınca logo 90° sağa döner ve geri düzelir (.intro-spin).
+   3) Bu dönerken ÖNCE oyun yazısı (.mm-lockup), SONRA menüler gelir.
+   ================================================================== */
+#lsFly{
+  position:fixed;z-index:100000;pointer-events:none;line-height:0;
+  transition:left 1.05s cubic-bezier(.22,.9,.35,1),
+             top 1.05s cubic-bezier(.22,.9,.35,1),
+             width 1.05s cubic-bezier(.22,.9,.35,1);
+  filter:drop-shadow(0 8px 26px rgba(0,0,0,.65)) drop-shadow(0 0 34px rgba(255,214,140,.38));
+}
+#lsFly svg{display:block;width:100%;height:auto;animation:none!important;transform-origin:50% 50%}
+
+/* Taşıma sırasında hedef logo, yazı ve menüler gizli
+   (mm-brand animasyonu kapatılır → hedef dikdörtgen sabit kalır, çakışma olmaz) */
+body.intro-lock #menuMain .mm-brand,
+body.intro-show-title #menuMain .mm-brand{animation:none!important}
+body.intro-lock #menuMain .mm-emblem{opacity:0!important}
+body.intro-lock #menuMain .mm-lockup{opacity:0!important;transform:translateX(-14px)}
+body.intro-lock #menuMain .mm-item{opacity:0!important;animation:none!important}
+body.intro-lock #menuMain .mm-foot{opacity:0!important}
+
+/* Logo hedefe vardı → önce oyun yazısı, sonra menüler sırayla gelir */
+body.intro-show-title #menuMain .mm-lockup{animation:introTitleIn .62s cubic-bezier(.2,.8,.2,1) both}
+body.intro-show-title #menuMain .mm-item{
+  animation:mmItemIn .62s cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay:calc(.42s + var(--mm-i,0) * 60ms);
+}
+body.intro-show-title #menuMain .mm-foot{animation:introFootIn .55s .62s ease both}
+@keyframes introTitleIn{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@keyframes introFootIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* Hedef logo 90° sağa döner ve geri düzelir */
+#menuMain .mm-emblem.intro-spin{transform-origin:50% 50%;animation:introEmblemSpin .92s cubic-bezier(.34,1.2,.5,1) both}
+@keyframes introEmblemSpin{0%{transform:rotate(0deg)}45%{transform:rotate(90deg)}100%{transform:rotate(0deg)}}
+
+@media (prefers-reduced-motion:reduce){
+  #lsFly{display:none!important}
+  body.intro-lock #menuMain .mm-emblem,
+  body.intro-lock #menuMain .mm-lockup,
+  body.intro-lock #menuMain .mm-item,
+  body.intro-lock #menuMain .mm-foot{opacity:1!important;transform:none!important}
+  body.intro-show-title #menuMain .mm-lockup,
+  body.intro-show-title #menuMain .mm-item,
+  body.intro-show-title #menuMain .mm-foot{animation:none!important}
+  #menuMain .mm-emblem.intro-spin{animation:none!important}
 }
