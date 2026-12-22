@@ -1,3 +1,4 @@
+
 name: Build Acik Deniz
 
 on:
@@ -5,7 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: acik-deniz-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   windows:
@@ -36,7 +41,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    name: Linux AppImage and DEB
+    name: Linux AppImage
     runs-on: ubuntu-latest
 
     steps:
@@ -61,3 +66,98 @@ jobs:
           name: Acik-Deniz-Linux
           path: dist/*.AppImage
           if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Acik-Deniz-Windows
+          path: artifacts/windows
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Acik-Deniz-Linux
+          path: artifacts/linux
+
+      - name: Prepare release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+
+          EXE="$(find artifacts/windows -type f -name '*.exe' | head -n 1)"
+          APPIMAGE="$(find artifacts/linux -type f -name '*.AppImage' | head -n 1)"
+
+          test -s "$EXE"
+          test -s "$APPIMAGE"
+
+          cp "$EXE" release/Acik-Deniz-Setup.exe
+          cp "$APPIMAGE" release/Acik-Deniz-Linux.AppImage
+
+          ls -lh release
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: latest
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TITLE="Acik Deniz - Güncel Sürüm"
+
+          NOTES="Otomatik derleme.
+          Branch: $REF_NAME
+          Commit: $SHA
+
+          Windows: Acik-Deniz-Setup.exe
+          Linux: Acik-Deniz-Linux.AppImage"
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --repo "$REPO" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
+          else
+            gh release create "$TAG" \
+              --repo "$REPO" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --target "$SHA" \
+              --latest
+          fi
+
+          gh release upload "$TAG" \
+            release/Acik-Deniz-Setup.exe \
+            release/Acik-Deniz-Linux.AppImage \
+            --repo "$REPO" \
+            --clobber
+
+      - name: Verify Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: latest
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh release view "$TAG" \
+            --repo "$REPO" \
+            --json assets \
+            --jq '.assets[].name' | tee assets.txt
+
+          grep -qx 'Acik-Deniz-Setup.exe' assets.txt
+          grep -qx 'Acik-Deniz-Linux.AppImage' assets.txt
+
+          echo "Release successfully updated!"
