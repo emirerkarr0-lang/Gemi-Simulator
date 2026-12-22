@@ -35,7 +35,8 @@
     "appId": "com.emirix.acikdeniz",
     "productName": "Acik Deniz",
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "build"
     },
     "files": [
       "electron/**/*",
@@ -52,6 +53,7 @@
       "!node_modules/**/*"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -66,7 +68,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Acik Deniz"
     },
-    "linux" : {
+    "linux": {
+      "icon": "build/icon.png",
       "target": [
         {
           "target": "AppImage",

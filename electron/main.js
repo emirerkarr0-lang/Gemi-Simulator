@@ -11,6 +11,7 @@ function createWindow() {
         title: "Açık Deniz",
         backgroundColor: "#071521",
         autoHideMenuBar: true,
+        icon: path.join(__dirname, "../build/icon.ico"),
         webPreferences: {
             contextIsolation: true,
             nodeIntegration: false
