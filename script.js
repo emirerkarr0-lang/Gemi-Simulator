@@ -15,6 +15,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+// ---- AMD FSR 1 (EASU + RCAS) görüntü yükseltme pass'i ----
+import { FSR_MODES, FSR_DEFAULT_SCALE, fsrScaleFor, FsrEasuRcasPass } from './fsr-upscale.js?v=1';
 
 /* ============================================================
    SÜRÜM (VERSION) — X.XX.XX
@@ -25,7 +27,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
    Yeni bir şey eklerken YALNIZCA bu satırı artır ve README'deki
    "Sürüm (Version)" başlığındaki günlüğü güncelle.
 ============================================================ */
-const GAME_VERSION = '1.57.00';
+const GAME_VERSION = '1.58.00';
 
 /* ============================================================
    YARDIMCILAR
@@ -4573,7 +4575,13 @@ function updateHeroMenuCamera(dt) {
   }
 }
 
-function onFov() { ptScale.value = renderer.domElement.height / (2*Math.tan(camera.fov*Math.PI/360)); }
+function onFov() {
+  /* Nokta parçacık ölçeği SAHNE HEDEFİNİN gerçek yüksekliğine göre hesaplanır:
+     FSR açıkken composer iç hedefi düşük çözünürlüktür → gl_PointSize doğru kalır. */
+  let h = renderer.domElement.height;
+  if (atmo && atmo.fsr && atmo.fsr.enabled) h = Math.max(1, Math.round(h * fsrRenderScale()));
+  ptScale.value = h / (2*Math.tan(camera.fov*Math.PI/360));
+}
 
 /* ============================================================
    HUD ÇİZİMLERİ
@@ -5883,6 +5891,7 @@ function loadSettings() {
     if (!d) return;
     if (typeof d.volume === 'number' && d.volMaster === undefined) d.volMaster = d.volume;   // eski kayıt → ana ses
     Object.assign(SETTINGS, d);
+    _fsrSanitizeSettings();   // FSR: bozuk/eski kayıt değerlerini güvenli aralığa çek
   } catch (e) {}
 }
 function newWorld(name, mode, seed) {
@@ -8509,6 +8518,11 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
   profile: 'custom',   // 'custom' | 'ultra' | 'high' | 'balanced' | 'performance' | 'integrated' | 'ultraperf' (Ultra Performans)
   dynRes: false,       // dinamik çözünürlük — HİÇBİR kalite profili bunu zorlamaz; yalnız kullanıcı açarsa devreye girer
   perfPanel: false,    // ayrıntılı performans paneli (varsayılan kapalı)
+  // ---- AMD FSR 1 (EASU + RCAS) GÖRÜNTÜ YÜKSELTME (Ayarlar → Grafik → Performans) ----
+  fsr: false,          // ana anahtar — KAPALIYKEN render yolu birebir eski davranıştır (ek maliyet yok)
+  fsrMode: 'quality',  // 'quality' | 'balanced' | 'performance' | 'ultraperformance' | 'custom'
+  fsrScale: 0.77,      // Custom render scale (0.50–1.00) — hazır modlarda ölçeği mod belirler
+  fsrSharpness: 0.5,   // RCAS keskinlik (0–1)
   // ---- Ses Seviyeleri (Ayarlar > Ses Ayarları) ----
   volMaster: 0.8,      // ana ses
   volAmbient: 0.8,     // deniz + hava durumu (rüzgâr/yağmur)
@@ -8543,6 +8557,56 @@ const SETTINGS = { quality: 'high', scale: 1, aa: false, dist: 'normal', water: 
 // Kalite ön ayarından türeyen değerler. 'scale' kullanıcı ölçeklemesiyle çarpılır.
 const QUALITY_CAP = { low: 0.75, mid: 1.1, high: 1.5 };
 let _aaApplied = false;   // başlangıçta makeRenderer(false) ile kuruldu
+
+/* ---- AMD FSR 1 GÖRÜNTÜ YÜKSELTME (EASU + RCAS) ----
+   Upscaling açıkken iki çözünürlük ayrışır:
+     • ÇIKTI (tuval): renderer pixel ratio — DEĞİŞMEZ (çözünürlük ölçeği/profil kuralları aynen işler)
+     • İÇ RENDER: composer pixel ratio × fsrScale → sahne + post-processing düşük çözünürlükte çizilir
+   Son pass (FsrEasuRcasPass) OutputPass'ten sonra gelir: EASU yükseltir, RCAS keskinleştirir.
+   FSR kapalıyken fsrScale=1 ve pass devre dışı → eski görüntü/performans birebir korunur. */
+function _fsrSanitizeSettings() {
+  if (!FSR_MODES[SETTINGS.fsrMode]) SETTINGS.fsrMode = 'quality';
+  SETTINGS.fsrScale = clamp(Number(SETTINGS.fsrScale) || FSR_DEFAULT_SCALE, 0.5, 1);
+  const sp = Number(SETTINGS.fsrSharpness);
+  SETTINGS.fsrSharpness = Number.isFinite(sp) ? clamp(sp, 0, 1) : 0.5;
+}
+/** Etkin FSR render scale'i (0.50–1.00). Upscaling kapalıyken 1 döner. */
+function fsrRenderScale() {
+  if (SETTINGS.fsr !== true) return 1;
+  return fsrScaleFor(SETTINGS.fsrMode, SETTINGS.fsrScale);
+}
+/** FSR pass'i gerçekten render yolunda mı? (composer kurulu + upscaling açık) */
+function fsrActive() {
+  return SETTINGS.fsr === true && !!atmo && !!atmo.fsr;
+}
+/** Performans paneli / ayar açıklaması için kısa FSR özeti. */
+function fsrInfoText() {
+  if (!fsrActive()) return '';
+  const rt = atmo.composer.renderTarget1;
+  const iw = Math.max(1, Math.floor(rt.width)), ih = Math.max(1, Math.floor(rt.height));
+  const ow = renderer.domElement.width, oh = renderer.domElement.height;
+  const mode = SETTINGS.fsrMode === 'custom' ? 'Custom'
+    : SETTINGS.fsrMode === 'quality' ? 'FSR Quality'
+    : SETTINGS.fsrMode === 'balanced' ? 'FSR Balanced'
+    : SETTINGS.fsrMode === 'performance' ? 'FSR Performance'
+    : SETTINGS.fsrMode === 'ultraperformance' ? 'FSR Ultra Performance' : String(SETTINGS.fsrMode);
+  return mode + ' · ' + iw + '×' + ih + ' → ' + ow + '×' + oh;
+}
+// Tanılama kancası (programatik test / hata ayıklama) — mevcut __glb / __shipModels kalıbıyla aynı.
+try { window.__fsrDiag = () => {
+  let internal = null;
+  try {
+    if (atmo && atmo.composer) {
+      const rt = atmo.composer.renderTarget1;
+      internal = [Math.max(1, Math.floor(rt.width)), Math.max(1, Math.floor(rt.height))];
+    }
+  } catch (_) {}
+  return {
+    enabled: SETTINGS.fsr === true, active: fsrActive(), passEnabled: !!(atmo && atmo.fsr && atmo.fsr.enabled),
+    mode: SETTINGS.fsrMode, scale: fsrRenderScale(), sharpness: SETTINGS.fsrSharpness, info: fsrInfoText(),
+    canvas: [renderer.domElement.width, renderer.domElement.height], internal
+  };
+}; } catch (_) {}
 
 /* ============================================================
    DONANIM ALGISI · KALİTE PROFİLLERİ · DİNAMİK ÇÖZÜNÜRLÜK
@@ -8717,6 +8781,7 @@ function paintPerfPanel() {
     + _pp('Aktif parçacık', parts)
     + _pp('Doku / geometri', (mem.textures || 0) + ' / ' + (mem.geometries || 0))
     + _pp('Render çözünürlük', w + '×' + h + ' <i>PR ' + pr.toFixed(2) + '</i>')
+    + (fsrActive() ? _pp('Yükseltme (FSR)', fsrInfoText()) : '')
     + _pp('Dinamik ölçek', SETTINGS.dynRes === true ? (DYN.factor * 100).toFixed(0) + '%' : 'kapalı')
     + _pp('Aktif post-process', passes)
     + _pp('İşçi AI', PERF.workerMs.toFixed(2) + ' ms')
@@ -9000,6 +9065,26 @@ function setSliderRow(body, title, min, max, step, cur, cb, fmtV, onTest) {
   if (onTest) r.addEventListener('change', onTest);
   w.appendChild(lab); w.appendChild(r); body.appendChild(w);
 }
+/* FSR "Custom" render scale satırı: sürüklerken etiket canlı güncellenir; render hedefleri
+   yalnız bırakınca (change) yeniden boyutlanır → slider sürüklerken takılma olmaz. */
+function setFsrScaleRow(body, redraw) {
+  const cur = Math.round(clamp(Number(SETTINGS.fsrScale) || FSR_DEFAULT_SCALE, 0.5, 1) * 100);
+  const w = document.createElement('div'); w.className = 'set-row';
+  const lab = document.createElement('div'); lab.className = 'set-t';
+  lab.textContent = 'Render Scale';
+  const val = document.createElement('span'); val.className = 'set-val'; val.textContent = cur + '%';
+  lab.appendChild(val);
+  const r = document.createElement('input');
+  r.type = 'range'; r.min = '50'; r.max = '100'; r.step = '1'; r.value = String(cur);
+  r.addEventListener('input', () => {
+    const v = clamp(parseFloat(r.value) / 100, 0.5, 1);
+    val.textContent = Math.round(v * 100) + '%';
+    SETTINGS.fsrScale = v; SETTINGS.fsrMode = 'custom';
+    saveSettings();
+  });
+  r.addEventListener('change', () => { applySettings(); if (redraw) redraw(); });
+  w.appendChild(lab); w.appendChild(r); body.appendChild(w);
+}
 /* ---- AYARLAR ANA EKRANI: kategoriler (Mağaza gibi çok bölümlü) ---- */
 /* ---- WEB ↔ PC KAYIT TAŞIMA (Dışa / İçe Aktar) ----
    Tarayıcıdaki tüm dünyalar, ilerlemeler, dünya bazlı prestijler, GamePass ve
@@ -9176,6 +9261,49 @@ function _gfxFillDetail(id, host, redraw) {
     P('SMAA (Kenar Yumuşatma)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.smaa !== false, v => { SETTINGS.smaa = v; SETTINGS.profile = 'custom'; });
   } else if (id === 'perf') {
     P('Görüş Mesafesi', [['near','Yakın'],['normal','Normal'],['far','Uzak']], SETTINGS.dist, v => { SETTINGS.dist = v; SETTINGS.profile = 'custom'; });
+    // ---- AMD FSR 1 (EASU + RCAS) GÖRÜNTÜ YÜKSELTME ----
+    P('Görüntü Yükseltme (FSR)', [[true,'Açık'],[false,'Kapalı']], SETTINGS.fsr === true, v => { SETTINGS.fsr = !!v; if (v) _fsrSanitizeSettings(); });
+    const fsrNote = document.createElement('div'); fsrNote.className = 'gfx-note';
+    fsrNote.textContent = 'AMD FidelityFX Super Resolution 1 (EASU + RCAS): sahne ve post-process düşük iç çözünürlükte çizilir, '
+      + 'görüntü gerçek shader tabanlı yükseltme (EASU) ve keskinleştirme (RCAS) ile ekran çözünürlüğüne getirilir. '
+      + 'Arayüz, HUD ve menüler her zaman tam (native) çözünürlükte kalır. Kapalıyken oyun mevcut render sistemini hiçbir değişiklik olmadan kullanır.';
+    host.appendChild(fsrNote);
+    if (SETTINGS.fsr === true) {
+      const mode = FSR_MODES[SETTINGS.fsrMode] ? SETTINGS.fsrMode : 'quality';
+      P('Upscaling Modu', [['quality','FSR Quality'],['balanced','FSR Balanced'],['performance','FSR Performance'],['ultraperformance','FSR Ultra Performance'],['custom','Custom']],
+        mode, v => {
+          if (v === 'custom') { SETTINGS.fsrMode = 'custom'; }
+          else { SETTINGS.fsrMode = v; SETTINGS.fsrScale = FSR_MODES[v].scale; }   // hazır mod kendi render scale'ini otomatik ayarlar
+        });
+      if (mode === 'custom') {
+        setFsrScaleRow(host, redraw);
+        const cn = document.createElement('div'); cn.className = 'gfx-note';
+        cn.textContent = 'Custom: render scale %50–%100 arasında elle ayarlanır (düşük değer = düşük iç çözünürlük = yüksek FPS).';
+        host.appendChild(cn);
+      } else {
+        const mn = document.createElement('div'); mn.className = 'gfx-note';
+        mn.textContent = 'Hazır modlar render scale\'i otomatik ayarlar: Quality %' + Math.round(FSR_MODES.quality.scale * 100)
+          + ' · Balanced %' + Math.round(FSR_MODES.balanced.scale * 100)
+          + ' · Performance %' + Math.round(FSR_MODES.performance.scale * 100)
+          + ' · Ultra Performance %' + Math.round(FSR_MODES.ultraperformance.scale * 100)
+          + '. Düşük oran = daha az GPU yükü, daha yumuşak iç görüntü.';
+        host.appendChild(mn);
+      }
+      setSliderRow(host, 'Keskinlik (RCAS)', 0, 100, 1, Math.round(clamp(Number(SETTINGS.fsrSharpness) || 0, 0, 1) * 100),
+        v => { SETTINGS.fsrSharpness = clamp((+v) / 100, 0, 1); }, v => Math.round(v) + '%');
+      const spNote = document.createElement('div'); spNote.className = 'gfx-note';
+      spNote.textContent = 'Keskinlik: yükseltme sonrası RCAS (Robust Contrast Adaptive Sharpening) gücü — %0 kapalı, %100 en yüksek (AMD sınırı). '
+        + 'Yalnız kenarları keskinleştirir, düz alanlarda gürültüyü artırmaz.';
+      host.appendChild(spNote);
+      const info = document.createElement('div'); info.className = 'gfx-note';
+      const cap = (QUALITY_CAP[SETTINGS.quality] || 1.5) * (SETTINGS.scale || 1);
+      const outPR = Math.max(0.4, Math.min(devicePixelRatio, cap)) * (SETTINGS.dynRes === true ? DYN.factor : 1);
+      const sc = fsrRenderScale();
+      const ow = Math.max(2, Math.round(window.innerWidth * outPR)), oh = Math.max(2, Math.round(window.innerHeight * outPR));
+      info.textContent = 'Etkin: iç ' + Math.round(ow * sc) + '×' + Math.round(oh * sc) + ' → çıktı ' + ow + '×' + oh
+        + ' (render scale %' + Math.round(sc * 100) + ').';
+      host.appendChild(info);
+    }
     P('Dinamik Çözünürlük', [[true,'Otomatik'],[false,'Kapalı']], SETTINGS.dynRes === true, v => { SETTINGS.dynRes = v; if (v) DYN.factor = 1; });
     P('FPS Sınırı', [[30,'30'],[60,'60'],[120,'120'],[0,'Sınırsız']], SETTINGS.fpsCap, v => { SETTINGS.fpsCap = v; });
     P('FPS Sayacı', [[true,'Göster'],[false,'Gizle']], SETTINGS.fps, v => { SETTINGS.fps = v; fpsSamples.length = 0; });
@@ -15464,7 +15592,9 @@ function buildAtmosphere() {
   try {
     const W = Math.max(2, innerWidth | 0), H = Math.max(2, innerHeight | 0);   // 0 boyut → "Framebuffer incomplete / zero size" hatasını önle
     const comp = new EffectComposer(renderer);
-    comp.setPixelRatio(renderer.getPixelRatio());
+    // FSR açık kayıtlıysa ilk kurulumda da iç çözünürlük ölçeklenir (resizeAtmosphere ile aynı kural).
+    const fsrInitScale = (SETTINGS.fsr === true) ? fsrRenderScale() : 1;
+    comp.setPixelRatio(Math.max(0.2, renderer.getPixelRatio() * fsrInitScale));
     comp.setSize(W, H);
     comp.addPass(new RenderPass(scene, camera));
     // 0) AMBIENT OCCLUSION (SSAO) — temas bölgelerinde yumuşak gölge. Kaliteye göre açılır.
@@ -15492,7 +15622,13 @@ function buildAtmosphere() {
     try { smaa = new SMAAPass(W, H); smaa.enabled = false; comp.addPass(smaa); } catch (e) { smaa = null; }
     // 6) Çıkış: ACES tone mapping + sRGB (tek sefer — çift tonlama YOK)
     comp.addPass(new OutputPass());
-    atmo = { composer: comp, bloom, godrays, flare, grade, ssao, smaa, ready: true };
+    // 7) AMD FSR 1 — EASU (yükseltme) + RCAS (keskinleştirme). Zincirin SON pass'i:
+    //    OutputPass'ten (tone mapping + sRGB) sonra çalışır → FSR 1'in beklediği perceptual girdi.
+    //    Yalnız upscaling açıkken etkindir (applyAtmosphereSettings); kapalıyken render edilmez.
+    const fsr = new FsrEasuRcasPass();
+    fsr.enabled = false;
+    comp.addPass(fsr);
+    atmo = { composer: comp, bloom, godrays, flare, grade, ssao, smaa, fsr, ready: true };
   } catch (e) {
     console.warn('[atmosphere] post-processing devre dışı, doğrudan render kullanılacak:', e);
     atmo = null;
@@ -15554,6 +15690,13 @@ if (waterMat && waterMat.uniforms) {
   }
   // SMAA
   if (atmo.smaa) atmo.smaa.enabled = SETTINGS.smaa !== false;
+  // AMD FSR 1 (EASU + RCAS): kapalıyken pass render EDİLMEZ (sıfır maliyet) + RCAS ara hedefi bırakılır.
+  if (atmo.fsr) {
+    const on = SETTINGS.fsr === true;
+    atmo.fsr.enabled = on;
+    if (on) atmo.fsr.setSharpness(SETTINGS.fsrSharpness);
+    else atmo.fsr.releaseIntermediate();
+  }
 }
 
 /* ---- HER KARE GÜNCELLEME ----
@@ -15632,7 +15775,8 @@ function renderAtmosphere() {
   const cv = renderer && renderer.domElement;
   if (!cv || cv.width < 2 || cv.height < 2) return;   // 0 boyutlu tuval → çizim yok (framebuffer hatası önlenir)
   // ULTRA PERFORMANS: post-processing zinciri TAMAMEN atlanır → doğrudan render (maks. FPS).
-  if (SETTINGS.profile === 'ultraperf') { try { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } catch (_) {} }
+  // (FSR açıkken zincirden geçilir: yalnız RenderPass + OutputPass + FSR etkin olur.)
+  if (SETTINGS.profile === 'ultraperf' && !fsrActive()) { try { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } catch (_) {} }
   try {
     if (atmo && atmo.composer) { atmo.composer.render(); return; }
     renderer.render(scene, camera);
@@ -15653,7 +15797,10 @@ function renderAtmosphere() {
 function resizeAtmosphere() {
   if (!atmo || !atmo.composer) return;
   const W = Math.max(2, innerWidth | 0), H = Math.max(2, innerHeight | 0);   // 0 boyutlu hedef = framebuffer hatası → en az 2px
-  atmo.composer.setPixelRatio(renderer.getPixelRatio());
+  /* FSR açıkken composer (iç zincir) düşük çözünürlükte çalışır; tuval/çıktı çözünürlüğü DEĞİŞMEZ.
+     FSR kapalıyken çarpan 1 → davranış birebir eskisi gibi kalır. */
+  const fsrScale = (SETTINGS.fsr === true) ? fsrRenderScale() : 1;
+  atmo.composer.setPixelRatio(Math.max(0.2, renderer.getPixelRatio() * fsrScale));
   atmo.composer.setSize(W, H);
 }
 function rebuildAtmosphere() {
